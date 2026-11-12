@@ -1252,8 +1252,10 @@ tall parts come first, tilted grasps after.
     pose search: a top-N cap (question 4.1.9) is what would bound that.
   * **Re-registering under an existing id keeps the old settings.** It reports
     success, and restarting the service does not help. Use a new id when changing
-    a prompt, a threshold or a mesh. (Whether a deploy removes the registration
-    is not settled: see step 4h, 2026-11-12, where it did not.)
+    a prompt, a threshold or a mesh, or clear the old one first (step 4h,
+    2026-11-12: `import_part --register` does, with an uninstall and a cache
+    eviction). Whether a deploy removes the registration is not settled: there it
+    did not.
   * **A dense grid did not flood the segmentation.** With
     `models/test_grid` (a 100 mm plate of 10 × 10 cubes, `part_trial
     --grid`) beside the part, the first pass still proposed 7 regions:
@@ -1532,8 +1534,28 @@ What it does, and what was learned:
       Re-registered under `..._q_object_on_a_table` (490 KB plys, 10k triangles),
       the three passed. Registering again under an existing id reports success and
       keeps the old mesh (as the 4c-2 note says); here it also survived a deploy.
-      Lesson: change the estimator id whenever the mesh changes, and list
-      `/tmp/cad_models` in the pod to see which mesh an id really holds.
+      Lesson: list `/tmp/cad_models` in the pod to see which mesh an id really
+      holds, and do not re-register over an id without clearing it (next bullet).
+    * **`import_part --register` now clears an existing id first, so a part can
+      be updated under the same id.** The registration is two things: the
+      installed data asset the training job saves (uninstall it with
+      `InstalledAssets.DeleteInstalledAsset`, or `inctl asset uninstall <id>`) and
+      the estimator service's in-memory copy of the mesh and settings by id, which
+      `PoseEstimationService.DeletePoseEstimation(asset_id)` drops (it also
+      deletes the file in `/tmp/cad_models`; the models stay loaded). Called
+      through the ingress with the header `x-resource-instance-name:
+      nvidia_pose_estimator_service`. Evicting alone is not enough, since the
+      cache reloads from the asset that is still installed. `register_scene_object.
+      clear_registration` does both (get the asset, uninstall it if present, then
+      evict) and `register` calls it before training. Tested 2026-11-12: the snail
+      registered under `ai.intrinsic.imported_snail_q_object_on_a_table` with 10k
+      triangles (490 KB ply), then again under the same id with 5k (the tool
+      printed "replaced the registration"); after one cycle the pod's ply for that
+      id was 245 KB, and the cycle passed (57 s). Evicting the stale 500k snail's
+      id by hand removed its 24 MB ply, and uninstalling its asset removed it from
+      `inctl asset list`. Not tested: an id registered by the stock
+      `register_using_ioc_train_service` (the same assets, so it should work), or
+      a registration in use during a running estimate.
   * **Cell state left behind.** The snail, Pomeranian, schnauzer (and the older
     500k/20k snails, hex prism, Benchy) are parked in the row at x = -0.85, the
     stock `rebot_printed_part` at y = 0.2, and the Shih-tzu is on the bed, all at

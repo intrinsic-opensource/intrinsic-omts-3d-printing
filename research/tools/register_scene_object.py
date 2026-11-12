@@ -23,8 +23,12 @@ be imported (intrinsic_perception/.../ioc_train_service/tools).
 import time
 
 import grpc
-from google.longrunning import operations_pb2
-from intrinsic.assets.proto import id_pb2, installed_assets_pb2_grpc
+from google.longrunning import operations_pb2, operations_pb2_grpc
+from intrinsic.assets.proto import (
+  id_pb2,
+  installed_assets_pb2,
+  installed_assets_pb2_grpc,
+)
 from intrinsic.perception.proto.v1 import (
   pose_estimation_config_pb2,
   pose_range_pb2,
@@ -39,6 +43,73 @@ from intrinsic_perception.intrinsic.perception.service.ioc_train_service.service
 )
 
 _VERSION = "0.0.1"
+
+
+# The pose estimator service's instance name, for the ingress's routing header.
+_ESTIMATOR_SERVICE = "nvidia_pose_estimator_service"
+
+
+def _varint_field(number: int, payload: bytes) -> bytes:
+  assert len(payload) < 128
+  return bytes([number << 3 | 2, len(payload)]) + payload
+
+
+def clear_registration(solution, pose_estimator_id: str) -> bool:
+  """Removes a registered pose estimator, so its id can be registered again.
+
+  Registering under an id that already exists reports success and keeps the old
+  mesh and settings, so the old registration has to go first: the installed
+  asset the training job saved is uninstalled, and the estimator service's
+  cached CAD model and settings for the id are evicted (its
+  PoseEstimationService.DeletePoseEstimation). Safe for an id that was never
+  registered.
+
+  Returns:
+    Whether an installed asset was uninstalled.
+  """
+  package, _, name = pose_estimator_id.rpartition(".")
+  if not package or not name:
+    raise ValueError(f"not a package.name id: {pose_estimator_id}")
+  asset_id = id_pb2.Id(package=package, name=name)
+  channel = solution.grpc_channel
+  installed = installed_assets_pb2_grpc.InstalledAssetsStub(channel)
+  existed = True
+  try:
+    installed.GetInstalledAsset(
+      installed_assets_pb2.GetInstalledAssetRequest(id=asset_id)
+    )
+  except grpc.RpcError as e:
+    if e.code() != grpc.StatusCode.NOT_FOUND:
+      raise
+    existed = False
+  if existed:
+    op = installed.DeleteInstalledAsset(
+      installed_assets_pb2.DeleteInstalledAssetRequest(asset=asset_id)
+    )
+    operations = operations_pb2_grpc.OperationsStub(channel)
+    while not op.done:
+      time.sleep(0.5)
+      op = operations.GetOperation(
+        operations_pb2.GetOperationRequest(name=op.name)
+      )
+    if op.HasField("error"):
+      raise RuntimeError(f"uninstalling {pose_estimator_id}: {op.error}")
+  # The service keeps the mesh and settings in memory, by id, even for an asset
+  # that is no longer installed.
+  request = _varint_field(
+    1,
+    _varint_field(1, package.encode()) + _varint_field(2, name.encode()),
+  )
+  channel.unary_unary(
+    "/intrinsic_proto.perception.v1.PoseEstimationService/DeletePoseEstimation",
+    request_serializer=lambda b: b,
+    response_deserializer=lambda b: b,
+  )(
+    request,
+    metadata=(("x-resource-instance-name", _ESTIMATOR_SERVICE),),
+    timeout=30,
+  )
+  return existed
 
 
 def register(
@@ -58,8 +129,9 @@ def register(
     solution: A connected deployment.
     scene_object: The SceneObject proto of the part, origin at its frame.
     part_name: The target's id.
-    pose_estimator_id: Full id, package.name, of the estimator to save. The
-      service caches settings by id, so use a new id to change them.
+    pose_estimator_id: Full id, package.name, of the estimator to save. An
+      existing registration under this id is removed first (clear_registration),
+      since the service would otherwise keep its old mesh and settings.
     refinement_iters: FoundationPose refinement iterations.
     confidence_threshold: SAM 3's threshold for the prompt.
     visibility_threshold: Minimum visibility.
@@ -69,6 +141,8 @@ def register(
   package, _, name = pose_estimator_id.rpartition(".")
   if not package or not name:
     raise ValueError(f"not a package.name id: {pose_estimator_id}")
+  if clear_registration(solution, pose_estimator_id):
+    print(f"replaced the registration {pose_estimator_id}")
   config = pose_estimation_config_pb2.PoseEstimationConfig()
   config.targets.append(
     target_pb2.Target(
