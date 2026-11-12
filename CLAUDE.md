@@ -18,6 +18,8 @@ Development is a spiral: start with the simplest thing that works and add one la
 - Keep the existing cells (`omts`, `lab_bb_01`) building and working. Add new behavior alongside, behind config or the `//:setup` flag, rather than replacing it.
 - Prefer the smallest change that makes the next demo possible. Defer generality (other printers, perception, hardware) until a step needs it, and note it as later work instead of building it early.
 - After each step, update `research/HANDOFF.md`: mark the step done, record what was learned, and re-plan the next steps if it changed them.
+- Keep `research/HANDOFF.md` current as the work goes, not only when a step ends: it is the project's memory. Record the context (what was tried, why, what was run, where it stopped, and what state the cell is left in), the findings, including negative and unexpected ones, with the numbers behind them, and the open questions. Say how each claim was established (measured, read in source, from documentation, or inferred) and mark what is unverified. When a finding corrects an earlier entry, fix that entry instead of adding a contradicting one. Do this for parked or abandoned work too, with where its files are if they are outside the repo.
+- Use Intrinsic's standard mechanism before a custom one. For anything the platform already does (importing, installing and spawning parts, registering a pose estimator, moving the arm), look in `@intrinsic-core`, the protos and manifests of its skills, and `.agents/skills/` first. If a custom path is still needed, say why in `research/HANDOFF.md`, and keep it behind a flag or a tool.
 
 ## Commands
 
@@ -41,6 +43,11 @@ bazel run //:rebot_solution -c opt --//:perception_models \
   --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=$HOME/intrinsic-models/nvidia_pose_estimator \
   -- --address=localhost:17080
 
+# Load an STL into the running cell as the part on the bed: no rebuild or
+# redeploy (research/HANDOFF.md, step 4h)
+bazel run //research/tools:import_part -- --stl part.stl --name my_part \
+  --register --out /tmp/my_part
+
 # Push configs/<cell>/*.updates.pbtxt to the live world (--reset_sim also syncs Gazebo)
 bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 --reset_sim
 
@@ -58,6 +65,12 @@ CI runs `bazel build --nobuild //...` (analysis only, since full compile does no
 - Python 3.11, ruff with **2-space indentation**, line length 80, double quotes (`pyproject.toml`). First-party imports are absolute from the repo root: `from src.core.config import ...`.
 - Every new Python module needs a `py_library`/`py_test`/`py_binary` in its package's `BUILD` (using `@intrinsic-core//bazel:python.bzl` macros); tests are `absltest`-based and declared individually in `tests/unit/BUILD`.
 - Files carry the Apache 2.0 "Copyright 2026 Intrinsic Innovation LLC" header.
+
+## Parts at run time
+
+- Intrinsic's standard route for adding a part while the solution runs is: import the mesh (`SceneObjectImport`), install it as an asset (`InstalledAssets.CreateInstalledAsset`), then create it with the `create_object` skill, which needs an `ai.intrinsic.spawner` service (`create_in_world: BELIEF_AND_SIM` for the simulation too). `rebot_solution` declares the skill but there is no spawner in `@intrinsic-core` yet (`research/feature_requests/simulation_spawner_availability.md`): `research/tools:import_part` does the import and the install, then creates the part with the skill, which on this branch assumes a spawner exists. Without one the part appears in the belief world only and the skill still reports success. The earlier by-hand spawn into Gazebo's pod is on branch `print-part-import`, not here.
+- The scene object the import returns has placeholder physics (1 kg m^2 of inertia, the centre of mass at the origin): always replace it, as `import_part` does.
+- `apply_scene_updates --reset_sim` rebuilds Gazebo's world, and a Gazebo viewer left connected shows stale entities afterwards (the arm in pieces, objects in the wrong places) while the server is correct. Reload the viewer after every reset, and avoid a reset to add a part: the spawner adds it live. A spawn only adds; replacing or removing a part in the simulation still needs a reset.
 
 ## Architecture
 

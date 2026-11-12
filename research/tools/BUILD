@@ -1,3 +1,4 @@
+load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@intrinsic-core//bazel:python.bzl", "py_binary", "py_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -85,6 +86,21 @@ py_binary(
     ],
 )
 
+# Needs fast-simplification on PYTHONPATH, installed separately (README.md); it
+# is not among the solution's Python dependencies.
+py_library(
+    name = "mesh_tools",
+    srcs = ["mesh_tools.py"],
+    deps = ["@ai_intrinsic_sdks_pip_deps//numpy"],
+)
+
+py_binary(
+    name = "decimate_stl",
+    srcs = ["decimate_stl.py"],
+    main = "decimate_stl.py",
+    deps = [":mesh_tools"],
+)
+
 py_library(
     name = "a_frames_lib",
     srcs = ["a_frames.py"],
@@ -118,5 +134,52 @@ py_binary(
         "@ai_intrinsic_sdks_pip_deps//pillow",
         "@ai_intrinsic_sdks_pip_deps//regex",
         "@foundationpose_perception_pipeline//:perception_pipeline",
+    ],
+)
+
+# Needs a deployed cell. Imports a mesh into the running world (no redeploy).
+py_binary(
+    name = "import_part",
+    srcs = ["import_part.py"],
+    main = "import_part.py",
+    deps = [
+        ":a_frames_lib",
+        ":cell",
+        ":mesh_tools",
+        ":register_scene_object",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:documentation_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:vendor_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/scene_objects/proto:scene_object_manifest_py_proto",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_library(
+    name = "register_scene_object",
+    srcs = ["register_scene_object.py"],
+    deps = [
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_lib",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/proto:ioc_pose_estimator_params_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimation_config_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_range_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:target_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
     ],
 )

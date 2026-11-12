@@ -1251,8 +1251,11 @@ tall parts come first, tilted grasps after.
     scoring above it, such as larger separate prints, would still each cost a
     pose search: a top-N cap (question 4.1.9) is what would bound that.
   * **Re-registering under an existing id keeps the old settings.** It reports
-    success, and restarting the service does not help; a deploy removes the
-    registration. Use a new id when changing a prompt or threshold.
+    success, and restarting the service does not help. Use a new id when changing
+    a prompt, a threshold or a mesh, or clear the old one first (step 4h,
+    2026-11-12: `import_part --register` does, with an uninstall and a cache
+    eviction). Whether a deploy removes the registration is not settled: there it
+    did not.
   * **A dense grid did not flood the segmentation.** With
     `models/test_grid` (a 100 mm plate of 10 × 10 cubes, `part_trial
     --grid`) beside the part, the first pass still proposed 7 regions:
@@ -1297,6 +1300,353 @@ Next:
 * A rule for round parts (standing cylinders): lean toward the robot
   regardless of the estimated roll.
 * Other shapes: L-shapes, parts lying on another face.
+
+### Step 4h: Load an STL into the running cell (2026-11-12)
+
+> **Branch `print-part-create-object` (cut from `rebot-grasp-target`) assumes
+> the `create_object` skill works, i.e. that a spawner service
+> (`ai.intrinsic.spawner`) exists.** `import_part` here has no custom spawn: it
+> imports, fixes the physics, installs the asset (always: the skill reads it)
+> and creates the part with the skill (`BELIEF_AND_SIM`), and `rebot_solution`
+> declares the skill. The pod-IP spawn into Gazebo and its flags (`--no_spawn`,
+> `--install`) exist only on branch `print-part-import`, where everything below
+> was run; the bullets about them are kept as findings, not as this branch's
+> behaviour. **Untested on this branch:** the skill path has not been run from
+> `import_part` (an earlier probe ran the skill with the same parameters, without a
+> spawner, and it created the belief object only), and with no spawner in
+> `@intrinsic-core` the simulation half cannot work yet. Kept from that work:
+> quadric decimation (`--decimate`, `decimate_stl`), the figurines in
+> `models/test_public_domain`, parking (`--park`, `--parked`), the PLA sphere
+> physics, and registration with `clear_registration`.
+
+**Status: done in simulation, apart from the items under "Not tried".** Any STL
+becomes the part on the printer's bed while the solution runs, with no rebuild
+or redeploy. Demo: the low-poly 3DBenchy, imported and registered at run time,
+then found, picked, set down at A, picked again and returned (59 s, estimator
+score 0.9964). How to run it, with `research/tools:import_part`:
+
+```bash
+bazel run //research/tools:import_part -- --stl part.stl --name my_part \
+  --register --out /tmp/my_part
+bazel run //src:omts_app -- --address=localhost:17080 \
+  --config=/tmp/my_part/app_config.yaml --num_cycles=1
+```
+
+What it does, and what was learned:
+
+* **Import.** The tool converts the mesh to metres (`--units mm|m`: an STL has
+  no units) and moves its origin to the bounding box's centre, because the pose
+  estimator's registration ignores a visual pose. It sends it to
+  `SceneObjectImport.ImportSceneObject`, which the ingress routes from
+  `localhost:17080` with no API key. The operation has to be polled with
+  `GetOperation`: the service answers `WaitOperation` with UNIMPLEMENTED. It took
+  0.0 to 0.5 s for 900 to 2200 triangles.
+* **The import's physics is a placeholder:** 5742 kg/m^3 (88.5 g for the
+  Benchy), the centre of mass at the origin and an identity inertia matrix
+  (1 kg m^2). The tool replaces it with a deliberate approximation, because the
+  simulation needs no more. The mass is the volume the import service reports,
+  times PLA's density (1240 kg/m^3), times 0.34, the effective solid fraction of a
+  typical print (shells and sparse infill; the in-repo printed part is 20 g in
+  48 cm^3, which is 34 % of solid PLA), so about 420 kg/m^3. The centre of mass is
+  the service's volumetric centroid. The inertia is that of a solid sphere with the
+  same volume and mass, 0.4 m r^2 on every axis. `--density`, `--fill` or
+  `--mass_g` override it. For the Benchy the sphere's inertia (6.2e-7 kg m^2) is
+  1.7 to 3.2 times smaller than the integrated one (1.06e-6 to 1.95e-6), and a
+  long part would be further off; an earlier version integrated the mesh exactly
+  (Eberly's polyhedron method, checked against a sphere, a cylinder and a regular
+  hexagonal prism) and was dropped for simplicity (commits `695bbe2` and
+  `c991875`). The mesh must be closed; the tool warns when the service says it is
+  not, since its volume is then unreliable.
+  Checked in Gazebo's generated world SDF (`/world/default/generate_world_sdf`):
+  the live-spawned parts hold the values the tool writes (a prism: 15.97 g and
+  2.773e-6 kg m^2 on all axes, standing upright on the bed), and the world has no
+  `auto_inertia` tags, so the simulator's `--enable_auto_inertial` did not replace
+  them. Not corrected: friction, torsional friction and contact stiffness stay at
+  the import's defaults (mu 1, torsional 1, kp 1e12, kd 1), and `set_physics` gives
+  the same mass and inertia to every link that has physics, which is only right for
+  a single-link import such as an STL.
+* **World.** `world.create_object` with the returned scene object, inline and
+  with no installed asset, puts the part on the bed in the belief world.
+  `--at X Y` offsets it from the bed's centre. `--park` moves other objects, in
+  the belief world only, to the first free slot of a row at x = -0.85 (y from
+  -0.6 in steps of 0.2, z = 0.05). It used to pick the slot from the argument's
+  index (y = -0.75 + 0.25 i, z = 0.015), so parts parked by different runs shared
+  a slot: on 2026-11-12 the Benchy and `imported_snail20k` clipped each other, and
+  the Pomeranian was found at z = -14366 in Gazebo (ejected; the cause, probably
+  overlap at the reset, was not confirmed). Fixed in `5f7d7f0`. A part's origin is
+  its bounding box centre, so a part rests at half its height (0.048 for 92 mm);
+  at z = 0.05 shorter ones drop 2 to 3 cm at a reset. The tool cannot know a
+  parked part's height (the world API has no bounding box), so exact heights
+  would need the asset's size or Gazebo.
+* **Install as an asset (always on this branch; `--install` on `print-part-import`).**
+  Intrinsic's standard second step, a gRPC
+  call with no Bazel and no deploy: `InstalledAssets.CreateInstalledAsset` with a
+  `ProcessedSceneObjectManifest` carrying the scene object with its corrected
+  physics, as `ai.intrinsic.<name>` (the id the app config's `scene_object_id`
+  already uses). 0.5 s. The platform gives it a content-hashed version
+  (`0.0.1+<hash>`). The policy is `UPDATE_UNUSED`, so importing the same name
+  again replaces the asset while no instance uses it (checked: a re-import at
+  30 g gave the asset the new mass and inertia); `ADD_NEW_ONLY` would reject
+  that. Intrinsic's own `register_using_ioc_train_service` then works on it
+  unchanged (`ai.intrinsic.installed_hex` registered in 4 s, with no copied
+  code). Reading an installed asset back needs `view=ASSET_VIEW_TYPE_FULL`;
+  without it the response is empty. Limits: installing creates no world object
+  (`inctl asset instance` can only `get` and `list`); a deploy uninstalls assets
+  the solution does not declare (rechecked 2026-11-12: all four of ours were gone
+  after a redeploy);
+  and `import_part --register` still uses `register_scene_object.py`, because the
+  tool cannot run the stock py_binary from inside a `bazel run`.
+* **Registration without an installed asset.** `register_scene_object.py` builds
+  the training job from the scene object proto. It is the flow of intrinsic-core's
+  `register_using_ioc_train_service`, a py_binary that cannot be imported, minus
+  reading the scene object from an installed asset. It takes under a second, and
+  the old limits hold: a new id to change settings, gone at the next deploy.
+* **Perception limits seen.** The generic prompt at 0.25 found the Benchy but
+  not a 40 mm sphere (best SAM 3 score 0.0877), so the sphere was not picked.
+  A cylinder and a hexagonal prism were imported only.
+* **`--reset_sim` rebuilds Gazebo's world, and a connected viewer goes stale.**
+  A viewer left connected across resets drew stale entities (the arm in pieces,
+  the stock box on the bed, the printer misplaced) while the server's poses were
+  correct; a freshly opened viewer was correct. Three resets (a bare one, a
+  replace, a fresh part) crashed neither the server pod nor two viewers
+  (processes alive, no crash markers), so what was reported as a crash was
+  probably this stale drawing. Not confirmed. Reload the viewer after every reset.
+* **A live spawn avoids the reset.** Gazebo's own `xfa.simulation.SpawnerService`
+  (the plugin `SpawnerManager`, port 12395 in the simulator's pod) takes an inline
+  scene object, a name, a parent and a pose, and adds the object to Gazebo and to
+  `sim_world`. The ingress does not expose it: the simulator's manifest exposes
+  `SimulatorControlService` and `GazeboService` only, and the public
+  `intrinsic_proto.simulation.Spawner` answered UNIMPLEMENTED. The host reaches
+  the pod's IP, as the `gz` tools do, so `import_part` calls it there. A
+  hexagonal prism then stood on the bed with no world rebuild (rebuilds 7 before
+  and after, pod restarts unchanged, both from the server's log and poses). A
+  visual check of it appearing in a viewer is pending.
+  * **Add-only.** A name already in the simulation fails. No remove or move API
+    was found, so replacing a part or clearing the bed still needs a reset.
+  * It is an internal API reached by pod IP: local simulation only, and not a
+    supported interface.
+
+* **The full stack on a redeployed solution (2026-11-12).** After a redeploy
+  without `--//:test_parts`, the import tool took 3 s for import, physics,
+  install, create, live spawn and registration; perception found the part and the
+  cycle passed. Run on the low-poly Benchy (FoundationPose score 0.9963, cycle
+  59 s) and on a generated hexagonal prism (36 x 31.2 x 45 mm, 24 triangles, in no
+  library: SAM 3 scored it 0.976 with presence 1.0, where the sphere scored 0.088;
+  FoundationPose 0.9985; cycle 58 s; the jaws closed across the flats, azimuth 89
+  degrees and a 34.1 mm gap at the lift, and the part came back upright). One run
+  each. The prism's 60 degree symmetry did not turn the grasp this time, but it
+  could. The solution was unaware of the Benchy: the build graph with the deploy's
+  flags has no test part (with `--//:test_parts` it has `//models/test_benchy`),
+  the installed assets and Gazebo's models held none, and the mesh file imported
+  (`obj_1_3DBenchy.stl`) is not packaged by any scene object. That checks the
+  cluster, not the shape: the Benchy is one perception already finds.
+  * **A deploy removes runtime assets but not the world, and may keep the
+    estimator's registrations.** All four of our installed assets were gone;
+    after a second redeploy (unchanged services) the estimator pod's
+    `/tmp/cad_models` still held the meshes registered before it (listed with
+    `kubectl exec`), and a registration under an old id kept its old mesh (below).
+    The imported parts stayed in the
+    belief world and in Gazebo, and the stock part stayed parked.
+    `inctl world reset` resets the belief world to the initial one and restarts the
+    simulation from it (1 s).
+  * **Clearing the bed still costs one simulation reset.** The initial world has
+    the stock part on the bed, and a live spawn cannot remove it (nor a part from an
+    earlier import). Park it, then `apply_scene_updates --files <park file>
+    --reset_sim`; imports after that are live, and the viewer needs reloading
+    after the reset.
+
+* **A large public-domain mesh: the snail (2026-11-12).** `models/test_public_domain/`
+  holds four STLs of 500,000 triangles each (about 100 MB; no licence or README,
+  so not committed). Run on `19snail.stl` (37.8 x 99.4 x 74.5 mm, 149.27 cm^3, so
+  62.9 g by the PLA defaults). All numbers are from runs on the local cluster, one
+  run each.
+  * **The import takes 500k triangles.** SAM 3 found it (score 0.8837), but
+    FoundationPose ran out of GPU memory loading the mesh (`cudaMalloc: out of
+    memory`, RTX 4090 Laptop, 16 GB). With the 225k-triangle Benchy that makes two
+    failures; 24 to 900 triangles, and now 20k, load. Registration succeeds even
+    for a mesh FoundationPose cannot load, so the failure shows only at the first
+    estimate.
+  * **`--resolution coarse|fine` changes nothing for an STL** (the proto documents
+    it for non-mesh geometry only; the triangle count stayed 500k). Kept as a flag
+    for CAD imports, untested there.
+  * **The import service's mesh simplification barely reduces it.** With
+    `--simplify 2` (a `mesh_simplification` step, 2 mm Hausdorff distance, on the
+    visual and collision geometry) the result had 487,116 triangles, 3 % fewer,
+    after 530 s. 0.2 mm and 0.5 mm exceeded the 300 s wait (no result). The
+    service runs in the `geomservice` pod on about one core, and it kept working on
+    abandoned requests after the client stopped. Why the reduction is so small is
+    **not established** (possible: the service's 2-minute default timeout returning
+    a partial result, or a different meaning of the distance; neither checked).
+    `--simplify` is kept, with a 900 s wait, but it is not a working route here.
+  * **Local decimation works: `--decimate N` and `decimate_stl`.** Two attempts,
+    the second kept.
+    * *Vertex clustering (numpy, no dependency), dropped.* 500,000 to about 10k to
+      20k triangles in 11 s, but the result is not manifold: on the 10k snail,
+      859 edges were shared by 4 to 10 triangles and 354 triangles were duplicates
+      (no boundary edges, so no holes; counted after merging coincident vertices).
+      The service reported it "not closed" and its volume as 0, so `import_part`
+      took the volume and centroid from the original mesh. Dropping the duplicate
+      triangles cut the bad edges to 26 and the service still said "not closed";
+      40 random grid offsets and cell sizes from 2.16 to 2.27 mm gave 10 to 26 bad
+      edges at best, never 0. That cleanup was reverted.
+    * *Quadric edge collapse (`fast-simplification` 0.2.0, kept).* The same snail
+      to exactly 10,000 triangles in 0.4 s, every edge shared by exactly 2
+      triangles, no duplicates; the service calls it closed and gives 149.16 cm^3
+      against 149.27 for the original (0.07 % less). All four figurines: closed,
+      volumes within 0.2 % of the originals (snail 149.16, Pomeranian 218.48,
+      Shih-tzu 98.07, schnauzer 80.55 cm^3 at 10k). It is not one of the solution's
+      Python dependencies: it is installed separately, as `prompt_sweep`'s
+      onnxruntime is (`research/tools/README.md`), so this is a custom path
+      behind the flag, taken because no Intrinsic mechanism reduced the mesh. Two
+      traps: welding the STL's repeated vertices with rounding to 1 um (in metres)
+      merged distinct vertices and left the schnauzer open, so the weld is exact;
+      and the decimation is not scale independent (the schnauzer came out open in
+      metres and closed in mm), so `import_part` decimates in the file's own units
+      before converting. The detail lost was not measured. A full cycle on the
+      quadric-decimated schnauzer passed (59 s, jaws 37.5 mm, lifted to z = 0.244,
+      back upright); the other three were checked for closedness only, with the
+      earlier runs below using clustered meshes.
+  * **Graspability.** The jaws close along world y, so the snail's 100 mm length
+    must lie along x: `--yaw` (new) turns the part about z when placing it. Run
+    with yaw -90 (`--yaw 90` was set up first and replaced before its cycle, so it
+    is untested): the cycle passed in about 57 s, and the snail was back on the bed
+    upright afterwards, heading about -93 degrees. Not recorded: the
+    FoundationPose score and the jaw gap (the pose recording was empty because the
+    `GZ_*` settings above were missing), so only the end state is known.
+  * **Three more figurines, 10k triangles each (2026-11-12).** `--decimate 10000`
+    (10,084 to 10,026 triangles, clustered meshes, see above), `--yaw -90` (their 100 mm length lies along x,
+    so the jaws close across the 38 to 64 mm width), one full cycle each, all
+    passed (`omts_app`: "Execution successful"; 58 to 59 s). Measured from the
+    Gazebo pose recording (`/world/default/pose/info`), not from perception
+    scores, which were not recorded:
+
+    | Figurine (STL, mm) | Triangles | Mass (PLA defaults) | Jaws on the part | Back on the bed |
+    | --- | --- | --- | --- | --- |
+    | Pomeranian, 63.3 x 99.8 x 92.1 | 10,084 | 92.2 g | 67.0 mm | yaw -90.0, tilt 0.0 |
+    | Shih-tzu, 52.4 x 99.6 x 72.1 | 10,058 | 41.4 g | 56.0 mm | yaw -93.7, tilt 0.0 |
+    | Miniature schnauzer, 38.5 x 98.9 x 88.1 | 10,026 | 34.0 g | 37.2 mm | yaw -87.2, tilt 0.0 |
+
+    Each was lifted (z up to 0.243 to 0.245), carried to A, released, grasped again
+    and returned upright. The yaw drifts up to 4 degrees. The 20k snail (above)
+    also passed, so no figurine has failed; whether 10k is enough detail for a
+    harder part, and what happens with the part's head or legs in the jaws, was
+    not examined. Each figurine needed its own estimator id
+    (`ai.intrinsic.imported_<name>_object_on_a_table`).
+  * **The quadric-decimated figurines, a full cycle each (2026-11-12).** After a
+    redeploy and `inctl world reset`, the four were imported with `--parked`
+    (live spawn, no reset), then each moved onto the bed with a reset. All four
+    passed (58 to 61 s, "Execution successful"): schnauzer 37.5 mm jaws (earlier
+    section), snail 40.2 mm, Pomeranian 67.0 mm, Shih-tzu 56.1 mm, measured as the
+    median finger gap while the part was lifted (a 0.3 to 0.9 mm spread), from the
+    Gazebo pose recording; no FoundationPose scores. Each ended upright on the bed
+    (heading -94.7, -81.4, -85.1 degrees from the -90 it started at; the
+    Pomeranian ended 29 mm off in y). One run each.
+    * **A stale registration made the first attempt misleading.** The first
+      cycles used the ids from the clustered-mesh runs
+      (`imported_<name>_object_on_a_table`), which the estimator pod still held
+      from before the redeploy: the snail's was the 500,000-triangle mesh
+      (24 MB ply), so the first estimate failed with `cudaMalloc: out of memory`
+      in 11 to 16 s, twice; the Pomeranian and Shih-tzu "passed" on their old
+      clustered meshes (480 KB plys), which was not what was meant to be tested.
+      Re-registered under `..._q_object_on_a_table` (490 KB plys, 10k triangles),
+      the three passed. Registering again under an existing id reports success and
+      keeps the old mesh (as the 4c-2 note says); here it also survived a deploy.
+      Lesson: list `/tmp/cad_models` in the pod to see which mesh an id really
+      holds, and do not re-register over an id without clearing it (next bullet).
+    * **`import_part --register` now clears an existing id first, so a part can
+      be updated under the same id.** The registration is two things: the
+      installed data asset the training job saves (uninstall it with
+      `InstalledAssets.DeleteInstalledAsset`, or `inctl asset uninstall <id>`) and
+      the estimator service's in-memory copy of the mesh and settings by id, which
+      `PoseEstimationService.DeletePoseEstimation(asset_id)` drops (it also
+      deletes the file in `/tmp/cad_models`; the models stay loaded). Called
+      through the ingress with the header `x-resource-instance-name:
+      nvidia_pose_estimator_service`. Evicting alone is not enough, since the
+      cache reloads from the asset that is still installed. `register_scene_object.
+      clear_registration` does both (get the asset, uninstall it if present, then
+      evict) and `register` calls it before training. Tested 2026-11-12: the snail
+      registered under `ai.intrinsic.imported_snail_q_object_on_a_table` with 10k
+      triangles (490 KB ply), then again under the same id with 5k (the tool
+      printed "replaced the registration"); after one cycle the pod's ply for that
+      id was 245 KB, and the cycle passed (57 s). Evicting the stale 500k snail's
+      id by hand removed its 24 MB ply, and uninstalling its asset removed it from
+      `inctl asset list`. Not tested: an id registered by the stock
+      `register_using_ioc_train_service` (the same assets, so it should work), or
+      a registration in use during a running estimate.
+  * **Cell state left behind.** The snail, Pomeranian, schnauzer (and the older
+    500k/20k snails, hex prism, Benchy) are parked in the row at x = -0.85, the
+    stock `rebot_printed_part` at y = 0.2, and the Shih-tzu is on the bed, all at
+    resting heights. Assets and estimators for each are installed, and so is the
+    `create_object` skill. Files are in `~/omts-tools/print_part_import/<name>/`
+    and `parked/` (scripts `run_cycles.sh`, `summarise.py`).
+
+**The standard way (Intrinsic's own), and how it differs.** Import as above,
+install the result as an asset (`InstalledAssets.CreateInstalledAsset` with a
+`ProcessedSceneObjectManifest`: a gRPC call with no Bazel and no deploy, in
+`.agents/skills/intrinsic-hardware-assets/references/runtime-scene-object-import.md`,
+from Intrinsic's `sdk-examples` notebooks 011 and 003), then create objects during
+a process with the `create_object` skill (`ai.intrinsic.create_object`). Its
+parameters, from its proto in intrinsic-core: `object_to_create` (an installed
+scene object asset), `poses`, `create_at_frame`, `attach_to_create_at_frame`,
+`object_names` or `object_naming_schema`, `randomization`, and `create_in_world`
+(`BELIEF`, the default, `SIM` or `BELIEF_AND_SIM`). With `BELIEF_AND_SIM` it
+creates the belief object, then calls `intrinsic_proto.simulation.Spawner/SpawnObject`,
+which is what `import_part` does by hand. The skill's manifest says it requires an
+`ai.intrinsic.spawner` service; Flowstate's documentation (search summaries only:
+its pages are JavaScript-rendered and could not be read) calls it the "Basic
+Object Spawner", added with no configuration.
+
+* `rebot_solution` has neither the skill nor a spawner. `omts_solution` has the
+  skill. No solution here declares a spawner.
+* **Run 2026-11-12:** the skill, built from `@intrinsic-core` and installed on the
+  running `rebot_solution` cluster with `inctl asset install <bundle.tar>
+  --address localhost:17080` (a deploy removes it), creating the installed
+  `imported_snail20k` through a behavior tree. With `create_in_world`
+  `BELIEF_AND_SIM` the object was in the belief world and not in Gazebo; with
+  `SIM` it was in neither; both runs reported "Execution successful". One run
+  each. The code logs "No spawner dependency provided, skipping create in sim"
+  (read in `create_object.cc`; the log line was not captured). The cluster had no
+  spawner.
+* The spawner is not in intrinsic-core's source (only its proto and Gazebo's
+  `SpawnerComponent` plugin), so it is probably a catalog asset. Whether a local
+  cluster can install it is **unverified**; `inctl asset list_released` needs an
+  org and catalog access.
+* The standard route would make creation a behavior tree node and use public
+  APIs, so prefer it if the spawner asset is obtainable. The pod-IP spawn is a
+  stopgap.
+* **How mature the `intrinsic_proto.simulation.Spawner` interface is (checked
+  2026-11-12).** Read in source: no experimental or beta marker; two deprecated
+  fields with their replacements named in the comments, and three generations of
+  field numbers (1 to 3, then 4 to 6, then 7 to 9); an unversioned package
+  (`intrinsic_proto.simulation`, where the scene object API is `.v1`); the only
+  caller in source is the `create_object` skill; no implementation in source,
+  only Gazebo's internal `xfa.simulation.SpawnerService` (plain insecure gRPC on a
+  pod port, absent from the simulator manifest's exposed services), which the
+  public service presumably forwards to (inferred). From search summaries of
+  Flowstate's documentation: a documented catalog service, the "Basic Object
+  Spawner", used through `create_object`, and the 1.29 release notes (2026-03-30)
+  list a breaking change in how spawned objects are named ("Requires update to
+  CreateObject skill and Spawner service"), so it existed by then. Not
+  established: its first release date and its asset versions. intrinsic-core's
+  history starts 2026-09-20 and the proto's only commit is that initial export, so
+  it says nothing about the age. Tried and failed: fetching the Flowstate spawn
+  guide, `create_object` catalog page, release notes, update policy and the
+  `intrinsic_proto.simulation` gRPC reference all returned an empty page (the site
+  is rendered by JavaScript), so none of that was read directly. Verdict: not a
+  throwaway prototype, but not a versioned, stable API either. Use it through the
+  skill and track the asset's version; the pod-IP call to Gazebo's internal
+  service is the unsupported part.
+
+Not tried: creating a world object from the installed asset (`inctl service add`,
+which needs a world reset to show; and `create_object`, which needs the spawner);
+a cycle at yaw +90 (the figurines all used -90); a figurine at less than 10k
+triangles; `--resolution` on CAD input; open meshes beyond
+the decimated snail (the physics comes from the original mesh).
+
+Next: check the catalog for the spawner with org access (its version history and
+first release date, and the release notes read in a browser); if it installs, run
+`create_object` with `BELIEF_AND_SIM` from the tool or the tree, using the
+installed asset.
 
 ---
 

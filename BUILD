@@ -202,6 +202,11 @@ intrinsic_solution(
         "@intrinsic-core//intrinsic/skills/apps:attach_object_to_robot_skill",
         "@intrinsic-core//intrinsic/skills/apps:detach_object_skill",
         "@intrinsic-core//intrinsic/skills/apps:update_world_skill",
+        # Needs an ai.intrinsic.spawner service to create parts in the
+        # simulation (not in intrinsic-core; research/feature_requests/
+        # simulation_spawner_availability.md). Without one it creates the
+        # belief object only.
+        "@intrinsic-core//intrinsic/world/skills/create_object:create_object_skill",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
         "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
