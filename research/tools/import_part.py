@@ -40,7 +40,15 @@ from pathlib import Path
 import grpc
 import numpy as np
 from google.longrunning import operations_pb2, operations_pb2_grpc
-from google.protobuf import empty_pb2
+from google.protobuf import descriptor_pb2, empty_pb2
+from intrinsic.assets.proto import (
+  documentation_pb2,
+  id_pb2,
+  installed_assets_pb2,
+  installed_assets_pb2_grpc,
+  vendor_pb2,
+)
+from intrinsic.assets.scene_objects.proto import scene_object_manifest_pb2
 from intrinsic.math.python import data_types, proto_conversion
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2 as import_pb2,
@@ -152,6 +160,9 @@ def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
   return n
 
 
+# The package of the installed asset, as the rest of the cell's ids use.
+ASSET_PACKAGE = "ai.intrinsic"
+
 # Gazebo's own spawner service (xfa.simulation.SpawnerService), inside the
 # simulator's pod.
 SIMULATOR_POD = "rs-gazebo-simulator-0"
@@ -229,6 +240,44 @@ def spawn(scene_object, name: str, pose: data_types.Pose3) -> None:
     )
     return
   print(f"spawned {name} in the running simulation")
+
+
+def install(solution, scene_object, name: str, source: str) -> str:
+  """Installs the scene object as the asset ai.intrinsic.<name>: Intrinsic's
+  standard second step (research/HANDOFF.md, step 4h). No Bazel, no deploy; a
+  deploy uninstalls assets its solution does not declare.
+
+  The stock registration tool and the create_object skill read the part from an
+  installed asset. A repeat install replaces the asset while no instance uses
+  it."""
+  installed = installed_assets_pb2_grpc.InstalledAssetsStub(
+    solution.grpc_channel
+  )
+  manifest = scene_object_manifest_pb2.ProcessedSceneObjectManifest(
+    metadata=scene_object_manifest_pb2.SceneObjectMetadata(
+      id=id_pb2.Id(package=ASSET_PACKAGE, name=name),
+      display_name=name,
+      vendor=vendor_pb2.Vendor(display_name="OMTS"),
+      documentation=documentation_pb2.Documentation(
+        description=f"Imported from {source} by research/tools:import_part"
+      ),
+    ),
+    assets=scene_object_manifest_pb2.ProcessedSceneObjectAssets(
+      scene_object_model=scene_object,
+      file_descriptor_set=descriptor_pb2.FileDescriptorSet(),
+    ),
+  )
+  request = installed_assets_pb2.CreateInstalledAssetRequest(
+    asset=installed_assets_pb2.CreateInstalledAssetRequest.Asset(
+      scene_object=manifest
+    ),
+    policy=installed_assets_pb2.UPDATE_POLICY_UPDATE_UNUSED,
+  )
+  try:
+    wait(solution.grpc_channel, installed.CreateInstalledAsset(request), 120)
+  except grpc.RpcError as e:
+    raise SystemExit(f"install failed: {e.code().name}: {e.details()}") from e
+  return f"{ASSET_PACKAGE}.{name}"
 
 
 def find_object(world, name: str):
@@ -313,6 +362,12 @@ def main() -> None:
     help="only change the belief world; the simulation needs a reset",
   )
   parser.add_argument(
+    "--install",
+    action="store_true",
+    help="also install the part as the asset ai.intrinsic.<name>, which the "
+    "stock register_using_ioc_train_service and the create_object skill read",
+  )
+  parser.add_argument(
     "--no_replace",
     action="store_true",
     help="fail if the object exists, instead of replacing it",
@@ -370,6 +425,10 @@ def main() -> None:
     f"physics set on {placed} link(s): {mass * 1000:.1f} g, inertia diagonal "
     f"{np.round(np.diag(inertia), 9).tolist()} kg m^2 (the import's: 1)"
   )
+  if args.install:
+    t0 = time.time()
+    asset_id = install(solution, scene_object, args.name, args.stl.name)
+    print(f"installed {asset_id} in {time.time() - t0:.1f} s")
   if args.no_create:
     return
 

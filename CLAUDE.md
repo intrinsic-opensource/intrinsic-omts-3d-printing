@@ -46,7 +46,7 @@ bazel run //:rebot_solution -c opt --//:perception_models \
 # Load an STL into the running cell as the part on the bed: no rebuild or
 # redeploy (research/HANDOFF.md, step 4h)
 bazel run //research/tools:import_part -- --stl part.stl --name my_part \
-  --register --out /tmp/my_part
+  --install --register --out /tmp/my_part
 
 # Push configs/<cell>/*.updates.pbtxt to the live world (--reset_sim also syncs Gazebo)
 bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 --reset_sim
@@ -68,7 +68,7 @@ CI runs `bazel build --nobuild //...` (analysis only, since full compile does no
 
 ## Parts at run time
 
-- Intrinsic's standard route for adding a part while the solution runs is: import the mesh (`SceneObjectImport`), install it as an asset (`InstalledAssets.CreateInstalledAsset`), then create it with the `create_object` skill, which needs an `ai.intrinsic.spawner` service (`create_in_world: BELIEF_AND_SIM` for the simulation too). `rebot_solution` has neither the skill nor a spawner yet; `research/tools:import_part` does the equivalent by hand (step 4h) and is a stopgap.
+- Intrinsic's standard route for adding a part while the solution runs is: import the mesh (`SceneObjectImport`), install it as an asset (`InstalledAssets.CreateInstalledAsset`), then create it with the `create_object` skill, which needs an `ai.intrinsic.spawner` service (`create_in_world: BELIEF_AND_SIM` for the simulation too). `rebot_solution` has neither the skill nor a spawner yet; `research/tools:import_part` does the install with `--install` and the spawn by hand (step 4h), and the by-hand spawn is a stopgap.
 - The scene object the import returns has placeholder physics (1 kg m^2 of inertia, the centre of mass at the origin): always replace it, as `import_part` does.
 - `apply_scene_updates --reset_sim` rebuilds Gazebo's world, and a Gazebo viewer left connected shows stale entities afterwards (the arm in pieces, objects in the wrong places) while the server is correct. Reload the viewer after every reset, and avoid a reset to add a part: `import_part` spawns it live. A spawn only adds; replacing or removing a part in the simulation still needs a reset.
 

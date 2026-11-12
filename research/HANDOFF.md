@@ -1337,6 +1337,22 @@ What it does, and what was learned:
   with no installed asset, puts the part on the bed in the belief world.
   `--at X Y` offsets it from the bed's centre. `--park` moves other objects, in
   the belief world only.
+* **Install as an asset (`--install`).** Intrinsic's standard second step, a gRPC
+  call with no Bazel and no deploy: `InstalledAssets.CreateInstalledAsset` with a
+  `ProcessedSceneObjectManifest` carrying the scene object with its corrected
+  physics, as `ai.intrinsic.<name>` (the id the app config's `scene_object_id`
+  already uses). 0.5 s. The platform gives it a content-hashed version
+  (`0.0.1+<hash>`). The policy is `UPDATE_UNUSED`, so importing the same name
+  again replaces the asset while no instance uses it (checked: a re-import at
+  30 g gave the asset the new mass and inertia); `ADD_NEW_ONLY` would reject
+  that. Intrinsic's own `register_using_ioc_train_service` then works on it
+  unchanged (`ai.intrinsic.installed_hex` registered in 4 s, with no copied
+  code). Reading an installed asset back needs `view=ASSET_VIEW_TYPE_FULL`;
+  without it the response is empty. Limits: installing creates no world object
+  (`inctl asset instance` can only `get` and `list`); a deploy uninstalls assets
+  the solution does not declare (read in the notes above, not rechecked here);
+  and `import_part --register` still uses `register_scene_object.py`, because the
+  tool cannot run the stock py_binary from inside a `bazel run`.
 * **Registration without an installed asset.** `register_scene_object.py` builds
   the training job from the scene object proto. It is the flow of intrinsic-core's
   `register_using_ioc_train_service`, a py_binary that cannot be imported, minus
@@ -1416,16 +1432,16 @@ Object Spawner", added with no configuration.
   skill and track the asset's version; the pod-IP call to Gazebo's internal
   service is the unsupported part.
 
-Not tried: installing the imported scene object as an asset (it would also let
-the stock registration tool and `inctl service add` use it); a cycle on a
-live-spawned part; large meshes (a 225k-triangle Benchy ran FoundationPose out of
+Not tried: creating a world object from the installed asset (`inctl service add`,
+which needs a world reset to show; and `create_object`, which needs the spawner);
+a cycle on a live-spawned part; large meshes (a 225k-triangle Benchy ran FoundationPose out of
 GPU memory, and the import's `COARSE` and `FINE` resolutions are untested); open
 meshes.
 
-Next: add `--install`; check the catalog for the spawner with org access (its
-version history and first release date, and the release notes read in a browser);
-if it installs, run `create_object` with `BELIEF_AND_SIM` from the tool or the
-tree.
+Next: check the catalog for the spawner with org access (its version history and
+first release date, and the release notes read in a browser); if it installs, run
+`create_object` with `BELIEF_AND_SIM` from the tool or the tree, using the
+installed asset.
 
 ---
 
