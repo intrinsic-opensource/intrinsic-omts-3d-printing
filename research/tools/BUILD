@@ -120,3 +120,39 @@ py_binary(
         "@foundationpose_perception_pipeline//:perception_pipeline",
     ],
 )
+
+# Needs a deployed cell. Imports a mesh into the running world (no redeploy).
+py_binary(
+    name = "import_part",
+    srcs = ["import_part.py"],
+    main = "import_part.py",
+    deps = [
+        ":a_frames_lib",
+        ":cell",
+        ":register_scene_object",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_library(
+    name = "register_scene_object",
+    srcs = ["register_scene_object.py"],
+    deps = [
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_lib",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/proto:ioc_pose_estimator_params_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_pb2_grpc",
+        "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimation_config_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_range_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:target_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
+    ],
+)
