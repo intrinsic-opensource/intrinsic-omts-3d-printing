@@ -49,6 +49,7 @@ from intrinsic.assets.proto import (
   vendor_pb2,
 )
 from intrinsic.assets.scene_objects.proto import scene_object_manifest_pb2
+from intrinsic.geometry.processing import pipeline_config_pb2
 from intrinsic.math.python import data_types, proto_conversion
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2 as import_pb2,
@@ -90,6 +91,54 @@ def write_stl(tri: np.ndarray) -> bytes:
   return bytes(out)
 
 
+def cluster_vertices(tri: np.ndarray, cell: float) -> np.ndarray:
+  """Merges the vertices that fall in the same cubic cell of side `cell`, at
+  their mean, and drops the triangles that collapse. The cheapest decimation
+  there is, with no dependency; it keeps the mesh closed but not its fine
+  detail."""
+  points = tri.reshape(-1, 3)
+  keys = np.floor((points - points.min(0)) / cell).astype(np.int64)
+  _, inverse = np.unique(keys, axis=0, return_inverse=True)
+  inverse = inverse.reshape(-1)
+  count = inverse.max() + 1
+  sums = np.zeros((count, 3))
+  for axis in range(3):
+    sums[:, axis] = np.bincount(inverse, points[:, axis], count)
+  merged = sums / np.bincount(inverse, minlength=count)[:, None]
+  faces = inverse.reshape(-1, 3)
+  keep = (
+    (faces[:, 0] != faces[:, 1])
+    & (faces[:, 1] != faces[:, 2])
+    & (faces[:, 0] != faces[:, 2])
+  )
+  return merged[faces[keep]]
+
+
+def volume_and_centroid(tri: np.ndarray):
+  """Volume and centroid of a closed mesh, from signed tetrahedra to the
+  origin."""
+  v0, v1, v2 = tri[:, 0], tri[:, 1], tri[:, 2]
+  vol = np.einsum("ij,ij->i", v0, np.cross(v1, v2)) / 6
+  centroid = (vol[:, None] * (v0 + v1 + v2) / 4).sum(0) / vol.sum()
+  return abs(vol.sum()), centroid
+
+
+def decimate(tri: np.ndarray, target: int) -> np.ndarray:
+  """Vertex clustering with the largest cell that keeps at least `target`
+  triangles (bisection on the cell size)."""
+  extent = (tri.reshape(-1, 3).max(0) - tri.reshape(-1, 3).min(0)).max()
+  lo, hi = extent * 1e-5, extent / 2
+  best = tri
+  for _ in range(14):
+    mid = (lo + hi) / 2
+    out = cluster_vertices(tri, mid)
+    if len(out) >= target:
+      best, lo = out, mid
+    else:
+      hi = mid
+  return best
+
+
 # Typical PLA print, as defaults. The simulation needs no more accuracy, so the
 # part is treated as a uniform sphere of its own volume.
 PLA_DENSITY = 1240.0  # kg/m^3, solid PLA
@@ -123,6 +172,9 @@ def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
       n += 1
   return n
 
+
+# The geometry types of an imported scene object, as the import names them.
+GEOMETRY_TYPES = ("Intrinsic_Visual", "Intrinsic_Collision")
 
 # The package of the installed asset, as the rest of the cell's ids use.
 ASSET_PACKAGE = "ai.intrinsic"
@@ -339,6 +391,37 @@ def main() -> None:
     "stock register_using_ioc_train_service and the create_object skill read",
   )
   parser.add_argument(
+    "--yaw",
+    type=float,
+    default=0.0,
+    help="turn the part about z by this many degrees when placing it (a long "
+    "part is gripped across its short side when its long axis lies along x)",
+  )
+  parser.add_argument(
+    "--simplify",
+    type=float,
+    default=None,
+    metavar="MM",
+    help="simplify the mesh with the import service's mesh simplification, "
+    "within this Hausdorff distance (mm): for meshes too big for FoundationPose",
+  )
+  parser.add_argument(
+    "--decimate",
+    type=int,
+    default=None,
+    metavar="N",
+    help="reduce the mesh to about N triangles locally (vertex clustering) "
+    "before the import: the import's own simplification did not reduce an "
+    "STL in the trials, and FoundationPose runs out of memory on large meshes",
+  )
+  parser.add_argument(
+    "--resolution",
+    choices=("coarse", "fine"),
+    default=None,
+    help="the import's geometry resolution. Documented for non-mesh geometry "
+    "(tessellating CAD), so it should not change an STL",
+  )
+  parser.add_argument(
     "--no_replace",
     action="store_true",
     help="fail if the object exists, instead of replacing it",
@@ -349,9 +432,17 @@ def main() -> None:
   args = parser.parse_args()
 
   tri = read_stl(args.stl) * (0.001 if args.units == "mm" else 1.0)
+  original = None
+  if args.decimate and len(tri) > args.decimate:
+    original = tri
+    before = len(tri)
+    tri = decimate(tri, args.decimate)
+    print(f"decimated {before} -> {len(tri)} triangles")
   lo, hi = tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0)
   centre = (lo + hi) / 2
   tri = tri - centre
+  if original is not None:
+    original = original - centre
   size = hi - lo
   print(
     f"{args.stl.name}: {len(tri)} triangles, {size[0] * 1000:.1f} x "
@@ -361,19 +452,39 @@ def main() -> None:
 
   solution = deployments.connect(address=args.address)
   stub = import_grpc.SceneObjectImportStub(solution.grpc_channel)
+  import_config = import_pb2.ImportSceneObjectConfig(
+    scene_object_name=args.name
+  )
+  if args.simplify:
+    step = pipeline_config_pb2.PipelineStep(
+      mesh_simplification=pipeline_config_pb2.MeshSimplificationProcessorConfig(
+        max_hausdorff_distance=args.simplify / 1000
+      )
+    )
+    for geometry_type in GEOMETRY_TYPES:
+      operation = import_config.geometry_operations.operations[geometry_type]
+      operation.steps.append(step)
+  if args.resolution:
+    import_config.geometry_import_resolution.resolution = getattr(
+      import_pb2.GeometryImportResolution, args.resolution.upper()
+    )
   request = import_pb2.ImportSceneObjectRequest(
     file=import_pb2.SceneFileData(
       data=write_stl(tri), file_type=import_pb2.SceneFileData.STL
     ),
-    config=import_pb2.ImportSceneObjectConfig(scene_object_name=args.name),
+    config=import_config,
   )
   t0 = time.time()
   op = wait(
-    solution.grpc_channel, stub.ImportSceneObject(request, timeout=60), 120
+    solution.grpc_channel, stub.ImportSceneObject(request, timeout=60), 900
   )
   response = import_pb2.ImportSceneObjectResponse()
   op.response.Unpack(response)
   print(f"imported in {time.time() - t0:.1f} s")
+  print(
+    f"triangles: visual {response.visual_stats.num_triangles}, collision "
+    f"{response.collision_stats.num_triangles}"
+  )
   print("visual:", str(response.visual_stats).replace("\n", " "))
   print("collision:", str(response.collision_stats).replace("\n", " "))
   if not response.visual_stats.closed:
@@ -392,6 +503,10 @@ def main() -> None:
       stats.volumetric_centroid.z,
     ]
   )
+  if original is not None:
+    # Clustering leaves the mesh open, so the service's volume is void: take
+    # it from the mesh before decimation.
+    volume, cm = volume_and_centroid(original)
   if args.mass_g:
     mass = args.mass_g / 1000
   else:
@@ -413,7 +528,9 @@ def main() -> None:
 
   bed = cell.bed_centre()
   pose = data_types.Pose3(
-    data_types.Rotation3(),
+    data_types.Rotation3.from_euler_angles(
+      rpy_radians=[0.0, 0.0, float(np.radians(args.yaw))]
+    ),
     [bed[0] + args.at[0], bed[1] + args.at[1], bed[2] + size[2] / 2],
   )
   world = solution.world

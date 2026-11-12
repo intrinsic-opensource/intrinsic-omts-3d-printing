@@ -1363,7 +1363,8 @@ What it does, and what was learned:
   code). Reading an installed asset back needs `view=ASSET_VIEW_TYPE_FULL`;
   without it the response is empty. Limits: installing creates no world object
   (`inctl asset instance` can only `get` and `list`); a deploy uninstalls assets
-  the solution does not declare (read in the notes above, not rechecked here);
+  the solution does not declare (rechecked 2026-11-12: all four of ours were gone
+  after a redeploy);
   and `import_part --register` still uses `register_scene_object.py`, because the
   tool cannot run the stock py_binary from inside a `bazel run`.
 * **Registration without an installed asset.** `register_scene_object.py` builds
@@ -1395,6 +1396,73 @@ What it does, and what was learned:
     was found, so replacing a part or clearing the bed still needs a reset.
   * It is an internal API reached by pod IP: local simulation only, and not a
     supported interface.
+
+* **The full stack on a redeployed solution (2026-11-12).** After a redeploy
+  without `--//:test_parts`, the import tool took 3 s for import, physics,
+  install, create, live spawn and registration; perception found the part and the
+  cycle passed. Run on the low-poly Benchy (FoundationPose score 0.9963, cycle
+  59 s) and on a generated hexagonal prism (36 x 31.2 x 45 mm, 24 triangles, in no
+  library: SAM 3 scored it 0.976 with presence 1.0, where the sphere scored 0.088;
+  FoundationPose 0.9985; cycle 58 s; the jaws closed across the flats, azimuth 89
+  degrees and a 34.1 mm gap at the lift, and the part came back upright). One run
+  each. The prism's 60 degree symmetry did not turn the grasp this time, but it
+  could. The solution was unaware of the Benchy: the build graph with the deploy's
+  flags has no test part (with `--//:test_parts` it has `//models/test_benchy`),
+  the installed assets and Gazebo's models held none, and the mesh file imported
+  (`obj_1_3DBenchy.stl`) is not packaged by any scene object. That checks the
+  cluster, not the shape: the Benchy is one perception already finds.
+  * **A deploy removes runtime assets and registrations but not the world.** All
+    four of our installed assets were gone; the imported parts stayed in the
+    belief world and in Gazebo, and the stock part stayed parked.
+    `inctl world reset` resets the belief world to the initial one and restarts the
+    simulation from it (1 s).
+  * **Clearing the bed still costs one simulation reset.** The initial world has
+    the stock part on the bed, and a live spawn cannot remove it (nor a part from an
+    earlier import). Park it, then `apply_scene_updates --files <park file>
+    --reset_sim`; imports after that are live, and the viewer needs reloading
+    after the reset.
+
+* **A large public-domain mesh: the snail (2026-11-12).** `models/test_public_domain/`
+  holds four STLs of 500,000 triangles each (about 100 MB; no licence or README,
+  so not committed). Run on `19snail.stl` (37.8 x 99.4 x 74.5 mm, 149.27 cm^3, so
+  62.9 g by the PLA defaults). All numbers are from runs on the local cluster, one
+  run each.
+  * **The import takes 500k triangles.** SAM 3 found it (score 0.8837), but
+    FoundationPose ran out of GPU memory loading the mesh (`cudaMalloc: out of
+    memory`, RTX 4090 Laptop, 16 GB). With the 225k-triangle Benchy that makes two
+    failures; 24 to 900 triangles, and now 20k, load. Registration succeeds even
+    for a mesh FoundationPose cannot load, so the failure shows only at the first
+    estimate.
+  * **`--resolution coarse|fine` changes nothing for an STL** (the proto documents
+    it for non-mesh geometry only; the triangle count stayed 500k). Kept as a flag
+    for CAD imports, untested there.
+  * **The import service's mesh simplification barely reduces it.** With
+    `--simplify 2` (a `mesh_simplification` step, 2 mm Hausdorff distance, on the
+    visual and collision geometry) the result had 487,116 triangles, 3 % fewer,
+    after 530 s. 0.2 mm and 0.5 mm exceeded the 300 s wait (no result). The
+    service runs in the `geomservice` pod on about one core, and it kept working on
+    abandoned requests after the client stopped. Why the reduction is so small is
+    **not established** (possible: the service's 2-minute default timeout returning
+    a partial result, or a different meaning of the distance; neither checked).
+    `--simplify` is kept, with a 900 s wait, but it is not a working route here.
+  * **Local decimation works: `--decimate N`.** A numpy vertex clustering (no new
+    dependency; bisection on the cell size) took 500,000 to 20,148 triangles in
+    11 s. It leaves the mesh open, so the service reports it as not closed and its
+    volume as void (0 cm^3); with `--decimate` the volume and centroid come from
+    the original mesh (signed tetrahedra) and match the service's value for it.
+    This is a custom path because no Intrinsic mechanism reduced the mesh; it is
+    behind the flag. Detail lost to the clustering was not measured.
+  * **Graspability.** The jaws close along world y, so the snail's 100 mm length
+    must lie along x: `--yaw` (new) turns the part about z when placing it. Run
+    with yaw -90 (`--yaw 90` was set up first and replaced before its cycle, so it
+    is untested): the cycle passed in about 57 s, and the snail was back on the bed
+    upright afterwards, heading about -93 degrees. Not recorded: the
+    FoundationPose score and the jaw gap (the pose recording was empty because the
+    `GZ_*` settings above were missing), so only the end state is known.
+  * **Cell state left behind.** `imported_snail` (500k) was parked at x = -0.85 and
+    fell and rolled to (-0.68, -0.735) on its side after a reset; `imported_snail20k`
+    is on the bed; assets `ai.intrinsic.imported_snail` and `imported_snail20k` and
+    their estimators are installed. Files are in `~/omts-tools/print_part_import/snail/`.
 
 **The standard way (Intrinsic's own), and how it differs.** Import as above,
 install the result as an asset (`InstalledAssets.CreateInstalledAsset` with a
@@ -1447,9 +1515,8 @@ Object Spawner", added with no configuration.
 
 Not tried: creating a world object from the installed asset (`inctl service add`,
 which needs a world reset to show; and `create_object`, which needs the spawner);
-a cycle on a live-spawned part; large meshes (a 225k-triangle Benchy ran FoundationPose out of
-GPU memory, and the import's `COARSE` and `FINE` resolutions are untested); open
-meshes.
+a cycle on the snail at yaw +90; `--resolution` on CAD input; open meshes beyond
+the decimated snail (the physics comes from the original mesh).
 
 Next: check the catalog for the spawner with org access (its version history and
 first release date, and the release notes read in a browser); if it installs, run
