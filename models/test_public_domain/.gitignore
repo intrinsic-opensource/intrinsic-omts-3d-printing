@@ -1,0 +1,3 @@
+# The 500k-triangle originals; only the decimated *_10k.stl files are tracked.
+*.stl
+!*_10k.stl
