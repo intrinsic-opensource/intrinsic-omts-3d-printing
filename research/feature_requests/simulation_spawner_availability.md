@@ -1,53 +1,73 @@
-# Adding a part to a running simulation: the spawner isn't in the open-source release
+# Feature request: an open-source object spawner, so `create_object` works on a source-built cluster
 
-**The short version.** Intrinsic's documented way to add a part to a running
-simulated cell is to install it as a scene object and create it with the
-`create_object` skill. That skill needs a "spawner" service. The skill is in
-intrinsic-core; the spawner isn't, and we couldn't find how to get it for a
-local, source-built setup. Without it, the skill still reports success.
+**Title:** `create_object` cannot add a part to a running simulation on a local
+cluster: the spawner service is not in intrinsic-core
 
-**What we were doing.** OMTS printer tending in simulation (a reBot arm and a
-Prusa printer). Every print job brings a new part model, so a new part has to
-appear in the running cell, ideally without a redeploy.
+**Component:** `create_object` skill, `intrinsic_proto.simulation.Spawner`,
+Gazebo simulator service
 
-**What we found**
+**Version:** intrinsic-core 20261022.0, local (source-built) cluster, simulation only
 
-- The skill's manifest says it requires an `ai.intrinsic.spawner` service.
-  Flowstate's docs call it the "Basic Object Spawner" (we only saw search
-  summaries: the docs pages wouldn't load for us).
-- intrinsic-core has the skill, the proto and Gazebo's plugin, but not that
-  service. Our cluster has none installed, and we found no install path for a
-  local cluster. We haven't tried the catalog (`inctl asset list_released` needs
-  an org).
-- Reading the code, a missing spawner is only a log line. With
-  `BELIEF_AND_SIM` you get the object in the belief world and nothing in the
-  simulation; with `SIM` you get nothing at all. Both report success. (Read, not
-  run.)
-- The simulator doesn't expose the public Spawner: calling it through the
-  ingress returned UNIMPLEMENTED.
-- The interface has no version in its package name and has changed: the 1.29
-  release notes (March 2026) mention a breaking change in how spawned objects
-  are named.
+## Problem
 
-**What we do meanwhile.** Our import tool calls Gazebo's own internal spawner on
-the simulator's pod. A part appeared on the printer's bed with no world rebuild.
-But it isn't a supported interface, it can only add (a name that already exists
-fails), and a part can't be removed or moved without a reset. A reset leaves a
-connected Gazebo viewer drawing stale entities, which we wrote up separately
-(`gazebo_viewer_reload.md`).
+The documented way to add a part to a running simulated cell is to install it as
+a scene object asset and create it with the `create_object` skill. The skill's
+manifest requires a service with the id `ai.intrinsic.spawner`. intrinsic-core
+contains the skill, the `Spawner` proto and Gazebo's spawner plugin, but no
+implementation of that service. No cluster we have has it installed, and we found
+no way to install it on a local cluster.
 
-**What we'd like to ask**
+Without the spawner, the skill does not fail. We ran it on a local cluster with
+no spawner installed, on an installed scene object asset, and checked the belief
+world and Gazebo afterwards:
 
-1. Where do we get the Basic Object Spawner for a local cluster: asset ID,
-   version and install steps? Or could it ship in intrinsic-core?
-2. Could `create_object` fail when the spawner is missing, instead of succeeding
-   quietly?
-3. Is calling Gazebo's internal spawner directly acceptable for now, or is there
-   a supported way to add, move and remove a part in a running simulation?
-4. How stable is `intrinsic_proto.simulation.Spawner`? A breaking change landed
-   in 1.29 and the package has no version.
+| `create_in_world` | Belief world | Simulation | Reported |
+| --- | --- | --- | --- |
+| `BELIEF_AND_SIM` | object created | not created | success |
+| `SIM` | nothing created | not created | success |
 
-**How sure we are.** The code claims come from reading intrinsic-core 20261022.0.
-The direct spawn and the UNIMPLEMENTED reply we tested on a local cluster. The
-documentation and release-note claims are second-hand. Fuller notes are in
-`research/HANDOFF.md`, step 4h.
+The code explains it: with no spawner it logs "No spawner dependency provided,
+skipping create in sim" and carries on (`create_object.cc`; we did not capture
+the log line itself).
+
+The simulator also does not expose the public `Spawner` service: calling
+`intrinsic_proto.simulation.Spawner/SpawnObject` through the ingress returned
+`UNIMPLEMENTED`. The simulator manifest exposes only `SimulatorControlService`
+and `GazeboService`.
+
+## Use case
+
+Printer tending in simulation (a robot arm and a 3D printer). Every print job
+brings a new part model, which has to appear in the running cell without a
+redeploy. A redeploy removes runtime-installed assets and registrations, and
+rebuilding the simulation's world (`apply_scene_updates --reset_sim`) is the only
+other way to get a new part into the simulation.
+
+## Requested
+
+Make the spawner available to source-built clusters, in either of two ways:
+
+1. **Open the existing service.** Release the spawner (the "Basic Object Spawner"
+   in the Flowstate documentation) in intrinsic-core, or publish its asset id and
+   version with install steps for a local cluster, so that `create_object` works
+   as documented.
+2. **An open-source equivalent in intrinsic-core.** If the existing service
+   cannot be opened, provide an open-source implementation of the `Spawner`
+   service in intrinsic-core, backed by Gazebo's spawner plugin and exposed
+   through the simulator manifest, so that the public `Spawner` API answers on a
+   local cluster.
+
+Either way, `create_object` should report an error when the spawner is missing
+instead of succeeding without creating anything in the simulation.
+
+## What we verified, and how
+
+- The skill, the proto and the plugin exist, and the implementation does not:
+  read in intrinsic-core 20261022.0.
+- The skill succeeds without a spawner, as in the table above: run on a local
+  cluster (one run per mode).
+- The ingress `UNIMPLEMENTED` reply: run on a local cluster.
+- Not verified: the catalog (`inctl asset list_released` needs an organisation we
+  do not have), the spawner asset's version history, and the Flowstate
+  documentation and release notes, whose pages would not load for us (we saw only
+  search summaries).
