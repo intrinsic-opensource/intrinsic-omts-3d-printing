@@ -13,7 +13,7 @@
 # limitations under the License.
 
 """Triangle-mesh helpers for the research tools: STL reading and writing, and
-decimation by vertex clustering (no dependency beyond numpy)."""
+quadric decimation (fast-simplification, installed separately)."""
 
 import re
 import struct
@@ -50,40 +50,22 @@ def write_stl(tri: np.ndarray) -> bytes:
   return bytes(out)
 
 
-def cluster_vertices(tri: np.ndarray, cell: float) -> np.ndarray:
-  """Merges the vertices that fall in the same cubic cell of side `cell`, at
-  their mean, and drops the triangles that collapse. The cheapest decimation
-  there is, with no dependency; it keeps the mesh closed but not its fine
-  detail."""
-  points = tri.reshape(-1, 3)
-  keys = np.floor((points - points.min(0)) / cell).astype(np.int64)
-  _, inverse = np.unique(keys, axis=0, return_inverse=True)
-  inverse = inverse.reshape(-1)
-  count = inverse.max() + 1
-  sums = np.zeros((count, 3))
-  for axis in range(3):
-    sums[:, axis] = np.bincount(inverse, points[:, axis], count)
-  merged = sums / np.bincount(inverse, minlength=count)[:, None]
-  faces = inverse.reshape(-1, 3)
-  keep = (
-    (faces[:, 0] != faces[:, 1])
-    & (faces[:, 1] != faces[:, 2])
-    & (faces[:, 0] != faces[:, 2])
-  )
-  return merged[faces[keep]]
-
-
 def decimate(tri: np.ndarray, target: int) -> np.ndarray:
-  """Vertex clustering with the largest cell that keeps at least `target`
-  triangles (bisection on the cell size)."""
-  extent = (tri.reshape(-1, 3).max(0) - tri.reshape(-1, 3).min(0)).max()
-  lo, hi = extent * 1e-5, extent / 2
-  best = tri
-  for _ in range(14):
-    mid = (lo + hi) / 2
-    out = cluster_vertices(tri, mid)
-    if len(out) >= target:
-      best, lo = out, mid
-    else:
-      hi = mid
-  return best
+  """Quadric edge collapse of a closed mesh down to `target` triangles, with
+  fast-simplification, which is not one of the solution's Python dependencies:
+  install it separately (research/tools/README.md). The result of a closed,
+  manifold mesh is closed and manifold (vertex clustering was not)."""
+  import fast_simplification  # noqa: PLC0415
+
+  points = tri.reshape(-1, 3)
+  # Weld the STL's repeated vertices; they are bit-identical, so no rounding
+  # (which would merge distinct vertices of a fine mesh).
+  _, first, inverse = np.unique(
+    points, axis=0, return_index=True, return_inverse=True
+  )
+  faces = inverse.reshape(-1, 3).astype(np.int32)
+  vertices = points[first].astype(np.float32)
+  vertices, faces = fast_simplification.simplify(
+    vertices, faces, target_count=target, agg=7
+  )
+  return vertices[faces].astype(float)

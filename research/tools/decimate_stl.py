@@ -12,11 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Decimates an STL to about N triangles by vertex clustering, keeping its
+"""Decimates an STL to about N triangles by quadric edge collapse, keeping its
 units and position, and writes a binary STL.
 
-  bazel run //research/tools:decimate_stl -- --stl in.stl --triangles 10000 \
+  PYTHONPATH=$HOME/.local/share/omts-simplify \
+    bazel run //research/tools:decimate_stl -- --stl in.stl --triangles 10000 \
     --out out.stl
+
+Needs fast-simplification on PYTHONPATH (research/tools/README.md).
 """
 
 import argparse

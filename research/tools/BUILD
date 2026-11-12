@@ -86,6 +86,8 @@ py_binary(
     ],
 )
 
+# Needs fast-simplification on PYTHONPATH, installed separately (README.md); it
+# is not among the solution's Python dependencies.
 py_library(
     name = "mesh_tools",
     srcs = ["mesh_tools.py"],

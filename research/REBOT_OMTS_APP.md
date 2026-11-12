@@ -130,9 +130,10 @@ well below the weakest part so far (0.45); a part scoring under it would not be
 found (`HANDOFF.md` step 4c-2).
 
 To change the prompt, threshold or model, register under a new id. Registering
-again under an existing id reports success but keeps the old settings until a
-deploy removes the registration, and the service also caches them until it
-restarts.
+again under an existing id reports success but keeps the old settings, and a
+deploy does not always clear them (a redeploy with unchanged services kept the
+old meshes, 2026-11-12), so use a new id whenever the prompt, threshold or mesh
+changes.
 
 ### 5. Run `omts_app`
 

@@ -1251,8 +1251,9 @@ tall parts come first, tilted grasps after.
     scoring above it, such as larger separate prints, would still each cost a
     pose search: a top-N cap (question 4.1.9) is what would bound that.
   * **Re-registering under an existing id keeps the old settings.** It reports
-    success, and restarting the service does not help; a deploy removes the
-    registration. Use a new id when changing a prompt or threshold.
+    success, and restarting the service does not help. Use a new id when changing
+    a prompt, a threshold or a mesh. (Whether a deploy removes the registration
+    is not settled: see step 4h, 2026-11-12, where it did not.)
   * **A dense grid did not flood the segmentation.** With
     `models/test_grid` (a 100 mm plate of 10 × 10 cubes, `part_trial
     --grid`) beside the part, the first pass still proposed 7 regions:
@@ -1420,8 +1421,12 @@ What it does, and what was learned:
   the installed assets and Gazebo's models held none, and the mesh file imported
   (`obj_1_3DBenchy.stl`) is not packaged by any scene object. That checks the
   cluster, not the shape: the Benchy is one perception already finds.
-  * **A deploy removes runtime assets and registrations but not the world.** All
-    four of our installed assets were gone; the imported parts stayed in the
+  * **A deploy removes runtime assets but not the world, and may keep the
+    estimator's registrations.** All four of our installed assets were gone;
+    after a second redeploy (unchanged services) the estimator pod's
+    `/tmp/cad_models` still held the meshes registered before it (listed with
+    `kubectl exec`), and a registration under an old id kept its old mesh (below).
+    The imported parts stayed in the
     belief world and in Gazebo, and the stock part stayed parked.
     `inctl world reset` resets the belief world to the initial one and restarts the
     simulation from it (1 s).
@@ -1454,13 +1459,34 @@ What it does, and what was learned:
     **not established** (possible: the service's 2-minute default timeout returning
     a partial result, or a different meaning of the distance; neither checked).
     `--simplify` is kept, with a 900 s wait, but it is not a working route here.
-  * **Local decimation works: `--decimate N`.** A numpy vertex clustering (no new
-    dependency; bisection on the cell size) took 500,000 to 20,148 triangles in
-    11 s. It leaves the mesh open, so the service reports it as not closed and its
-    volume as void (0 cm^3); with `--decimate` the volume and centroid come from
-    the original mesh (signed tetrahedra) and match the service's value for it.
-    This is a custom path because no Intrinsic mechanism reduced the mesh; it is
-    behind the flag. Detail lost to the clustering was not measured.
+  * **Local decimation works: `--decimate N` and `decimate_stl`.** Two attempts,
+    the second kept.
+    * *Vertex clustering (numpy, no dependency), dropped.* 500,000 to about 10k to
+      20k triangles in 11 s, but the result is not manifold: on the 10k snail,
+      859 edges were shared by 4 to 10 triangles and 354 triangles were duplicates
+      (no boundary edges, so no holes; counted after merging coincident vertices).
+      The service reported it "not closed" and its volume as 0, so `import_part`
+      took the volume and centroid from the original mesh. Dropping the duplicate
+      triangles cut the bad edges to 26 and the service still said "not closed";
+      40 random grid offsets and cell sizes from 2.16 to 2.27 mm gave 10 to 26 bad
+      edges at best, never 0. That cleanup was reverted.
+    * *Quadric edge collapse (`fast-simplification` 0.2.0, kept).* The same snail
+      to exactly 10,000 triangles in 0.4 s, every edge shared by exactly 2
+      triangles, no duplicates; the service calls it closed and gives 149.16 cm^3
+      against 149.27 for the original (0.07 % less). All four figurines: closed,
+      volumes within 0.2 % of the originals (snail 149.16, Pomeranian 218.48,
+      Shih-tzu 98.07, schnauzer 80.55 cm^3 at 10k). It is not one of the solution's
+      Python dependencies: it is installed separately, as `prompt_sweep`'s
+      onnxruntime is (`research/tools/README.md`), so this is a custom path
+      behind the flag, taken because no Intrinsic mechanism reduced the mesh. Two
+      traps: welding the STL's repeated vertices with rounding to 1 um (in metres)
+      merged distinct vertices and left the schnauzer open, so the weld is exact;
+      and the decimation is not scale independent (the schnauzer came out open in
+      metres and closed in mm), so `import_part` decimates in the file's own units
+      before converting. The detail lost was not measured. A full cycle on the
+      quadric-decimated schnauzer passed (59 s, jaws 37.5 mm, lifted to z = 0.244,
+      back upright); the other three were checked for closedness only, with the
+      earlier runs below using clustered meshes.
   * **Graspability.** The jaws close along world y, so the snail's 100 mm length
     must lie along x: `--yaw` (new) turns the part about z when placing it. Run
     with yaw -90 (`--yaw 90` was set up first and replaced before its cycle, so it
@@ -1469,7 +1495,7 @@ What it does, and what was learned:
     FoundationPose score and the jaw gap (the pose recording was empty because the
     `GZ_*` settings above were missing), so only the end state is known.
   * **Three more figurines, 10k triangles each (2026-11-12).** `--decimate 10000`
-    (10,084 to 10,058 triangles), `--yaw -90` (their 100 mm length lies along x,
+    (10,084 to 10,026 triangles, clustered meshes, see above), `--yaw -90` (their 100 mm length lies along x,
     so the jaws close across the 38 to 64 mm width), one full cycle each, all
     passed (`omts_app`: "Execution successful"; 58 to 59 s). Measured from the
     Gazebo pose recording (`/world/default/pose/info`), not from perception
@@ -1487,12 +1513,33 @@ What it does, and what was learned:
     harder part, and what happens with the part's head or legs in the jaws, was
     not examined. Each figurine needed its own estimator id
     (`ai.intrinsic.imported_<name>_object_on_a_table`).
-  * **Cell state left behind.** The Shih-tzu, Pomeranian, both snails (500k and
-    20k), the hex prism, the Benchy and `rebot_printed_part` are parked in the
-    row at x = -0.85 (y -0.75 to 0.4), at their resting heights; the schnauzer is
-    on the bed. Assets and estimators for each are installed (a deploy removes
-    them), and the `create_object` skill is installed too. Files are in
-    `~/omts-tools/print_part_import/<name>/`.
+  * **The quadric-decimated figurines, a full cycle each (2026-11-12).** After a
+    redeploy and `inctl world reset`, the four were imported with `--parked`
+    (live spawn, no reset), then each moved onto the bed with a reset. All four
+    passed (58 to 61 s, "Execution successful"): schnauzer 37.5 mm jaws (earlier
+    section), snail 40.2 mm, Pomeranian 67.0 mm, Shih-tzu 56.1 mm, measured as the
+    median finger gap while the part was lifted (a 0.3 to 0.9 mm spread), from the
+    Gazebo pose recording; no FoundationPose scores. Each ended upright on the bed
+    (heading -94.7, -81.4, -85.1 degrees from the -90 it started at; the
+    Pomeranian ended 29 mm off in y). One run each.
+    * **A stale registration made the first attempt misleading.** The first
+      cycles used the ids from the clustered-mesh runs
+      (`imported_<name>_object_on_a_table`), which the estimator pod still held
+      from before the redeploy: the snail's was the 500,000-triangle mesh
+      (24 MB ply), so the first estimate failed with `cudaMalloc: out of memory`
+      in 11 to 16 s, twice; the Pomeranian and Shih-tzu "passed" on their old
+      clustered meshes (480 KB plys), which was not what was meant to be tested.
+      Re-registered under `..._q_object_on_a_table` (490 KB plys, 10k triangles),
+      the three passed. Registering again under an existing id reports success and
+      keeps the old mesh (as the 4c-2 note says); here it also survived a deploy.
+      Lesson: change the estimator id whenever the mesh changes, and list
+      `/tmp/cad_models` in the pod to see which mesh an id really holds.
+  * **Cell state left behind.** The snail, Pomeranian, schnauzer (and the older
+    500k/20k snails, hex prism, Benchy) are parked in the row at x = -0.85, the
+    stock `rebot_printed_part` at y = 0.2, and the Shih-tzu is on the bed, all at
+    resting heights. Assets and estimators for each are installed, and so is the
+    `create_object` skill. Files are in `~/omts-tools/print_part_import/<name>/`
+    and `parked/` (scripts `run_cycles.sh`, `summarise.py`).
 
 **The standard way (Intrinsic's own), and how it differs.** Import as above,
 install the result as an asset (`InstalledAssets.CreateInstalledAsset` with a

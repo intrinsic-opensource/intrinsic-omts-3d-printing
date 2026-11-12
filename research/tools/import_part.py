@@ -62,16 +62,6 @@ from intrinsic.solutions import deployments
 from research.tools import a_frames, cell, register_scene_object
 from research.tools.mesh_tools import decimate, read_stl, write_stl
 
-
-def volume_and_centroid(tri: np.ndarray):
-  """Volume and centroid of a closed mesh, from signed tetrahedra to the
-  origin."""
-  v0, v1, v2 = tri[:, 0], tri[:, 1], tri[:, 2]
-  vol = np.einsum("ij,ij->i", v0, np.cross(v1, v2)) / 6
-  centroid = (vol[:, None] * (v0 + v1 + v2) / 4).sum(0) / vol.sum()
-  return abs(vol.sum()), centroid
-
-
 # Typical PLA print, as defaults. The simulation needs no more accuracy, so the
 # part is treated as a uniform sphere of its own volume.
 PLA_DENSITY = 1240.0  # kg/m^3, solid PLA
@@ -244,6 +234,7 @@ def find_object(world, name: str):
 # centre, so its resting height is half its height: 0.048 for the tallest part
 # tried (92 mm), which PARK_Z must not sink; shorter parts drop 2 to 3 cm.
 PARK_X = -0.85
+PARK_GROUND = 0.002  # the ground's top is at about this height
 PARK_Z = 0.05
 PARK_FIRST_Y = -0.6
 PARK_SPACING = 0.2
@@ -256,7 +247,7 @@ def free_park_y(world, root, moving) -> float:
   taken = []
   for name in world.list_object_names():
     other = world.get_object(name)
-    if other.name == moving.name:
+    if moving is not None and other.name == moving.name:
       continue
     t = world.get_transform(node_a=root, node_b=other).translation
     if abs(t[0] - PARK_X) < PARK_SPACING:
@@ -333,6 +324,12 @@ def main() -> None:
     "height",
   )
   parser.add_argument(
+    "--parked",
+    action="store_true",
+    help="create the part in a free slot of the parking row (--park's), at its "
+    "resting height, instead of on the bed",
+  )
+  parser.add_argument(
     "--at",
     type=float,
     nargs=2,
@@ -371,8 +368,8 @@ def main() -> None:
     type=int,
     default=None,
     metavar="N",
-    help="reduce the mesh to about N triangles locally (vertex clustering) "
-    "before the import: the import's own simplification did not reduce an "
+    help="reduce the mesh to about N triangles locally (quadric edge collapse, needs "
+    "fast-simplification on PYTHONPATH) before the import: the import's own simplification did not reduce an "
     "STL in the trials, and FoundationPose runs out of memory on large meshes",
   )
   parser.add_argument(
@@ -392,18 +389,17 @@ def main() -> None:
   )
   args = parser.parse_args()
 
-  tri = read_stl(args.stl) * (0.001 if args.units == "mm" else 1.0)
-  original = None
+  tri = read_stl(args.stl)
   if args.decimate and len(tri) > args.decimate:
-    original = tri
+    # In the file's own units: the decimation is not scale independent (a
+    # 500k-triangle part in metres came out open, in mm closed).
     before = len(tri)
     tri = decimate(tri, args.decimate)
     print(f"decimated {before} -> {len(tri)} triangles")
+  tri = tri * (0.001 if args.units == "mm" else 1.0)
   lo, hi = tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0)
   centre = (lo + hi) / 2
   tri = tri - centre
-  if original is not None:
-    original = original - centre
   size = hi - lo
   print(
     f"{args.stl.name}: {len(tri)} triangles, {size[0] * 1000:.1f} x "
@@ -464,10 +460,6 @@ def main() -> None:
       stats.volumetric_centroid.z,
     ]
   )
-  if original is not None:
-    # Clustering leaves the mesh open, so the service's volume is void: take
-    # it from the mesh before decimation.
-    volume, cm = volume_and_centroid(original)
   if args.mass_g:
     mass = args.mass_g / 1000
   else:
@@ -500,6 +492,11 @@ def main() -> None:
     world.delete_object(existing)
     print(f"replaced the existing {args.name}")
   root = world.root
+  if args.parked:
+    pose = data_types.Pose3(
+      pose.rotation,
+      [PARK_X, free_park_y(world, root, None), size[2] / 2 + PARK_GROUND],
+    )
   for name in args.park:
     obj = find_object(world, name) if name != args.name else None
     if obj is not None:
@@ -514,7 +511,8 @@ def main() -> None:
     parent_object_t_created_object=pose,
   )
   print(
-    f"created {args.name} on the bed at {np.round(pose.translation, 4).tolist()}"
+    f"created {args.name} {'in the parking row' if args.parked else 'on the bed'}"
+    f" at {np.round(pose.translation, 4).tolist()}"
   )
   if not args.no_spawn:
     spawn(scene_object, args.name, pose)

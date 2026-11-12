@@ -129,6 +129,18 @@ PY=$(ls -d $(bazel info output_base)/external/rules_python++python+python_3_11_x
 $PY -m pip install --target $HOME/.local/share/omts-onnxruntime onnxruntime
 ```
 
+`decimate_stl` reduces an STL to about N triangles by quadric edge collapse, and
+`import_part --decimate N` does the same before an import (a 500,000-triangle mesh
+runs FoundationPose out of GPU memory; 10,000 loads). It needs fast-simplification,
+which is not one of the solution's Python dependencies either; install it the same
+way, once, and put it on `PYTHONPATH` when you run either tool:
+
+```bash
+$PY -m pip install --target $HOME/.local/share/omts-simplify fast-simplification
+PYTHONPATH=$HOME/.local/share/omts-simplify \
+  bazel run //research/tools:decimate_stl -- --stl in.stl --triangles 10000 --out out.stl
+```
+
 Save an RGB image from `view` (Gazebo's `/orbbec_camera/rgb` after a
 `capture_images`, as in `research/REBOT_OMTS_APP.md`, Debugging), and give the
 part's pixel box after the path to get its score, rank and margin:
