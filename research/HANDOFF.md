@@ -1467,8 +1467,8 @@ What it does, and what was learned:
     for a mesh FoundationPose cannot load, so the failure shows only at the first
     estimate.
   * **`--resolution coarse|fine` changes nothing for an STL** (the proto documents
-    it for non-mesh geometry only; the triangle count stayed 500k). Kept as a flag
-    for CAD imports, untested there.
+    it for non-mesh geometry only; the triangle count stayed 500k). The flag was
+    removed (it was never effective); not tried on CAD input.
   * **The import service's mesh simplification barely reduces it.** With
     `--simplify 2` (a `mesh_simplification` step, 2 mm Hausdorff distance, on the
     visual and collision geometry) the result had 487,116 triangles, 3 % fewer,
@@ -1477,7 +1477,7 @@ What it does, and what was learned:
     abandoned requests after the client stopped. Why the reduction is so small is
     **not established** (possible: the service's 2-minute default timeout returning
     a partial result, or a different meaning of the distance; neither checked).
-    `--simplify` is kept, with a 900 s wait, but it is not a working route here.
+    The `--simplify` flag was removed as ineffective, with its 900 s wait.
   * **Local decimation works: `--decimate N` and `decimate_stl`.** Two attempts,
     the second kept.
     * *Vertex clustering (numpy, no dependency), dropped.* 500,000 to about 10k to
@@ -1640,8 +1640,7 @@ Object Spawner", added with no configuration.
 Not tried: creating a world object from the installed asset (`inctl service add`,
 which needs a world reset to show; and `create_object`, which needs the spawner);
 a cycle at yaw +90 (the figurines all used -90); a figurine at less than 10k
-triangles; `--resolution` on CAD input; open meshes beyond
-the decimated snail (the physics comes from the original mesh).
+triangles; the import's `resolution` option on CAD input; open meshes.
 
 Next: check the catalog for the spawner with org access (its version history and
 first release date, and the release notes read in a browser); if it installs, run

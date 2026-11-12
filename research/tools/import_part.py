@@ -48,7 +48,6 @@ from intrinsic.assets.proto import (
   vendor_pb2,
 )
 from intrinsic.assets.scene_objects.proto import scene_object_manifest_pb2
-from intrinsic.geometry.processing import pipeline_config_pb2
 from intrinsic.math.python import data_types, proto_conversion
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2 as import_pb2,
@@ -95,9 +94,6 @@ def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
       n += 1
   return n
 
-
-# The geometry types of an imported scene object, as the import names them.
-GEOMETRY_TYPES = ("Intrinsic_Visual", "Intrinsic_Collision")
 
 # The package of the installed asset, as the rest of the cell's ids use.
 ASSET_PACKAGE = "ai.intrinsic"
@@ -316,28 +312,13 @@ def main() -> None:
     "part is gripped across its short side when its long axis lies along x)",
   )
   parser.add_argument(
-    "--simplify",
-    type=float,
-    default=None,
-    metavar="MM",
-    help="simplify the mesh with the import service's mesh simplification, "
-    "within this Hausdorff distance (mm): for meshes too big for FoundationPose",
-  )
-  parser.add_argument(
     "--decimate",
     type=int,
     default=None,
     metavar="N",
-    help="reduce the mesh to about N triangles locally (quadric edge collapse, needs "
-    "fast-simplification on PYTHONPATH) before the import: the import's own simplification did not reduce an "
-    "STL in the trials, and FoundationPose runs out of memory on large meshes",
-  )
-  parser.add_argument(
-    "--resolution",
-    choices=("coarse", "fine"),
-    default=None,
-    help="the import's geometry resolution. Documented for non-mesh geometry "
-    "(tessellating CAD), so it should not change an STL",
+    help="reduce the mesh to about N triangles locally (quadric edge collapse; "
+    "needs fast-simplification on PYTHONPATH, see research/tools/README.md) "
+    "before the import: FoundationPose runs out of GPU memory on large meshes",
   )
   parser.add_argument(
     "--no_replace",
@@ -370,31 +351,15 @@ def main() -> None:
 
   solution = deployments.connect(address=args.address)
   stub = import_grpc.SceneObjectImportStub(solution.grpc_channel)
-  import_config = import_pb2.ImportSceneObjectConfig(
-    scene_object_name=args.name
-  )
-  if args.simplify:
-    step = pipeline_config_pb2.PipelineStep(
-      mesh_simplification=pipeline_config_pb2.MeshSimplificationProcessorConfig(
-        max_hausdorff_distance=args.simplify / 1000
-      )
-    )
-    for geometry_type in GEOMETRY_TYPES:
-      operation = import_config.geometry_operations.operations[geometry_type]
-      operation.steps.append(step)
-  if args.resolution:
-    import_config.geometry_import_resolution.resolution = getattr(
-      import_pb2.GeometryImportResolution, args.resolution.upper()
-    )
   request = import_pb2.ImportSceneObjectRequest(
     file=import_pb2.SceneFileData(
       data=write_stl(tri), file_type=import_pb2.SceneFileData.STL
     ),
-    config=import_config,
+    config=import_pb2.ImportSceneObjectConfig(scene_object_name=args.name),
   )
   t0 = time.time()
   op = wait(
-    solution.grpc_channel, stub.ImportSceneObject(request, timeout=60), 900
+    solution.grpc_channel, stub.ImportSceneObject(request, timeout=60), 120
   )
   response = import_pb2.ImportSceneObjectResponse()
   op.response.Unpack(response)
