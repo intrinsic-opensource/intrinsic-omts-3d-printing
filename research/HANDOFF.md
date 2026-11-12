@@ -1349,7 +1349,16 @@ What it does, and what was learned:
 * **World.** `world.create_object` with the returned scene object, inline and
   with no installed asset, puts the part on the bed in the belief world.
   `--at X Y` offsets it from the bed's centre. `--park` moves other objects, in
-  the belief world only.
+  the belief world only, to the first free slot of a row at x = -0.85 (y from
+  -0.6 in steps of 0.2, z = 0.05). It used to pick the slot from the argument's
+  index (y = -0.75 + 0.25 i, z = 0.015), so parts parked by different runs shared
+  a slot: on 2026-11-12 the Benchy and `imported_snail20k` clipped each other, and
+  the Pomeranian was found at z = -14366 in Gazebo (ejected; the cause, probably
+  overlap at the reset, was not confirmed). Fixed in `5f7d7f0`. A part's origin is
+  its bounding box centre, so a part rests at half its height (0.048 for 92 mm);
+  at z = 0.05 shorter ones drop 2 to 3 cm at a reset. The tool cannot know a
+  parked part's height (the world API has no bounding box), so exact heights
+  would need the asset's size or Gazebo.
 * **Install as an asset (`--install`).** Intrinsic's standard second step, a gRPC
   call with no Bazel and no deploy: `InstalledAssets.CreateInstalledAsset` with a
   `ProcessedSceneObjectManifest` carrying the scene object with its corrected
@@ -1459,10 +1468,31 @@ What it does, and what was learned:
     upright afterwards, heading about -93 degrees. Not recorded: the
     FoundationPose score and the jaw gap (the pose recording was empty because the
     `GZ_*` settings above were missing), so only the end state is known.
-  * **Cell state left behind.** `imported_snail` (500k) was parked at x = -0.85 and
-    fell and rolled to (-0.68, -0.735) on its side after a reset; `imported_snail20k`
-    is on the bed; assets `ai.intrinsic.imported_snail` and `imported_snail20k` and
-    their estimators are installed. Files are in `~/omts-tools/print_part_import/snail/`.
+  * **Three more figurines, 10k triangles each (2026-11-12).** `--decimate 10000`
+    (10,084 to 10,058 triangles), `--yaw -90` (their 100 mm length lies along x,
+    so the jaws close across the 38 to 64 mm width), one full cycle each, all
+    passed (`omts_app`: "Execution successful"; 58 to 59 s). Measured from the
+    Gazebo pose recording (`/world/default/pose/info`), not from perception
+    scores, which were not recorded:
+
+    | Figurine (STL, mm) | Triangles | Mass (PLA defaults) | Jaws on the part | Back on the bed |
+    | --- | --- | --- | --- | --- |
+    | Pomeranian, 63.3 x 99.8 x 92.1 | 10,084 | 92.2 g | 67.0 mm | yaw -90.0, tilt 0.0 |
+    | Shih-tzu, 52.4 x 99.6 x 72.1 | 10,058 | 41.4 g | 56.0 mm | yaw -93.7, tilt 0.0 |
+    | Miniature schnauzer, 38.5 x 98.9 x 88.1 | 10,026 | 34.0 g | 37.2 mm | yaw -87.2, tilt 0.0 |
+
+    Each was lifted (z up to 0.243 to 0.245), carried to A, released, grasped again
+    and returned upright. The yaw drifts up to 4 degrees. The 20k snail (above)
+    also passed, so no figurine has failed; whether 10k is enough detail for a
+    harder part, and what happens with the part's head or legs in the jaws, was
+    not examined. Each figurine needed its own estimator id
+    (`ai.intrinsic.imported_<name>_object_on_a_table`).
+  * **Cell state left behind.** The Shih-tzu, Pomeranian, both snails (500k and
+    20k), the hex prism, the Benchy and `rebot_printed_part` are parked in the
+    row at x = -0.85 (y -0.75 to 0.4), at their resting heights; the schnauzer is
+    on the bed. Assets and estimators for each are installed (a deploy removes
+    them), and the `create_object` skill is installed too. Files are in
+    `~/omts-tools/print_part_import/<name>/`.
 
 **The standard way (Intrinsic's own), and how it differs.** Import as above,
 install the result as an asset (`InstalledAssets.CreateInstalledAsset` with a
@@ -1481,8 +1511,16 @@ its pages are JavaScript-rendered and could not be read) calls it the "Basic
 Object Spawner", added with no configuration.
 
 * `rebot_solution` has neither the skill nor a spawner. `omts_solution` has the
-  skill, which logs "No spawner dependency provided, skipping create in sim"
-  without one. No solution here declares a spawner.
+  skill. No solution here declares a spawner.
+* **Run 2026-11-12:** the skill, built from `@intrinsic-core` and installed on the
+  running `rebot_solution` cluster with `inctl asset install <bundle.tar>
+  --address localhost:17080` (a deploy removes it), creating the installed
+  `imported_snail20k` through a behavior tree. With `create_in_world`
+  `BELIEF_AND_SIM` the object was in the belief world and not in Gazebo; with
+  `SIM` it was in neither; both runs reported "Execution successful". One run
+  each. The code logs "No spawner dependency provided, skipping create in sim"
+  (read in `create_object.cc`; the log line was not captured). The cluster had no
+  spawner.
 * The spawner is not in intrinsic-core's source (only its proto and Gazebo's
   `SpawnerComponent` plugin), so it is probably a catalog asset. Whether a local
   cluster can install it is **unverified**; `inctl asset list_released` needs an
@@ -1515,7 +1553,8 @@ Object Spawner", added with no configuration.
 
 Not tried: creating a world object from the installed asset (`inctl service add`,
 which needs a world reset to show; and `create_object`, which needs the spawner);
-a cycle on the snail at yaw +90; `--resolution` on CAD input; open meshes beyond
+a cycle at yaw +90 (the figurines all used -90); a figurine at less than 10k
+triangles; `--resolution` on CAD input; open meshes beyond
 the decimated snail (the physics comes from the original mesh).
 
 Next: check the catalog for the spawner with org access (its version history and
