@@ -306,6 +306,34 @@ def find_object(world, name: str):
     raise
 
 
+# Where --park puts parts: a row along y at this x, out of the robot's reach,
+# spaced so that neighbours do not touch. A part's origin is its bounding box
+# centre, so its resting height is half its height: 0.048 for the tallest part
+# tried (92 mm), which PARK_Z must not sink; shorter parts drop 2 to 3 cm.
+PARK_X = -0.85
+PARK_Z = 0.05
+PARK_FIRST_Y = -0.6
+PARK_SPACING = 0.2
+
+
+def free_park_y(world, root, moving) -> float:
+  """The first y along the parking row with no other object within
+  PARK_SPACING (in the plane), so that parts parked by different runs never
+  share a slot."""
+  taken = []
+  for name in world.list_object_names():
+    other = world.get_object(name)
+    if other.name == moving.name:
+      continue
+    t = world.get_transform(node_a=root, node_b=other).translation
+    if abs(t[0] - PARK_X) < PARK_SPACING:
+      taken.append(t[1])
+  y = PARK_FIRST_Y
+  while any(abs(y - t) < PARK_SPACING - 1e-6 for t in taken):
+    y += PARK_SPACING
+  return y
+
+
 def wait(channel, op, timeout_s: float):
   """Polls the operation: the import service does not implement WaitOperation."""
   stub = operations_pb2_grpc.OperationsStub(channel)
@@ -539,11 +567,11 @@ def main() -> None:
     world.delete_object(existing)
     print(f"replaced the existing {args.name}")
   root = world.root
-  for i, name in enumerate(args.park):
+  for name in args.park:
     obj = find_object(world, name) if name != args.name else None
     if obj is not None:
       spot = data_types.Pose3(
-        data_types.Rotation3(), [-0.85, -0.75 + 0.25 * i, 0.015]
+        data_types.Rotation3(), [PARK_X, free_park_y(world, root, obj), PARK_Z]
       )
       world.update_transform(node_a=root, node_b=obj, a_t_b=spot)
       print(f"parked {name} at {np.round(spot.translation, 3).tolist()}")
