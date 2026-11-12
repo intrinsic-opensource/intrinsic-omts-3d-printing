@@ -143,7 +143,6 @@ py_binary(
     srcs = ["import_part.py"],
     main = "import_part.py",
     deps = [
-        ":a_frames_lib",
         ":cell",
         ":mesh_tools",
         ":register_scene_object",

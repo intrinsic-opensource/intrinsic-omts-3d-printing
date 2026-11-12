@@ -14,10 +14,11 @@
 
 """Main application entrypoint for the Open Machine Tending Solution."""
 
+import itertools
 from collections.abc import Sequence
 
 from absl import app, flags, logging
-from intrinsic.solutions import deployments
+from intrinsic.solutions import deployments, worlds
 
 from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
 from src.core.config import AppConfig, load_app_config
@@ -37,6 +38,7 @@ from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
 from src.hardware.vision import OrbbecVision
 from src.utils.execution_utils import to_executive_simulation_mode
+from src.utils.part_rotation import part_configs, place_parts
 
 _CONFIG = flags.DEFINE_string(
   "config",
@@ -150,6 +152,24 @@ def run_machine_tending_pipeline(
     tool_object_name=config.robot.tool_object_name,
   )
 
+  exec_sim_mode = to_executive_simulation_mode(simulation_mode)
+  if config.parts:
+    _run_part_rotation(
+      solution=solution,
+      config=config,
+      robot=robot,
+      gripper=gripper,
+      machine=machine,
+      grasp_planner=grasp_planner,
+      simulation_mode=exec_sim_mode,
+      rounds=(
+        num_cycles_override
+        if num_cycles_override is not None
+        else config.cycle.num_cycles
+      ),
+    )
+    return
+
   tree = build_machine_tending_behavior_tree(
     robot=robot,
     gripper=gripper,
@@ -161,7 +181,6 @@ def run_machine_tending_pipeline(
     grasp_planner=grasp_planner,
   )
 
-  exec_sim_mode = to_executive_simulation_mode(simulation_mode)
   num_cycles = (
     num_cycles_override
     if num_cycles_override is not None
@@ -173,6 +192,73 @@ def run_machine_tending_pipeline(
     planner_type.value,
   )
   solution.executive.run(tree, simulation_mode=exec_sim_mode)
+
+
+def _run_part_rotation(
+  solution,
+  config: AppConfig,
+  robot: Robot,
+  gripper: GripperInterface,
+  machine,
+  grasp_planner,
+  simulation_mode,
+  rounds: int,
+) -> None:
+  """Takes each of `config.parts` in turn, `rounds` times round.
+
+  The bed holds one part at a time. Before each part's cycle it is put on the
+  bed and the others are parked in the belief world, and the run starts from
+  the belief world so the simulation follows (`start_from_world_state`). This
+  is several `executive.run` calls, one per part and round, not one tree.
+
+  Args:
+      solution: Connected deployment.
+      config: Cell configuration with `parts`.
+      robot: Robot adapter.
+      gripper: Gripper adapter.
+      machine: Machine adapter, or None.
+      grasp_planner: Grasp planner, or None for the cuboid-centre default.
+      simulation_mode: Executive simulation mode, or None.
+      rounds: Passes through the parts; `<= 0` for continuous.
+  """
+  trees = []
+  for part_config in part_configs(config):
+    trees.append(
+      build_machine_tending_behavior_tree(
+        robot=robot,
+        gripper=gripper,
+        machine=machine,
+        vision=OrbbecVision(solution=solution, config=part_config.vision),
+        infeed_strategy=PerceptionInfeedStrategy(
+          config=part_config.vision,
+          view_frame_name=part_config.frames.view_frame,
+        ),
+        config=part_config,
+        num_cycles_override=1,
+        grasp_planner=grasp_planner,
+        tree_name=f"Cycle: {part_config.cycle.workpiece_id}",
+      )
+    )
+  names = [part.workpiece_id for part in config.parts]
+  logging.info(
+    "Taking %d parts in turn, %s round(s): %s",
+    len(names),
+    rounds if rounds > 0 else "continuous",
+    ", ".join(names),
+  )
+  for round_index in (
+    itertools.count(1) if rounds <= 0 else range(1, rounds + 1)
+  ):
+    for index, tree in enumerate(trees):
+      logging.info("Round %d: %s", round_index, names[index])
+      place_parts(
+        solution.world, config.frames.parent_object, config.parts, index
+      )
+      solution.executive.run(
+        tree,
+        simulation_mode=simulation_mode,
+        start_from_world_state=worlds.EditWorldId.BELIEF,
+      )
 
 
 def main(argv: Sequence[str]) -> None:

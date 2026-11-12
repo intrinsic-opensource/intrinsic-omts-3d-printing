@@ -58,7 +58,7 @@ from intrinsic.scene.proto.v1 import (
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments
 
-from research.tools import a_frames, cell, register_scene_object
+from research.tools import cell, register_scene_object
 from research.tools.mesh_tools import decimate, read_stl, write_stl
 
 # Typical PLA print, as defaults. The simulation needs no more accuracy, so the
@@ -98,15 +98,20 @@ def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
 # The package of the installed asset, as the rest of the cell's ids use.
 ASSET_PACKAGE = "ai.intrinsic"
 
-# A, where the part is set down on the ground behind the robot, as in part_trial.
-A_RADIUS, A_BEARING = 0.55, 130.0
 
+def part_entry(name, estimator, bed_pose, parked_pose, yaw_degrees) -> str:
+  """A `parts:` entry of the app config (src/core/config.py, PartConfig)."""
 
-def pose3(t: np.ndarray) -> data_types.Pose3:
-  q = cell.quat(t[:3, :3])
-  return data_types.Pose3(
-    data_types.Rotation3(data_types.Quaternion([q[0], q[1], q[2], q[3]])),
-    [float(v) for v in t[:3, 3]],
+  def row(p: data_types.Pose3) -> str:
+    x, y, z = (round(float(v), 4) for v in p.translation)
+    return f"[{x}, {y}, {z}, {yaw_degrees}]"
+
+  return (
+    f'- workpiece_id: "{name}"\n'
+    f'  scene_object_id: "ai.intrinsic.{name}"\n'
+    f'  pose_estimator_id: "{estimator}"\n'
+    f"  bed_pose: {row(bed_pose)}\n"
+    f"  parked_pose: {row(parked_pose)}\n"
   )
 
 
@@ -417,11 +422,13 @@ def main() -> None:
     world.delete_object(existing)
     print(f"replaced the existing {args.name}")
   root = world.root
+  bed_pose = pose
+  parked_pose = data_types.Pose3(
+    pose.rotation,
+    [PARK_X, free_park_y(world, root, None), size[2] / 2 + PARK_GROUND],
+  )
   if args.parked:
-    pose = data_types.Pose3(
-      pose.rotation,
-      [PARK_X, free_park_y(world, root, None), size[2] / 2 + PARK_GROUND],
-    )
+    pose = parked_pose
   for name in args.park:
     obj = find_object(world, name) if name != args.name else None
     if obj is not None:
@@ -437,16 +444,12 @@ def main() -> None:
   )
   estimator = args.estimator_id or f"ai.intrinsic.{args.name}_object_on_a_table"
   if args.out:
-    tilt = cell.app_setting("approach_tilt_degrees")
-    for frame, t in a_frames.frames(
-      tilt, A_RADIUS, A_BEARING, half_height=size[2] / 2
-    ).items():
-      world.update_transform(
-        node_a=root, node_b=getattr(root, frame), a_t_b=pose3(t)
-      )
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "app_config.yaml").write_text(app_config(args.name, estimator))
-    print(f"A's frames at the part's height; app_config.yaml in {args.out}")
+    (args.out / "part.yaml").write_text(
+      part_entry(args.name, estimator, bed_pose, parked_pose, args.yaw)
+    )
+    print(f"app_config.yaml and part.yaml (a `parts:` entry) in {args.out}")
   if args.register:
     t0 = time.time()
     register_scene_object.register(

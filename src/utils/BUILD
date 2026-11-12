@@ -60,8 +60,18 @@ py_library(
         ":dynamic_frame_calculator",
         ":execution_utils",
         ":math_utils",
+        ":part_rotation",
         ":random_placement",
         ":script_utils",
         ":world_utils",
+    ],
+)
+
+py_library(
+    name = "part_rotation",
+    srcs = ["part_rotation.py"],
+    deps = [
+        "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
     ],
 )

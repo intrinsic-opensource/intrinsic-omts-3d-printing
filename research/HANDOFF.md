@@ -1647,6 +1647,83 @@ first release date, and the release notes read in a browser); if it installs, ru
 `create_object` with `BELIEF_AND_SIM` from the tool or the tree, using the
 installed asset.
 
+### Step 4i: Pick and place in the same position, and a rotation through parts (2026-11-12)
+
+**Status: done in simulation for four parts, two rounds (8 cycles).** Branch
+`print-part-create-object`.
+
+* **Pick and place in place (`cycle.place_in_place: true`, now the default in
+  `configs/rebot/app_config.yaml`).** A is B: the cycle is the pick subtree then
+  the return subtree, with the return placing at the pick pose (its random
+  placement shift is skipped; the transit through `view` before the place was
+  skipped in the first version and is back, see below), and no load,
+  machining or unload subtree and no journey to the drop-off behind the robot. A
+  cycle took about 30 s without the transit (it was about 55 s); with the
+  transit back, 8 cycles took 336 s in total (about 42 s each, including the
+  world swap and the simulation reset between parts). Run on the snail (one run): it was
+  lifted 16 mm, moved 6 cm in x on the retract along the tilted approach, and
+  ended 5.6 mm off in x and 3 mm in y of where it started, the same heading
+  (-94.57 against -94.56 degrees) and height. So the placement is within about
+  6 mm, not exact; the part settles between the closing jaws. Measured from the
+  Gazebo pose recording. Unit tests: `test_behaviors` (the tree, and a machine
+  is rejected) pass. `place_in_place` cannot be combined with a `machine`.
+* **Transit through `view` restored (same day, on request).** The place
+  goes through `view` (`frames.transit_frame`) before descending to the pick
+  pose, as the old return did; only the random shift is skipped. Unit-tested
+  (`test_behaviors` asserts the transit step) and run: see the two-round run
+  below. In the Gazebo recording the part is carried out to x = 0.30 (the
+  `view` pose) and back, and it is held for about 650 frames per part instead of
+  about 96 before, which is the transit.
+* **The gripper is closed at the end of each in-place cycle (same day, on
+  request).** The place releases the part, which leaves the fingers open (the
+  recordings show 100 mm at the end of a cycle), and only a world reset closed
+  them, in the rotation's swap. The in-place return now ends with a close at
+  `view`, after the blended retract. Only for `place_in_place` (the other cells'
+  cycles are unchanged). Unit-tested (the close is the last step, after the
+  release); not run on the cluster.
+* **Rotation through parts (`parts:` in the config).** Each entry:
+  `workpiece_id`, `scene_object_id`, `pose_estimator_id`, `bed_pose` and
+  `parked_pose` (`[x, y, z, yaw_degrees]`). `omts_app` takes each part in turn,
+  one cycle each, `cycle.num_cycles` (or `--num_cycles`) times round (`<= 0` for
+  ever). Why not all on the bed: each figurine is 100 mm long (its long axis must
+  lie along x, since the jaws close along y), and the gripper's sideways travel is
+  limited by the printer's towers (the return shift was held to +-2 cm in y), so
+  four do not fit (reasoned from those limits and not tried). So the parts take
+  turns: before each part's cycle it is put on the bed and every other part is
+  parked in the belief world (`solution.world.update_transform`), and the run
+  starts with `start_from_world_state=EditWorldId.BELIEF`, Intrinsic's mechanism
+  for this (`.agents/skills/intrinsic-core-debugging/references/world-and-
+  kinematics.md`): it keeps the belief world and resets the simulation to match
+  it. This is one `executive.run` per part and round, which departs from OMTS's
+  one tree per run (noted in `CLAUDE.md`). `import_part --out` writes each
+  part's entry as `part.yaml`; its A-frame update was removed, since A is B.
+* **Run (2026-11-12, one run each):** the four figurines registered under their
+  `_q` ids (snail, Pomeranian, Shih-tzu, schnauzer), `--num_cycles=1`: all four
+  cycles passed in 150 s ("Execution successful" four times), including the
+  simulation following each swap. From the Gazebo recording of a second run, each
+  part was picked by its own cycle (the finger gap while lifted: snail 40.6 mm,
+  Pomeranian 67.2 mm, Shih-tzu 56.3 mm, schnauzer 37.5 mm, so the estimator
+  found the right part each time, with the others out of view), stayed within
+  x 0.50 to 0.57 and y within 3 mm, and was lifted about 2 cm.
+* **Two rounds, with the transit (2026-11-12, one run):** `--num_cycles=2`
+  through the four parts: all 8 cycles passed (336 s, "Execution successful"
+  eight times) and the simulator did not restart (its restart count stayed at
+  12). Per part, from the Gazebo recording: finger gap while lifted 40.6 mm
+  (snail), 67.1 mm (Pomeranian), 56.3 mm (Shih-tzu), 37.6 mm (schnauzer); lifted
+  to z 0.239 to 0.242; y within 3 cm over the whole transit.
+* **A simulator crash broke an earlier two-round run (before the transit change).**
+  After round 1 (four cycles passed) the simulation failed to reset
+  (`UNAVAILABLE ... Failed to reset simulation`) and the `rs-gazebo-simulator-0`
+  pod's restart count went from 11 to 12, at the eighth reset in a row (seven
+  had worked). Not investigated. The next two-round run (above) completed all
+  eight resets, so it is intermittent, and a long rotation still risks it: each
+  swap costs a simulation reset.
+* **Not done / open:** a part that is picked and placed with a real offset
+  (a few mm) is re-placed exactly by the next swap, so a round does not
+  accumulate drift; whether the rotation works on hardware is unknown (the swap
+  is a simulation device). A rotation could also take the parts from fixed
+  places in a larger work area with no swap, if the cell had one.
+
 ---
 
 ## 6. Findings

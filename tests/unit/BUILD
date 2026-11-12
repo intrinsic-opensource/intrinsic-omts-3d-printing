@@ -326,3 +326,15 @@ py_test(
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
     ],
 )
+
+py_test(
+    name = "test_part_rotation",
+    srcs = ["test_part_rotation.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/core:config",
+        "//src/utils:part_rotation",
+        "@ai_intrinsic_sdks_pip_deps//pyyaml",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)

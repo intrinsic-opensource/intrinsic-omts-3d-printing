@@ -9,9 +9,10 @@ The cell is a Seeed reBot Arm B601-RS with its pinch gripper and an Orbbec
 Gemini 335Le on its wrist, a Prusa Core One printer model in front of it,
 facing the arm (`models/printer`), and a printed part.
 Each cycle, the arm looks at the printer's bed from a `view` pose, the pose
-estimator finds the part, and the arm picks it, sets it down at A on the
-ground behind the robot, picks it up again and puts it back on the bed at a
-random offset, so the next cycle has to find it again. Simulation only.
+estimator finds the part, and the arm picks it and sets it back down where it
+was picked (`cycle.place_in_place`: no journey to a drop-off). With a `parts:`
+list in the config it takes each of several parts in turn (below). Simulation
+only.
 
 **Before you start:**
 
@@ -143,16 +144,28 @@ bazel run //src:omts_app -- --address=localhost:17080 \
   --config=configs/rebot/app_config.yaml --num_cycles=3
 ```
 
-It prints `Execution successful`; a cycle takes about 55 s, 5 to 8 s of it finding the part. `--num_cycles=0`
+It prints `Execution successful`; a cycle takes about 30 s, 5 to 8 s of it finding the part. `--num_cycles=0`
 repeats until stopped. Each cycle:
 
 1. moves to `view`, finds the part on the bed and picks it with a grasp
    tilted 75° (the reBot cannot reach straight down into the printer, and
    a steeper grasp brings its wrist into the printer's front rail);
-2. sets it down at A on the ground behind the robot and picks it up again
-   (OMTS's load and unload steps, at A instead of a machine);
-3. puts it back on the bed within 4 x 2 cm of the centre, turned up to ±5°,
-   so the next cycle has to find it again.
+2. goes through `view` again, sets it back down at the pose it was picked
+   from, releases it and returns to `view`. A is B: there is no load, unload
+   or drop-off journey, and no placement shift. (Set `cycle.place_in_place: false` for the old cycle, which
+   set the part down at A behind the robot, picked it up and put it back on
+   the bed at a random offset.)
+
+**Several parts in turn.** Add a `parts:` list to the config (`import_part
+--out` writes each part's entry in `part.yaml`): `workpiece_id`,
+`scene_object_id`, `pose_estimator_id`, and a `bed_pose` and `parked_pose`
+`[x, y, z, yaw_degrees]`. `omts_app` then takes each part in turn, one cycle
+each, `--num_cycles` times round (`0` for ever). The bed holds one part, so
+before each part it puts that part on the bed and parks the others in the
+belief world, then runs from the belief world
+(`start_from_world_state=BELIEF`) so the simulation follows. That is one
+`executive.run` per part and round, not one tree. The parts must exist in the
+world (`import_part`) and be registered.
 
 Watch it in the Gazebo GUI (see "Look through the camera" below for how to
 open it against the cluster).

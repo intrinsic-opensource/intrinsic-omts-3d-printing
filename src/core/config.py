@@ -345,6 +345,27 @@ class GraspConfig:
 
 
 @dataclasses.dataclass(frozen=True)
+class PartConfig:
+  """One part of a rotation: the parts the cell takes in turn.
+
+  Attributes:
+      workpiece_id: Name of the part's object in `solution.world`.
+      scene_object_id: Scene object ID updated upon pose detection.
+      pose_estimator_id: Asset ID of the part's registered pose estimator.
+      bed_pose: Where the part rests on the bed while it is the current part,
+        as `(x, y, z, yaw_degrees)` in the parent object's frame.
+      parked_pose: Where it waits while another part is current, as
+        `(x, y, z, yaw_degrees)`, out of the robot's way and view.
+  """
+
+  workpiece_id: str
+  scene_object_id: str
+  pose_estimator_id: str
+  bed_pose: tuple[float, float, float, float]
+  parked_pose: tuple[float, float, float, float]
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
   """Top-level configuration for a machine tending cell deployment.
 
@@ -358,6 +379,9 @@ class AppConfig:
       machine: Optional CNC enclosure, vise, and handshake configuration.
       grasp: Grasp planner selection. Defaults to the built-in cuboid-center
         planner when the section is omitted.
+      parts: Optional rotation: the parts to take in turn, one cycle each,
+        `cycle.num_cycles` times round (`<= 0` forever). Empty runs the single
+        part of `vision` and `cycle.workpiece_id`.
   """
 
   cell_name: str
@@ -368,6 +392,7 @@ class AppConfig:
   cycle: CycleConfig
   machine: MachineConfig | None = None
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
+  parts: tuple[PartConfig, ...] = ()
 
   @property
   def pick_touchdown(self) -> Touchdown:
@@ -500,6 +525,52 @@ def _construct_section(
   return cls(**section_dict)
 
 
+def _construct_parts(
+  raw_parts: object, file_path: pathlib.Path
+) -> tuple[PartConfig, ...]:
+  """Builds the optional `parts` list, failing loudly on a malformed entry."""
+  if raw_parts is None:
+    return ()
+  if not isinstance(raw_parts, list):
+    raise ValueError(f"'parts' in {file_path} must be a list of mappings.")
+  parts = []
+  for index, entry in enumerate(raw_parts):
+    where = f"parts[{index}] of {file_path}"
+    if not isinstance(entry, dict):
+      raise ValueError(f"{where} must be a mapping.")
+    missing = sorted(
+      {
+        "workpiece_id",
+        "scene_object_id",
+        "pose_estimator_id",
+        "bed_pose",
+        "parked_pose",
+      }
+      - set(entry)
+    )
+    if missing:
+      raise KeyError(f"Missing required field(s) {missing} in {where}")
+    poses = {}
+    for key in ("bed_pose", "parked_pose"):
+      values = entry[key]
+      if not isinstance(values, list) or len(values) != 4:
+        raise ValueError(f"{key} in {where} must be [x, y, z, yaw_degrees].")
+      poses[key] = tuple(float(v) for v in values)
+    parts.append(
+      PartConfig(
+        workpiece_id=str(entry["workpiece_id"]),
+        scene_object_id=str(entry["scene_object_id"]),
+        pose_estimator_id=str(entry["pose_estimator_id"]),
+        bed_pose=poses["bed_pose"],
+        parked_pose=poses["parked_pose"],
+      )
+    )
+  names = [part.workpiece_id for part in parts]
+  if len(set(names)) != len(names):
+    raise ValueError(f"'parts' in {file_path} repeats a workpiece_id.")
+  return tuple(parts)
+
+
 def load_app_config(path: str | pathlib.Path) -> AppConfig:
   """Loads and strictly validates an AppConfig from a YAML or JSON configuration file.
 
@@ -534,6 +605,7 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
   )
 
   return AppConfig(
+    parts=_construct_parts(raw_data.get("parts"), file_path),
     cell_name=str(raw_data["cell_name"]),
     robot=_construct_section(RobotConfig, raw_data, "robot", file_path),
     gripper=_construct_section(GripperConfig, raw_data, "gripper", file_path),
