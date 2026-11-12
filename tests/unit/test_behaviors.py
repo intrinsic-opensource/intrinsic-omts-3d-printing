@@ -551,6 +551,49 @@ class BehaviorsTest(absltest.TestCase):
     self.machine.build_trigger_cycle_task.assert_not_called()
     self.machine.build_wait_cycle_complete_task.assert_not_called()
 
+  def test_place_in_place_picks_and_places_at_the_same_pose(self):
+    """The reBot cell sets the part back where it was picked: no machine
+    subtrees and no placement shift, but the transit through view stays."""
+    rebot_config = load_app_config("configs/rebot/app_config.yaml")
+    self.assertTrue(rebot_config.cycle.place_in_place)
+    tree = build_machine_tending_behavior_tree(
+      robot=self.robot,
+      gripper=self.gripper,
+      machine=None,
+      vision=self.vision,
+      infeed_strategy=self.infeed_strategy,
+      config=rebot_config,
+      num_cycles_override=1,
+    )
+    self.assertEqual(tree.root.name, "Single Pick and Place Cycle")
+    self.assertEqual(len(tree.root.children), 2)
+    place_names = [child.name for child in tree.root.children[1].children]
+    self.assertFalse(any("Shift" in name for name in place_names))
+    self.assertTrue(any("Transit" in name for name in place_names))
+    self.assertTrue(any("Release" in name for name in place_names))
+    # The cycle ends with the gripper closed, after the retract to view.
+    self.assertEqual(place_names[-1], "Close Gripper (End of Cycle)")
+    self.assertGreater(
+      place_names.index("Close Gripper (End of Cycle)"),
+      max(i for i, name in enumerate(place_names) if "Release" in name),
+    )
+
+  def test_place_in_place_rejects_a_machine(self):
+    in_place_config = dataclasses.replace(
+      self.config,
+      cycle=dataclasses.replace(self.config.cycle, place_in_place=True),
+    )
+    with self.assertRaises(ValueError):
+      build_machine_tending_behavior_tree(
+        robot=self.robot,
+        gripper=self.gripper,
+        machine=self.machine,
+        vision=self.vision,
+        infeed_strategy=self.infeed_strategy,
+        config=in_place_config,
+        num_cycles_override=1,
+      )
+
   def test_rebot_cell_without_force_sensing_builds_no_contact_moves(self):
     """The reBot has no force-torque sensor; touchdowns become linear seats."""
     rebot_config = load_app_config("configs/rebot/app_config.yaml")

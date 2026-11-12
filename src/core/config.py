@@ -215,6 +215,11 @@ class CycleConfig:
         the enclosure (e.g. the ground at a drop-off). Their contact with the
         workpiece is excluded from collision checks wherever the enclosure's
         is, so the workpiece can be set down touching them.
+      place_in_place: Pick the workpiece and set it back down where it was
+        picked, with no machine load, machining, unload or return journey (A is
+        B). The cell has no machine to tend, so a cycle is a pick and a place
+        at the same pose. The return placement shift is skipped; the transit
+        through `frames.transit_frame` (the `view` pose) before the place stays.
   """
 
   num_cycles: int
@@ -231,6 +236,7 @@ class CycleConfig:
   return_shift: "ReturnShiftConfig | None" = None
   place_press_meters: float = 0.0
   workpiece_support_objects: tuple[str, ...] = ()
+  place_in_place: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

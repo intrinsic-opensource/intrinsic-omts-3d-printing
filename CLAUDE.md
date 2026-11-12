@@ -88,6 +88,7 @@ Layers in `src/`:
 ### Invariants to preserve (see `docs/ARCHITECTURE.md`)
 
 - `AppConfig.machine` is optional (`None` for `lab_bb_01`). Every subtree must omit door/vise/cycle nodes at build time when it is `None`.
+- `cycle.place_in_place` (the reBot cell) builds pick then return only, with the return placing at the pick pose (no shift; the transit through `view` stays); it cannot be combined with a `machine`.
 - Never disable collision checking globally. Contact and close-proximity segments add targeted `CollisionRule` exclusions (e.g. gripper↔workpiece, workpiece/gripper↔`schunk_egp_64nnb`).
 - `update_world` locks the whole world (`lock_the_universe`). Door/vise actuation, which syncs belief-world joints via `update_world`, must run in a `bt.Sequence` before `move_robot`, never in `bt.Parallel`, or you get executive error 18201.
 - DIO-based adapters bind ADIO resources only via `resolve_adio_resource()` (it filters on `Icon2AdioPart`).

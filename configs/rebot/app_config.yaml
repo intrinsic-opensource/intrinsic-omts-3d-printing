@@ -1,9 +1,8 @@
 # omts_app config for the reBot printer-tending cell (research branch,
 # milestone 2 in research/HANDOFF.md). No machine, like lab_bb_01: each cycle
-# finds the printed part on the printer's bed from `view` and picks it with a
-# tilted grasp, sets it down at A on the ground behind the robot (the
-# "machine" frames in scene.updates.pbtxt) and picks it up again, then returns
-# it to the bed at a random offset, so the next cycle has to find it again.
+# finds the printed part on the printer's bed from `view`, picks it with a
+# tilted grasp, goes through `view` and sets it back down where it was picked
+# (`place_in_place`), then returns to `view`. There is no drop-off: A is B.
 
 cell_name: "rebot"
 
@@ -67,6 +66,10 @@ grasp:
 cycle:
   num_cycles: 1
   workpiece_id: "rebot_printed_part"
+  # Set the part back down at the pose it was picked from (no A, no return
+  # shift): the pick and the place are one spot. The place still goes through
+  # `view` (frames.transit_frame) first.
+  place_in_place: true
   # Pre-grasp distance back along the tilted approach, below the printer's top.
   approach_offset_z: 0.06
   standoff_distance_meters: 0.03

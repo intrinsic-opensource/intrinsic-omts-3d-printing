@@ -72,7 +72,7 @@ The top-level task orchestration engine. Built using the Solution Building Libra
 
 OMTS orchestrates a complete perception-to-manipulation machine tending cycle inside a single SBL `BehaviorTree` wrapped in `bt.Loop` for single-cycle, multi-cycle, or continuous operation. It features a dual-infeed strategy supporting either Vision-Guided Pick (random part placement via 3D camera pose estimation) or Blind Grid Pick (deterministic pallet slot math).
 
-The diagram shows the cycle for a cell with a CNC machine. In a cell without one (`machine` omitted, as in `lab_bb_01` and `rebot`), the door, vise and machining steps are skipped, but the part is still set down at the machine frames and picked up again. The reBot cell uses this for its drop-off behind the robot, picking from the printer's bed as its infeed:
+The diagram shows the cycle for a cell with a CNC machine. In a cell without one (`machine` omitted, as in `lab_bb_01` and `rebot`), the door, vise and machining steps are skipped, but the part is still set down at the machine frames and picked up again. The reBot cell picks from the printer's bed as its infeed and, with `cycle.place_in_place`, sets the part back down where it was picked, skipping the machine frames altogether (without it, it uses them as a drop-off behind the robot):
 
 ```mermaid
 flowchart TD

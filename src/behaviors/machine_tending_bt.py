@@ -86,6 +86,13 @@ def build_machine_tending_behavior_tree(
     grasp_planner=grasp_planner,
   )
 
+  place_in_place = config.cycle.place_in_place
+  if place_in_place and machine is not None:
+    raise ValueError(
+      "cycle.place_in_place sets the part back where it was picked, so it "
+      "cannot be combined with a machine."
+    )
+
   load_subtree = build_load_machine_subtree(
     robot=robot,
     gripper=gripper,
@@ -110,18 +117,25 @@ def build_machine_tending_behavior_tree(
     robot=robot,
     gripper=gripper,
     config=config,
+    in_place=place_in_place,
   )
 
-  cycle_sequence = bt.Sequence(
-    name="Single Machine Tending Cycle",
-    children=[
-      pick_subtree,
-      load_subtree,
-      machining_subtree,
-      unload_subtree,
-      return_subtree,
-    ],
-  )
+  if place_in_place:
+    cycle_sequence = bt.Sequence(
+      name="Single Pick and Place Cycle",
+      children=[pick_subtree, return_subtree],
+    )
+  else:
+    cycle_sequence = bt.Sequence(
+      name="Single Machine Tending Cycle",
+      children=[
+        pick_subtree,
+        load_subtree,
+        machining_subtree,
+        unload_subtree,
+        return_subtree,
+      ],
+    )
 
   num_cycles = (
     num_cycles_override

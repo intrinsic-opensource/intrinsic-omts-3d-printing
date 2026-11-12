@@ -33,6 +33,7 @@ def build_return_to_infeed_subtree(
   robot: Robot,
   gripper: GripperInterface,
   config: AppConfig,
+  in_place: bool = False,
 ) -> bt.Node:
   """Builds the Behavior Tree subtree for returning the finished part to infeed.
 
@@ -48,10 +49,16 @@ def build_return_to_infeed_subtree(
   5. Blended retract (`[pregrasp_frame, view_frame]`, `["LINEAR", "ANY"]`) with
      segment-scoped collision exclusions to return arm to `view_frame`.
 
+  With `in_place` the part is set back down where it was picked: the placement
+  shift is skipped, so the `pregrasp_frame` and `grasp_frame` are the ones the
+  pick used. The transit through `transit_frame` (the `view` pose) is kept, and
+  the gripper is closed once the arm is back at `view_frame`.
+
   Args:
       robot: Robot controller adapter.
       gripper: End-effector gripper adapter.
       config: Validated application configuration dataclass.
+      in_place: Place at the pick pose, with no placement shift.
 
   Returns:
       Behavior tree sequence node executing infeed return.
@@ -83,7 +90,7 @@ def build_return_to_infeed_subtree(
 
   tasks: list[bt.Node] = []
 
-  if config.cycle.return_shift is not None:
+  if config.cycle.return_shift is not None and not in_place:
     solution = getattr(robot, "_solution", None)
     if (
       solution
@@ -216,5 +223,10 @@ def build_return_to_infeed_subtree(
       ),
     ]
   )
+  if in_place:
+    # The release leaves the fingers open. Close them at the end of the cycle,
+    # at `view` where the pick closes them for a clear view, so the arm is left
+    # closed and does not depend on a world reset to close it.
+    tasks.append(gripper.build_close_task(name="Close Gripper (End of Cycle)"))
 
   return bt.Sequence(name="5. Return to Infeed Subtree", children=tasks)
