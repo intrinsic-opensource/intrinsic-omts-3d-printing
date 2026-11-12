@@ -1324,15 +1324,28 @@ What it does, and what was learned:
   0.0 to 0.5 s for 900 to 2200 triangles.
 * **The import's physics is a placeholder:** 5742 kg/m^3 (88.5 g for the
   Benchy), the centre of mass at the origin and an identity inertia matrix
-  (1 kg m^2). The tool replaces them with values computed from the mesh
-  (Eberly's polyhedron method, about the centre of mass, axes of the part
-  frame; the proto does not state the inertia's frame, so this follows the
-  SDF's convention), at 420 kg/m^3 by default, the in-repo printed part's
-  (20 g in 48 cm^3); `--density` or `--mass_g` override it. Checked: volume and
-  centroid equal the service's; a 40 mm sphere gives 14.0 g and an isotropic
-  2.23e-6 kg m^2 (exact 2.25e-6); a regular hexagonal prism gives the exact
-  5/12 m a^2. The mesh must be closed; the tool warns when the service says it
-  is not.
+  (1 kg m^2). The tool replaces it with a deliberate approximation, because the
+  simulation needs no more. The mass is the volume the import service reports,
+  times PLA's density (1240 kg/m^3), times 0.34, the effective solid fraction of a
+  typical print (shells and sparse infill; the in-repo printed part is 20 g in
+  48 cm^3, which is 34 % of solid PLA), so about 420 kg/m^3. The centre of mass is
+  the service's volumetric centroid. The inertia is that of a solid sphere with the
+  same volume and mass, 0.4 m r^2 on every axis. `--density`, `--fill` or
+  `--mass_g` override it. For the Benchy the sphere's inertia (6.2e-7 kg m^2) is
+  1.7 to 3.2 times smaller than the integrated one (1.06e-6 to 1.95e-6), and a
+  long part would be further off; an earlier version integrated the mesh exactly
+  (Eberly's polyhedron method, checked against a sphere, a cylinder and a regular
+  hexagonal prism) and was dropped for simplicity (commits `695bbe2` and
+  `c991875`). The mesh must be closed; the tool warns when the service says it is
+  not, since its volume is then unreliable.
+  Checked in Gazebo's generated world SDF (`/world/default/generate_world_sdf`):
+  the live-spawned parts hold the values the tool writes (a prism: 15.97 g and
+  2.773e-6 kg m^2 on all axes, standing upright on the bed), and the world has no
+  `auto_inertia` tags, so the simulator's `--enable_auto_inertial` did not replace
+  them. Not corrected: friction, torsional friction and contact stiffness stay at
+  the import's defaults (mu 1, torsional 1, kp 1e12, kd 1), and `set_physics` gives
+  the same mass and inertia to every link that has physics, which is only right for
+  a single-link import such as an STL.
 * **World.** `world.create_object` with the returned scene object, inline and
   with no installed asset, puts the part on the bed in the belief world.
   `--at X Y` offsets it from the bed's centre. `--park` moves other objects, in

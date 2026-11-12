@@ -90,56 +90,20 @@ def write_stl(tri: np.ndarray) -> bytes:
   return bytes(out)
 
 
-def mass_properties(tri: np.ndarray):
-  """Volume, centre of mass and inertia (unit density, about the centre of mass,
-  axes of the mesh frame) of a closed triangle mesh (Eberly, "Polyhedral mass
-  properties"). A mesh wound inwards gives the same result."""
-  v0, v1, v2 = tri[:, 0], tri[:, 1], tri[:, 2]
+# Typical PLA print, as defaults. The simulation needs no more accuracy, so the
+# part is treated as a uniform sphere of its own volume.
+PLA_DENSITY = 1240.0  # kg/m^3, solid PLA
+# The effective solid fraction of a typical print (shells and sparse infill): the
+# in-repo printed part is 20 g in 48 cm^3, 34 % of solid PLA.
+PRINT_FILL = 0.34
 
-  def terms(a0, a1, a2):
-    t0 = a0 + a1
-    f1 = t0 + a2
-    t1 = a0 * a0
-    t2 = t1 + a1 * t0
-    f2 = t2 + a2 * f1
-    f3 = a0 * t1 + a1 * t2 + a2 * f2
-    g = [f2 + a * (f1 + a) for a in (a0, a1, a2)]
-    return f1, f2, f3, g
 
-  (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = v0.T, v1.T, v2.T
-  f1x, f2x, f3x, gx = terms(x0, x1, x2)
-  f1y, f2y, f3y, gy = terms(y0, y1, y2)
-  f1z, f2z, f3z, gz = terms(z0, z1, z2)
-  d0 = (y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0)
-  d1 = (z1 - z0) * (x2 - x0) - (z2 - z0) * (x1 - x0)
-  d2 = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-  i = np.array(
-    [
-      np.sum(d0 * f1x),
-      np.sum(d0 * f2x),
-      np.sum(d1 * f2y),
-      np.sum(d2 * f2z),
-      np.sum(d0 * f3x),
-      np.sum(d1 * f3y),
-      np.sum(d2 * f3z),
-      np.sum(d0 * (y0 * gx[0] + y1 * gx[1] + y2 * gx[2])),
-      np.sum(d1 * (z0 * gy[0] + z1 * gy[1] + z2 * gy[2])),
-      np.sum(d2 * (x0 * gz[0] + x1 * gz[1] + x2 * gz[2])),
-    ]
-  ) * np.array(
-    [1 / 6, 1 / 24, 1 / 24, 1 / 24, 1 / 60, 1 / 60, 1 / 60] + [1 / 120] * 3
-  )
-  if i[0] < 0:
-    i = -i
-  vol = i[0]
-  cm = i[1:4] / vol
-  xx = i[5] + i[6] - vol * (cm[1] ** 2 + cm[2] ** 2)
-  yy = i[4] + i[6] - vol * (cm[2] ** 2 + cm[0] ** 2)
-  zz = i[4] + i[5] - vol * (cm[0] ** 2 + cm[1] ** 2)
-  xy = -(i[7] - vol * cm[0] * cm[1])
-  yz = -(i[8] - vol * cm[1] * cm[2])
-  xz = -(i[9] - vol * cm[2] * cm[0])
-  return vol, cm, np.array([[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]])
+def sphere_inertia(volume: float, mass: float) -> np.ndarray:
+  """Inertia of a solid sphere with the part's volume and mass: 0.4 m r^2 on
+  every axis. Several times too small for a long part, which the simulation
+  does not mind."""
+  radius = (3 * volume / (4 * np.pi)) ** (1 / 3)
+  return 0.4 * mass * radius**2 * np.eye(3)
 
 
 def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
@@ -315,12 +279,19 @@ def main() -> None:
   parser.add_argument(
     "--density",
     type=float,
-    default=420.0,
-    help="kg/m^3 of the print; the default is the in-repo printed part's "
-    "(20 g in 48 cm^3). The import's own is 5700.",
+    default=PLA_DENSITY,
+    help="kg/m^3 of the solid material (PLA by default; the import's own is "
+    "5700, as if it were a metal)",
   )
   parser.add_argument(
-    "--mass_g", type=float, default=None, help="overrides --density"
+    "--fill",
+    type=float,
+    default=PRINT_FILL,
+    help="effective solid fraction of the print: shells and sparse infill "
+    "(the in-repo printed part is 34 %% of solid PLA)",
+  )
+  parser.add_argument(
+    "--mass_g", type=float, default=None, help="overrides --density and --fill"
   )
   parser.add_argument(
     "--park",
@@ -411,19 +382,27 @@ def main() -> None:
       "inertia are not reliable: repair it first, or give --mass_g and check "
       "the result in Gazebo"
     )
-  vol, cm, unit_inertia = mass_properties(tri)
-  print(
-    f"mesh volume {vol * 1e6:.2f} cm^3 (the service: "
-    f"{response.visual_stats.volume * 1e6:.2f}), centroid "
-    f"{np.round(cm * 1000, 1).tolist()} mm"
+  # The import service's own volume and centroid, so nothing is integrated here.
+  stats = response.visual_stats
+  volume = stats.volume
+  cm = np.array(
+    [
+      stats.volumetric_centroid.x,
+      stats.volumetric_centroid.y,
+      stats.volumetric_centroid.z,
+    ]
   )
-  mass = args.mass_g / 1000 if args.mass_g else args.density * vol
-  inertia = unit_inertia * (mass / vol)
+  if args.mass_g:
+    mass = args.mass_g / 1000
+  else:
+    mass = args.density * args.fill * volume
+  inertia = sphere_inertia(volume, mass)
   scene_object = response.scene_object
   placed = set_physics(scene_object, mass, cm, inertia)
   print(
-    f"physics set on {placed} link(s): {mass * 1000:.1f} g, inertia diagonal "
-    f"{np.round(np.diag(inertia), 9).tolist()} kg m^2 (the import's: 1)"
+    f"physics set on {placed} link(s): {volume * 1e6:.2f} cm^3 at "
+    f"{mass * 1000:.1f} g, centroid {np.round(cm * 1000, 1).tolist()} mm, "
+    f"sphere inertia {inertia[0, 0]:.3e} kg m^2 (the import's: 1)"
   )
   if args.install:
     t0 = time.time()
