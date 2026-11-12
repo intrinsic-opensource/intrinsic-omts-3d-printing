@@ -87,6 +87,19 @@ py_binary(
 )
 
 py_library(
+    name = "mesh_tools",
+    srcs = ["mesh_tools.py"],
+    deps = ["@ai_intrinsic_sdks_pip_deps//numpy"],
+)
+
+py_binary(
+    name = "decimate_stl",
+    srcs = ["decimate_stl.py"],
+    main = "decimate_stl.py",
+    deps = [":mesh_tools"],
+)
+
+py_library(
     name = "a_frames_lib",
     srcs = ["a_frames.py"],
     deps = [
@@ -130,6 +143,7 @@ py_binary(
     deps = [
         ":a_frames_lib",
         ":cell",
+        ":mesh_tools",
         ":register_scene_object",
         ":spawner_service_py_pb2",
         "@ai_intrinsic_sdks_pip_deps//numpy",
