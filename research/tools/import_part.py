@@ -20,8 +20,12 @@ the centre of its bounding box, so that the mesh's frame is the part's frame
 cluster's scene object import service, then creates the world object with the
 returned scene object, on the printer's bed, named --name.
 
-Only the belief world changes; apply it to Gazebo with `apply_scene_updates
---reset_sim` (research/REBOT_OMTS_APP.md).
+The part is also spawned into the running Gazebo (its own spawner service, in
+the simulator's pod), so no `apply_scene_updates --reset_sim` is needed: a reset rebuilds
+Gazebo's world and leaves a connected viewer drawing stale entities. The spawn
+only adds: a name already in the simulation cannot be replaced live (use a new
+name, or --no_spawn and reset), and objects moved in the belief world (--park)
+do not move in the simulation until it is reset.
 
   bazel run //research/tools:import_part -- --stl /tmp/part.stl --name my_part
 """
@@ -29,19 +33,22 @@ Only the belief world changes; apply it to Gazebo with `apply_scene_updates
 import argparse
 import re
 import struct
+import subprocess
 import time
 from pathlib import Path
 
 import grpc
 import numpy as np
 from google.longrunning import operations_pb2, operations_pb2_grpc
-from intrinsic.math.python import data_types
+from google.protobuf import empty_pb2
+from intrinsic.math.python import data_types, proto_conversion
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2 as import_pb2,
 )
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2_grpc as import_grpc,
 )
+from intrinsic.simulation.gazebo.proto import spawner_service_pb2 as spawner_pb2
 from intrinsic.solutions import deployments
 
 from research.tools import a_frames, cell, register_scene_object
@@ -145,6 +152,11 @@ def set_physics(scene_object, mass_kg: float, cm: np.ndarray, inertia):
   return n
 
 
+# Gazebo's own spawner service (xfa.simulation.SpawnerService), inside the
+# simulator's pod.
+SIMULATOR_POD = "rs-gazebo-simulator-0"
+SPAWNER_PORT = 12395
+
 # A, where the part is set down on the ground behind the robot, as in part_trial.
 A_RADIUS, A_BEARING = 0.55, 130.0
 
@@ -171,6 +183,52 @@ def app_config(name: str, estimator: str) -> str:
     if n != 1:
       raise SystemExit(f"{key} not found once in app_config.yaml")
   return config
+
+
+def simulator_address(namespace: str = "app-resources") -> str:
+  """The Gazebo pod's spawner, which the ingress does not expose: the host
+  reaches the pod directly, as the gz tools do (research/REBOT_OMTS_APP.md)."""
+  ip = subprocess.run(
+    [
+      "kubectl",
+      "get",
+      "pod",
+      "-n",
+      namespace,
+      SIMULATOR_POD,
+      "-o",
+      "jsonpath={.status.podIP}",
+    ],
+    check=True,
+    capture_output=True,
+    text=True,
+  ).stdout.strip()
+  return f"{ip}:{SPAWNER_PORT}"
+
+
+def spawn(scene_object, name: str, pose: data_types.Pose3) -> None:
+  """Adds the object to the running Gazebo and its simulation world, with no
+  world rebuild (what the create_object skill does after the belief world)."""
+  request = spawner_pb2.SpawnObjectRequest(name=name)
+  request.scene_object.CopyFrom(scene_object)
+  request.parent.id = "root"
+  request.parent_t_object.CopyFrom(proto_conversion.pose_to_proto(pose))
+  try:
+    with grpc.insecure_channel(simulator_address()) as channel:
+      channel.unary_unary(
+        "/xfa.simulation.SpawnerService/SpawnObject",
+        request_serializer=spawner_pb2.SpawnObjectRequest.SerializeToString,
+        response_deserializer=empty_pb2.Empty.FromString,
+      )(request, timeout=60)
+  except (grpc.RpcError, subprocess.CalledProcessError) as e:
+    detail = (e.details() if isinstance(e, grpc.RpcError) else str(e)) or ""
+    print(
+      f"SPAWN FAILED ({detail.splitlines()[0][:200] if detail else e}). The "
+      "belief world has the part; run apply_scene_updates --files "
+      "--reset_sim to put it in the simulation."
+    )
+    return
+  print(f"spawned {name} in the running simulation")
 
 
 def find_object(world, name: str):
@@ -218,8 +276,9 @@ def main() -> None:
   parser.add_argument(
     "--park",
     nargs="*",
-    default=["rebot_printed_part"],
-    help="objects to move off the bed first, to the ground behind the robot",
+    default=[],
+    help="objects to move off the bed first, to the ground behind the robot "
+    "(belief world only: the simulation follows only after a reset)",
   )
   parser.add_argument(
     "--register",
@@ -239,6 +298,19 @@ def main() -> None:
     default=None,
     help="write app_config.yaml for this part here, and move A's frames to its "
     "height",
+  )
+  parser.add_argument(
+    "--at",
+    type=float,
+    nargs=2,
+    default=[0.0, 0.0],
+    metavar=("X", "Y"),
+    help="offset from the bed's centre (m), to place the part beside another",
+  )
+  parser.add_argument(
+    "--no_spawn",
+    action="store_true",
+    help="only change the belief world; the simulation needs a reset",
   )
   parser.add_argument(
     "--no_replace",
@@ -303,7 +375,8 @@ def main() -> None:
 
   bed = cell.bed_centre()
   pose = data_types.Pose3(
-    data_types.Rotation3(), [bed[0], bed[1], bed[2] + size[2] / 2]
+    data_types.Rotation3(),
+    [bed[0] + args.at[0], bed[1] + args.at[1], bed[2] + size[2] / 2],
   )
   world = solution.world
   existing = find_object(world, args.name)
@@ -327,6 +400,8 @@ def main() -> None:
   print(
     f"created {args.name} on the bed at {np.round(pose.translation, 4).tolist()}"
   )
+  if not args.no_spawn:
+    spawn(scene_object, args.name, pose)
   estimator = args.estimator_id or f"ai.intrinsic.{args.name}_object_on_a_table"
   if args.out:
     tilt = cell.app_setting("approach_tilt_degrees")

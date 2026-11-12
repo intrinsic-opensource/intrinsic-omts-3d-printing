@@ -1298,6 +1298,135 @@ Next:
   regardless of the estimated roll.
 * Other shapes: L-shapes, parts lying on another face.
 
+### Step 4h: Load an STL into the running cell (2026-11-12)
+
+**Status: done in simulation, apart from the items under "Not tried".** Any STL
+becomes the part on the printer's bed while the solution runs, with no rebuild
+or redeploy. Demo: the low-poly 3DBenchy, imported and registered at run time,
+then found, picked, set down at A, picked again and returned (59 s, estimator
+score 0.9964). How to run it, with `research/tools:import_part`:
+
+```bash
+bazel run //research/tools:import_part -- --stl part.stl --name my_part \
+  --register --out /tmp/my_part
+bazel run //src:omts_app -- --address=localhost:17080 \
+  --config=/tmp/my_part/app_config.yaml --num_cycles=1
+```
+
+What it does, and what was learned:
+
+* **Import.** The tool converts the mesh to metres (`--units mm|m`: an STL has
+  no units) and moves its origin to the bounding box's centre, because the pose
+  estimator's registration ignores a visual pose. It sends it to
+  `SceneObjectImport.ImportSceneObject`, which the ingress routes from
+  `localhost:17080` with no API key. The operation has to be polled with
+  `GetOperation`: the service answers `WaitOperation` with UNIMPLEMENTED. It took
+  0.0 to 0.5 s for 900 to 2200 triangles.
+* **The import's physics is a placeholder:** 5742 kg/m^3 (88.5 g for the
+  Benchy), the centre of mass at the origin and an identity inertia matrix
+  (1 kg m^2). The tool replaces them with values computed from the mesh
+  (Eberly's polyhedron method, about the centre of mass, axes of the part
+  frame; the proto does not state the inertia's frame, so this follows the
+  SDF's convention), at 420 kg/m^3 by default, the in-repo printed part's
+  (20 g in 48 cm^3); `--density` or `--mass_g` override it. Checked: volume and
+  centroid equal the service's; a 40 mm sphere gives 14.0 g and an isotropic
+  2.23e-6 kg m^2 (exact 2.25e-6); a regular hexagonal prism gives the exact
+  5/12 m a^2. The mesh must be closed; the tool warns when the service says it
+  is not.
+* **World.** `world.create_object` with the returned scene object, inline and
+  with no installed asset, puts the part on the bed in the belief world.
+  `--at X Y` offsets it from the bed's centre. `--park` moves other objects, in
+  the belief world only.
+* **Registration without an installed asset.** `register_scene_object.py` builds
+  the training job from the scene object proto. It is the flow of intrinsic-core's
+  `register_using_ioc_train_service`, a py_binary that cannot be imported, minus
+  reading the scene object from an installed asset. It takes under a second, and
+  the old limits hold: a new id to change settings, gone at the next deploy.
+* **Perception limits seen.** The generic prompt at 0.25 found the Benchy but
+  not a 40 mm sphere (best SAM 3 score 0.0877), so the sphere was not picked.
+  A cylinder and a hexagonal prism were imported only.
+* **`--reset_sim` rebuilds Gazebo's world, and a connected viewer goes stale.**
+  A viewer left connected across resets drew stale entities (the arm in pieces,
+  the stock box on the bed, the printer misplaced) while the server's poses were
+  correct; a freshly opened viewer was correct. Three resets (a bare one, a
+  replace, a fresh part) crashed neither the server pod nor two viewers
+  (processes alive, no crash markers), so what was reported as a crash was
+  probably this stale drawing. Not confirmed. Reload the viewer after every reset.
+* **A live spawn avoids the reset.** Gazebo's own `xfa.simulation.SpawnerService`
+  (the plugin `SpawnerManager`, port 12395 in the simulator's pod) takes an inline
+  scene object, a name, a parent and a pose, and adds the object to Gazebo and to
+  `sim_world`. The ingress does not expose it: the simulator's manifest exposes
+  `SimulatorControlService` and `GazeboService` only, and the public
+  `intrinsic_proto.simulation.Spawner` answered UNIMPLEMENTED. The host reaches
+  the pod's IP, as the `gz` tools do, so `import_part` calls it there. A
+  hexagonal prism then stood on the bed with no world rebuild (rebuilds 7 before
+  and after, pod restarts unchanged, both from the server's log and poses). A
+  visual check of it appearing in a viewer is pending.
+  * **Add-only.** A name already in the simulation fails. No remove or move API
+    was found, so replacing a part or clearing the bed still needs a reset.
+  * It is an internal API reached by pod IP: local simulation only, and not a
+    supported interface.
+
+**The standard way (Intrinsic's own), and how it differs.** Import as above,
+install the result as an asset (`InstalledAssets.CreateInstalledAsset` with a
+`ProcessedSceneObjectManifest`: a gRPC call with no Bazel and no deploy, in
+`.agents/skills/intrinsic-hardware-assets/references/runtime-scene-object-import.md`,
+from Intrinsic's `sdk-examples` notebooks 011 and 003), then create objects during
+a process with the `create_object` skill (`ai.intrinsic.create_object`). Its
+parameters, from its proto in intrinsic-core: `object_to_create` (an installed
+scene object asset), `poses`, `create_at_frame`, `attach_to_create_at_frame`,
+`object_names` or `object_naming_schema`, `randomization`, and `create_in_world`
+(`BELIEF`, the default, `SIM` or `BELIEF_AND_SIM`). With `BELIEF_AND_SIM` it
+creates the belief object, then calls `intrinsic_proto.simulation.Spawner/SpawnObject`,
+which is what `import_part` does by hand. The skill's manifest says it requires an
+`ai.intrinsic.spawner` service; Flowstate's documentation (search summaries only:
+its pages are JavaScript-rendered and could not be read) calls it the "Basic
+Object Spawner", added with no configuration.
+
+* `rebot_solution` has neither the skill nor a spawner. `omts_solution` has the
+  skill, which logs "No spawner dependency provided, skipping create in sim"
+  without one. No solution here declares a spawner.
+* The spawner is not in intrinsic-core's source (only its proto and Gazebo's
+  `SpawnerComponent` plugin), so it is probably a catalog asset. Whether a local
+  cluster can install it is **unverified**; `inctl asset list_released` needs an
+  org and catalog access.
+* The standard route would make creation a behavior tree node and use public
+  APIs, so prefer it if the spawner asset is obtainable. The pod-IP spawn is a
+  stopgap.
+* **How mature the `intrinsic_proto.simulation.Spawner` interface is (checked
+  2026-11-12).** Read in source: no experimental or beta marker; two deprecated
+  fields with their replacements named in the comments, and three generations of
+  field numbers (1 to 3, then 4 to 6, then 7 to 9); an unversioned package
+  (`intrinsic_proto.simulation`, where the scene object API is `.v1`); the only
+  caller in source is the `create_object` skill; no implementation in source,
+  only Gazebo's internal `xfa.simulation.SpawnerService` (plain insecure gRPC on a
+  pod port, absent from the simulator manifest's exposed services), which the
+  public service presumably forwards to (inferred). From search summaries of
+  Flowstate's documentation: a documented catalog service, the "Basic Object
+  Spawner", used through `create_object`, and the 1.29 release notes (2026-03-30)
+  list a breaking change in how spawned objects are named ("Requires update to
+  CreateObject skill and Spawner service"), so it existed by then. Not
+  established: its first release date and its asset versions. intrinsic-core's
+  history starts 2026-09-20 and the proto's only commit is that initial export, so
+  it says nothing about the age. Tried and failed: fetching the Flowstate spawn
+  guide, `create_object` catalog page, release notes, update policy and the
+  `intrinsic_proto.simulation` gRPC reference all returned an empty page (the site
+  is rendered by JavaScript), so none of that was read directly. Verdict: not a
+  throwaway prototype, but not a versioned, stable API either. Use it through the
+  skill and track the asset's version; the pod-IP call to Gazebo's internal
+  service is the unsupported part.
+
+Not tried: installing the imported scene object as an asset (it would also let
+the stock registration tool and `inctl service add` use it); a cycle on a
+live-spawned part; large meshes (a 225k-triangle Benchy ran FoundationPose out of
+GPU memory, and the import's `COARSE` and `FINE` resolutions are untested); open
+meshes.
+
+Next: add `--install`; check the catalog for the spawner with org access (its
+version history and first release date, and the release notes read in a browser);
+if it installs, run `create_object` with `BELIEF_AND_SIM` from the tool or the
+tree.
+
 ---
 
 ## 6. Findings

@@ -1,3 +1,4 @@
+load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@intrinsic-core//bazel:python.bzl", "py_binary", "py_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -130,10 +131,13 @@ py_binary(
         ":a_frames_lib",
         ":cell",
         ":register_scene_object",
+        ":spawner_service_py_pb2",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@com_google_protobuf//:protobuf_python",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
         "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2_grpc",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
@@ -155,4 +159,10 @@ py_library(
         "@intrinsic_apis//intrinsic/perception/proto/v1:target_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
     ],
+)
+
+# Gazebo's spawner (intrinsic-core ships no Python targets for it).
+py_proto_library(
+    name = "spawner_service_py_pb2",
+    deps = ["@intrinsic-core//intrinsic/simulation/gazebo/proto:spawner_service_proto"],
 )
