@@ -239,3 +239,19 @@ py_binary(
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
+
+py_binary(
+    name = "place_printed_part",
+    srcs = ["place_printed_part.py"],
+    main = "place_printed_part.py",
+    deps = [
+        ":cell",
+        ":part_trial_lib",
+        "//src/behaviors:wait_printed_part_ready",
+        "//src/core:printed_targets",
+        "//tools/world:apply_scene_updates_lib",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)

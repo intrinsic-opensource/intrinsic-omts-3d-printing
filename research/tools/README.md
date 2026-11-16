@@ -48,6 +48,7 @@ Run them with `bazel run`, which also provides numpy and scipy.
 | `prepare_part` | Step 5g: imports a mesh (STL or GLB) as the installed scene-object asset `ai.intrinsic.<name>` and registers its pose estimator with the deployed `train_service`. Changes nothing in the world. Needs a deployed cell. |
 | `detect_part` | Moves to `view`, captures and runs one pose estimation with a given estimator; prints each estimate in the world, beside the poses of `--truth` objects. Needs a deployed cell. |
 | `prepare_printed_part` | Step 5g: runs the 'prepare the printed part' tree on the executive. Waits for the printer service's model of a print job, picks the preloaded target the job's file names and registers its pose estimator; no motion, no change to the world. Needs a deployed cell and a printer (`tools/mock_printer`). |
+| `place_printed_part` | Step 5g: runs the 'wait for the print to be done and cool' tree, then, in simulation only, puts the part the job's file names on the bed, parks the others and resets the simulator. `--no_simulate_part` only waits. Needs a deployed cell and a printer (`tools/mock_printer`). |
 | `release_drift` | From a Gazebo pose recording: how far the part moved at each release, and how long each finger took to open. |
 
 Examples, all from the repository root:

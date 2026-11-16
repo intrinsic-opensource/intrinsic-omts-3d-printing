@@ -126,3 +126,13 @@ py_library(
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
     ],
 )
+
+py_library(
+    name = "wait_printed_part_ready",
+    srcs = ["wait_printed_part_ready.py"],
+    deps = [
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:cel",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)

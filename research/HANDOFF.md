@@ -1634,11 +1634,51 @@ matches. The tree is static; only the branch is chosen at run time, so no
   (`kubectl rollout restart -n app-intrinsic-app-chart deployment/executive`)
   cleared it. The same logic as a `bt.Selector` with conditional branches runs and
   deletes cleanly. Not reduced further or reported upstream.
-* **Not done:** the placing on `READY` (`wait_for_printer_ready`, then moving the
-  part onto the bed), wiring this subtree into `omts_app` behind config, and the
-  Benchy and other targets, which need `--//:test_parts` for their scene-object
+* **Not done:** wiring this subtree into `omts_app` (see the end of piece 3), and
+  the Benchy and other targets, which need `--//:test_parts` for their scene-object
   assets (the tree registers an estimator only for a target whose asset is
   installed).
+
+**Piece 3: wait for ready, then put the part on the bed in simulation, done
+(2026-11-16), `src/behaviors/wait_printed_part_ready.py`, run by
+`research/tools:place_printed_part`.** A separate tree from the prepare one; both
+are to be composed into `omts_app` at the end of this demo (see below).
+
+* **What a real cell needs at `READY` is nothing.** The part is on the bed and
+  perception finds it, so the tree only gates: `read_job_model` (the job and its
+  file), `wait_for_printer_ready` on that job id (a CEL value,
+  `cel.CelExpression(read.result.model.job_id)`, because a typed field rejects a
+  plain string), then a `bt.Selector` that fails unless the wait's
+  `outcome == READY && ready_for_unload`. A timed-out wait is a successful skill
+  call, so the result must be tested.
+* **Putting the part on the bed is a simulation stand-in, outside the tree.**
+  `update_world` changes the belief world only, and Gazebo changes only by a
+  reset (CLAUDE.md), so no tree node can make the part appear in the
+  simulation. The runner, after the tree succeeds, maps the job's file to its
+  target (`printed_targets.target_for_file`), puts that target on the bed at the
+  live printer's bed top (`cell.bed_top_local()` through the printer's pose in the
+  world, so a moved printer is followed; `lying` handled as in `configure_cell`),
+  parks the others (`part_trial.parked`) and applies it with
+  `apply_scene_updates --reset_sim`. `--no_simulate_part` only waits.
+* **Demo, on the deployed cell with the mock printer (20 s print, 20 s cooling):**
+  the default part parked off the bed first; a job `rebot_printed_part.bgcode`
+  sent; the tree waited until the job's bed read 29.3 C (`READY`, 17.8 s into the
+  wait); the stand-in put the part on the bed and reset the simulator;
+  `detect_part` then found it in the camera image (score 0.9993, within 2 mm of
+  the belief pose). A second job with a 5 s timeout failed with "Execution
+  failed" (the Fail node, "not ready to unload in time") and the stand-in did not
+  run.
+* **Not done:** the real printer (the mock's temperatures and file names are
+  assumed to match; section 7), parking the part again after a pick (the cell's
+  own return area is used by `omts_app`), several jobs in a row, and a unit test
+  of the trees (they build against a connected solution).
+
+**Wire into `omts_app` at the end of the demo.** Both trees stay standalone for
+now. Composing them behind config means: prepare, wait for ready, then the
+existing pick, with the pick's estimator and scene-object ids taken from the
+chosen target (they are static in `app_config.yaml` today, so either repeat the
+`bt.Selector` around the pick per target, or pass the ids from the blackboard if
+`estimate_pose_multi_view` accepts a CEL `pose_estimator`; not checked).
 
 **Open items:**
 
