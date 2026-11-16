@@ -103,6 +103,16 @@ py_test(
 )
 
 py_test(
+    name = "test_printed_targets",
+    srcs = ["test_printed_targets.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/core:printed_targets",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_infeed",
     srcs = ["test_infeed.py"],
     deps = [

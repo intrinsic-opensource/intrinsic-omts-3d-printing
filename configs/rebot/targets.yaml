@@ -7,6 +7,9 @@
 # confidence_threshold: SAM 3's threshold for the prompt "object on a table". The
 #   pose estimator's registration keeps it, so a part has one id per threshold.
 #
+# prusalink_file: the printed file's name, without its extension, that selects this
+#   target (src/core/printed_targets.py). Default: the target's own name.
+#
 # To add one: a model in its package, an entry in _TEST_PARTS in the root BUILD,
 # an entry here, then `part_trial --parking` to rewrite the parked placements.
 targets:
