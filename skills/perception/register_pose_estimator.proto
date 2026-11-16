@@ -39,7 +39,10 @@ message RegisterPoseEstimatorParams {
         is_installed_scene_object_asset: true
       }];
 
-  // The id of the pose estimator asset to create. It must not exist yet.
+  // The id of the pose estimator asset to create. If it is already installed
+  // the skill succeeds without training (`already_registered`): a behavior
+  // tree can run it every cycle. Uninstall the estimator to change its
+  // settings.
   intrinsic_proto.assets.Id pose_estimator = 4;
 
   // The prompt SAM 3 segments with; default "object on a table".
@@ -53,4 +56,7 @@ message RegisterPoseEstimatorParams {
 message RegisterPoseEstimatorResult {
   // The installed pose estimator asset.
   intrinsic_proto.assets.Id pose_estimator = 1;
+  // True when the estimator was installed before the skill ran, so nothing was
+  // trained.
+  bool already_registered = 2;
 }

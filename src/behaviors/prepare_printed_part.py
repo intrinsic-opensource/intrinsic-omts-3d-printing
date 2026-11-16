@@ -1,0 +1,140 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Prepares perception for the part the printer is printing (step 5g).
+
+While the print runs, wait until the printer service has the job's model
+(`ai.omts.wait_for_job_model`), pick the preloaded target the job's file names
+(`src/core/printed_targets.py`) and register its pose estimator
+(`ai.omts.register_pose_estimator`, a no-op when it is registered). Nothing is
+put in the world: placing the part is a later step.
+
+The tree is built once and the file name is known only after the wait, so the
+choice is a run-time `bt.Selector` over the targets, on a CEL condition of the
+wait's result, ending in a `bt.Fail` for a file no target matches.
+"""
+
+from collections.abc import Mapping
+
+from intrinsic.assets.proto import id_pb2
+from intrinsic.assets.proto.v1 import resolved_dependency_pb2
+from intrinsic.solutions import behavior_tree as bt
+from intrinsic.solutions import deployments
+
+from src.core import printed_targets
+
+# The platform's own instance of ai.intrinsic.runtime: not a solution resource.
+RUNTIME_INSTANCE = "intrinsic_runtime"
+ASSET_PACKAGE = "ai.intrinsic"
+
+
+def _id(asset_id: str) -> id_pb2.Id:
+  package, _, name = asset_id.rpartition(".")
+  return id_pb2.Id(package=package or ASSET_PACKAGE, name=name)
+
+
+def build_prepare_printed_part_subtree(
+  solution: deployments.Solution,
+  targets: Mapping[str, dict],
+  printer_name: str = "prusalink",
+  train_service_name: str = "train_service",
+  after_job_id: int | None = None,
+  timeout_seconds: float = 3600.0,
+  name: str = "Prepare the printed part for perception",
+) -> bt.Node:
+  """Wait for the job's model, then register the matching target's estimator.
+
+  Args:
+      solution: Connected deployment, with the printer and registration skills.
+      targets: The target library (`configs/rebot/targets.yaml`'s `targets`).
+      printer_name: The PrusaLink service instance.
+      train_service_name: The IOC train service instance.
+      after_job_id: Ignore jobs up to this id (see `wait_for_job_model`).
+      timeout_seconds: How long to wait for the model.
+      name: Node name.
+  """
+  stems = [printed_targets.match_stem(n, e) for n, e in targets.items()]
+  if len(set(stems)) != len(stems):
+    raise ValueError(
+      f"Several targets share a printed-file key: {sorted(stems)}"
+    )
+
+  omts = solution.skills.ai.omts
+  wait = omts.wait_for_job_model(
+    printer=solution.resources[printer_name],
+    timeout_seconds=timeout_seconds,
+    poll_interval_seconds=1.0,
+    _with_recommended_config=False,
+    **({"after_job_id": after_job_id} if after_job_id is not None else {}),
+  )
+  wait_task = bt.Task(action=wait, name="Wait for the job's model")
+
+  file_name = f"{wait.result.model.file_name}"
+  branches = []
+  for target_name, entry in targets.items():
+    pattern = printed_targets.file_pattern(
+      printed_targets.match_stem(target_name, entry)
+    )
+    register = omts.register_pose_estimator(
+      installed_assets=resolved_dependency_pb2.ResolvedDependency(
+        name=RUNTIME_INSTANCE
+      ),
+      train_service=solution.resources[train_service_name],
+      scene_object=_id(f"{ASSET_PACKAGE}.{target_name}"),
+      pose_estimator=_id(entry["pose_estimator_id"]),
+      confidence_threshold=float(entry["confidence_threshold"]),
+    )
+    branches.append(
+      bt.Selector.Branch(
+        condition=bt.Blackboard(
+          f"{file_name}.matches({printed_targets.cel_string(pattern)})"
+        ),
+        node=bt.Task(
+          action=register, name=f"Register the estimator of {target_name}"
+        ),
+      )
+    )
+  branches.append(
+    bt.Selector.Branch(
+      condition=None,
+      node=bt.Fail(
+        failure_message="No target matches the printed file",
+        name="No target for the printed file",
+      ),
+    )
+  )
+  # A Selector, not a bt.Branch: the executive could not delete a finished
+  # operation whose tree held a Branch ("The node ... does not exist").
+  return bt.Sequence(
+    name=name,
+    children=[
+      wait_task,
+      bt.Selector(
+        name="Is the model ready",
+        branches=[
+          bt.Selector.Branch(
+            condition=bt.Blackboard(f"{wait.result.model_ready}"),
+            node=bt.Selector(branches=branches, name="Pick the target"),
+          ),
+          bt.Selector.Branch(
+            condition=None,
+            node=bt.Fail(
+              failure_message="The printer's model was not ready in time",
+              name="Model not ready",
+            ),
+          ),
+        ],
+      ),
+    ],
+  )

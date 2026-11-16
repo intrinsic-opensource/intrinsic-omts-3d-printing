@@ -1595,10 +1595,50 @@ being examined.
 * **Not done:** a behavior tree node that chains `wait_for_job_model`, the
   mapping (`src/core/printed_targets.py`) and this skill; importing the
   service's STL as the asset (stage 2); placing the part on `READY`.
-* **The cluster listed no `ai.omts.read_*`/`wait_*` printer skills** when this
-  skill was installed (`inctl skill list`): the running cell was deployed
-  without them. Redeploy `//:rebot_solution` or install their bundles
-  (`tools/printer/README.md`) before chaining them.
+* **The cluster had no `ai.omts` printer skills or `prusalink` instance** when
+  this skill was first installed: the running cell had been deployed without
+  them. `//:rebot_solution` now also lists the registration skill, so a deploy
+  carries it with the PrusaLink service and the printer skills.
+
+**Piece 2: the tree that prepares the part while it prints, done (2026-11-16),
+`src/behaviors/prepare_printed_part.py`, run by
+`research/tools:prepare_printed_part`.** `wait_for_job_model`, then a run-time
+`bt.Selector` over the targets on a CEL condition of the wait's result, one
+branch per target in `targets.yaml`, each running `register_pose_estimator`
+with that target's constants, and a last branch, `bt.Fail`, for a file no target
+matches. The tree is static; only the branch is chosen at run time, so no
+`bt.PythonScript` is needed (it could not import `src.*`).
+
+* **Demo, on the deployed cell with the mock printer** (`tools/mock_printer`,
+  files uploaded with `curl`; `--after_job_id` waits for a newer job than the last):
+  1. A job `rebot_printed_part.bgcode` (a real `.bgcode`): the tree waited for
+     `MODEL_READY`, matched the target and the skill registered
+     `ai.intrinsic.rebot_printed_part_on_table_025` (1.2 s; the asset was
+     listed).
+  2. The same job again: the skill found the estimator installed and trained
+     nothing (`already_registered`; 0.7 s). The skill does this so a tree can run
+     every cycle; to change an estimator's settings, uninstall it first.
+  3. A job `mystery_part.bgcode`: the tree failed with "No target matches the
+     printed file", and registered nothing.
+* **A CEL string needs its backslashes doubled** (`\.` is not a valid escape);
+  the executive rejected the tree at import otherwise. `printed_targets.cel_string`
+  does it, with a test. The condition is
+  `<wait result>.model.file_name.matches('(?i)^(.*/)?<stem>\\.(b?gcode|gco)$')`,
+  built by `printed_targets.file_pattern`, which has a test against
+  `target_for_file`.
+* **Do not use `bt.Branch` here.** A finished operation whose tree held a
+  `bt.Branch` could not be deleted: the executive logged "POSSIBLE INCONSISTENT
+  STATE ... The node ... does not exist" for the Branch's `if` condition, every
+  later run failed with "Failed to delete the operation", and `executive.reset()`
+  answered NOT_FOUND. Restarting the executive pod
+  (`kubectl rollout restart -n app-intrinsic-app-chart deployment/executive`)
+  cleared it. The same logic as a `bt.Selector` with conditional branches runs and
+  deletes cleanly. Not reduced further or reported upstream.
+* **Not done:** the placing on `READY` (`wait_for_printer_ready`, then moving the
+  part onto the bed), wiring this subtree into `omts_app` behind config, and the
+  Benchy and other targets, which need `--//:test_parts` for their scene-object
+  assets (the tree registers an estimator only for a target whose asset is
+  installed).
 
 **Open items:**
 

@@ -53,6 +53,34 @@ class PrintedTargetsTest(absltest.TestCase):
     with self.assertRaises(printed_targets.UnknownPrintedFileError):
       printed_targets.target_for_file(_TARGETS, "test_cylinder_30x60.bgcode")
 
+  def test_file_pattern_matches_what_the_mapping_matches(self):
+    import re
+
+    pattern = re.compile(printed_targets.file_pattern("test_benchy"))
+    for name in (
+      "test_benchy.bgcode",
+      "a/Test_Benchy.GCODE",
+      "x/y/test_benchy.gco",
+    ):
+      self.assertTrue(pattern.search(name), name)
+      self.assertEqual(
+        printed_targets.target_for_file(_TARGETS, name).name, "test_benchy"
+      )
+    for name in (
+      "test_benchy2.bgcode",
+      "my_test_benchy.bgcode",
+      "test_benchy.stl",
+    ):
+      self.assertFalse(pattern.search(name), name)
+
+  def test_cel_string_doubles_backslashes_and_escapes_quotes(self):
+    self.assertEqual(printed_targets.cel_string(r"a\.b"), r"'a\\.b'")
+    self.assertEqual(printed_targets.cel_string("it's"), r"'it\'s'")
+    self.assertEqual(
+      printed_targets.cel_string(printed_targets.file_pattern("x")),
+      r"'(?i)^(.*/)?x\\.(b?gcode|gco)$'",
+    )
+
   def test_unknown_or_empty_file_fails(self):
     for name in ("warrior.bgcode", "", "  .bgcode"):
       with self.assertRaises(printed_targets.UnknownPrintedFileError):

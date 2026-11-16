@@ -48,6 +48,24 @@ def file_stem(file_name: str) -> str:
   return _GCODE_EXTENSION.sub("", Path(file_name.strip()).name).lower()
 
 
+def file_pattern(stem: str) -> str:
+  """A regular expression (RE2, for a CEL `matches`) that matches the printed
+  file names `target_for_file` maps to the target whose match key is `stem`:
+  any folder, any case, a G-code extension."""
+  return rf"(?i)^(.*/)?{re.escape(stem)}\.(b?gcode|gco)$"
+
+
+def cel_string(text: str) -> str:
+  """`text` as a single-quoted CEL string literal: CEL rejects `\\.` and the
+  like, so backslashes are doubled."""
+  return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def match_stem(name: str, entry: dict) -> str:
+  """The file stem that selects a target: `prusalink_file`, else its name."""
+  return str(entry.get("prusalink_file", name)).lower()
+
+
 def load_targets(path: str | Path) -> dict[str, dict]:
   with open(path, encoding="utf-8") as f:
     return yaml.safe_load(f)["targets"]
@@ -59,9 +77,7 @@ def target_for_file(targets: dict[str, dict], file_name: str) -> PrintedTarget:
   if not stem:
     raise UnknownPrintedFileError("the printer reported no file name")
   matches = [
-    name
-    for name, entry in targets.items()
-    if str(entry.get("prusalink_file", name)).lower() == stem
+    name for name, entry in targets.items() if match_stem(name, entry) == stem
   ]
   if not matches:
     raise UnknownPrintedFileError(

@@ -39,9 +39,14 @@ class _Reader(assets_grpc.InstalledAssetsReaderServicer):
   def __init__(self, entities=1):
     self.entities = entities
     self.requested = []
+    self.installed = set()
 
   def GetInstalledAsset(self, request, context):
     self.requested.append(request)
+    if request.id.name in self.installed:
+      return installed_assets_pb2.InstalledAsset()
+    if request.id.name.endswith("_est"):
+      context.abort(grpc.StatusCode.NOT_FOUND, "no such asset")
     asset = installed_assets_pb2.InstalledAsset()
     so = asset.deployment_data.scene_object.manifest.assets.scene_object_model
     for i in range(self.entities):
@@ -123,7 +128,10 @@ class RegisterPoseEstimatorTest(absltest.TestCase):
   def test_registers_the_estimator_for_the_installed_asset(self):
     result = self.run_skill(confidence_threshold=0.3, text_prompt="a part")
     self.assertEqual(result.pose_estimator.name, "benchy_est")
-    self.assertEqual(self.reader.requested[0].id.name, "benchy")
+    self.assertFalse(result.already_registered)
+    self.assertEqual(
+      [r.id.name for r in self.reader.requested], ["benchy_est", "benchy"]
+    )
     (job,) = self.train.jobs
     self.assertEqual(job.asset_metadata.asset_name, "benchy_est")
     target = job.pose_estimation_config.targets[0]
@@ -132,6 +140,14 @@ class RegisterPoseEstimatorTest(absltest.TestCase):
     (saved,) = self.train.saved
     self.assertEqual(saved.asset_id.name, "benchy_est")
     self.assertEqual(self.train.deleted, ["operations/ioc-train-test"])
+
+  def test_an_installed_estimator_is_left_alone(self):
+    self.reader.installed.add("benchy_est")
+    result = self.run_skill()
+    self.assertTrue(result.already_registered)
+    self.assertEqual(result.pose_estimator.name, "benchy_est")
+    self.assertEmpty(self.train.jobs)
+    self.assertEmpty(self.train.saved)
 
   def test_defaults_match_the_cells_registration(self):
     self.run_skill()

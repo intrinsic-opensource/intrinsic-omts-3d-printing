@@ -64,6 +64,21 @@ def _check_id(asset_id, name: str) -> None:
     )
 
 
+def _is_installed(reader, asset_id) -> bool:
+  try:
+    reader.GetInstalledAsset(
+      installed_assets_pb2.GetInstalledAssetRequest(id=asset_id), timeout=30
+    )
+  except grpc.RpcError as exc:
+    if exc.code() == grpc.StatusCode.NOT_FOUND:
+      return False
+    raise skill_interface.SkillError(
+      SERVICE_UNAVAILABLE,
+      f"Cannot look up {asset_id.package}.{asset_id.name}: {exc.code().name}",
+    ) from exc
+  return True
+
+
 def _scene_object(reader, asset_id):
   try:
     asset = reader.GetInstalledAsset(
@@ -124,10 +139,19 @@ class RegisterPoseEstimator(skill_interface.Skill):
         SERVICE_UNAVAILABLE, f"Missing dependency: {exc}"
       ) from exc
     with reader_channel, train_channel:
-      scene_object = _scene_object(
-        installed_assets_pb2_grpc.InstalledAssetsReaderStub(reader_channel),
-        params.scene_object,
+      reader = installed_assets_pb2_grpc.InstalledAssetsReaderStub(
+        reader_channel
       )
+      if _is_installed(reader, params.pose_estimator):
+        logging.info(
+          "Pose estimator %s.%s is already installed",
+          params.pose_estimator.package,
+          params.pose_estimator.name,
+        )
+        return pb.RegisterPoseEstimatorResult(
+          pose_estimator=params.pose_estimator, already_registered=True
+        )
+      scene_object = _scene_object(reader, params.scene_object)
       job = train_requests.training_request(
         scene_object,
         params.scene_object.name,

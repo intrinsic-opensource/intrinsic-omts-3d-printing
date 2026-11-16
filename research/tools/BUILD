@@ -227,3 +227,15 @@ py_binary(
         "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_py_pb2",
     ],
 )
+
+py_binary(
+    name = "prepare_printed_part",
+    srcs = ["prepare_printed_part.py"],
+    main = "prepare_printed_part.py",
+    deps = [
+        "//src/behaviors:prepare_printed_part",
+        "//src/core:printed_targets",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
