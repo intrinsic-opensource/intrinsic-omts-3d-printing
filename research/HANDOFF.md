@@ -1445,7 +1445,80 @@ fixtures, once the service built the model from the printer's own G-code.
   -> unload, guarded per job. Then the real printer; the checks that need it
   are in section 7. Open: the STL lives in the service container (lost on
   restart); feeding it to the pose-model training, or into the world as a
-  scene object, is not built.
+  scene object, is not built. Step 5g plans the first part of this with
+  preloaded parts.
+
+## 5g. Prepare the printed model while it prints (preloaded parts)
+
+The printing time is long enough to get the model ready to perceive, so that
+perception can start as soon as the print finishes. A model cannot be imported
+fresh yet (that research is on `print-part-import`: `create_object`,
+`import_part.py`), so this step uses **preloaded** parts: the targets in
+`configs/rebot/targets.yaml`, parked out of reach by
+`configs/rebot/test_parts.updates.pbtxt` (deploy with `--//:test_parts`).
+PrusaLink's reports choose the part and the moment.
+
+**Goal / demo.** Two phases of one job:
+
+1. *While printing (`MODEL_READY`).* The tree picks the preloaded part that
+   matches the job's file and registers it with the pose estimator. The part
+   stays parked; nothing is placed on the bed.
+2. *When the printer reports ready (`READY`, bed strictly below 30 C).* The
+   tree puts that part on the bed, then perceives and picks it with the
+   existing cycle, with no registration delay.
+
+Demo: upload a file named for `test_benchy` to the mock printer
+(`tools/mock_printer`, `curl --digest ... PUT ... Print-After-Upload`). Show the
+Benchy registered and still parked while the mock prints; then, once the bed
+cools below 30 C, show it on the bed and picked. Repeat with a file named for
+`rebot_printed_part`.
+
+**Pieces, smallest first:**
+
+1. *Mapping.* An optional `prusalink_file` key per target in
+   `configs/rebot/targets.yaml`, matched on `ModelStatus.file_name` without its
+   extension. An unknown or missing file is an explicit failure, never the
+   default part.
+2. *Prepare on `MODEL_READY`.* A `wait_for_job_model` node, then a check that
+   the decision is `MODEL_READY` and `model_ready` is true (not merely that the
+   skill succeeded), then registration of the chosen target with the pose
+   estimator, using its `pose_estimator_id` and `confidence_threshold`.
+   `research/tools:configure_cell` writes this registration into `register.sh`
+   today, once per deploy; here it runs per job, and is skipped when the id is
+   already registered.
+3. *Place on `READY`.* A `wait_for_printer_ready` node bound to the job id, then
+   a check of `outcome == READY` and `ready_for_unload`, then a step that puts
+   the part on the bed. It sits in a `bt.Sequence` before any `move_robot`,
+   never in `bt.Parallel` (`update_world` locks the universe; executive error
+   18201). It follows the existing `update_world` pattern
+   (`src/hardware/robot.py`, the task that places an object on a frame;
+   `src/hardware/machine.py`), with the bed centre computed as
+   `research/tools/cell.py` does (`bed_centre`, using each target's `size_m` and
+   `lying`), and returns the previously placed part to its parking pose, so only
+   one part is ever on the bed.
+4. *Perception.* The existing pick runs with the chosen target's
+   `pose_estimator_id`, already registered in phase 1.
+5. *Wire-up.* Behind config, so the current `omts_app` path and the `omts` and
+   `lab_bb_01` cells are unchanged.
+
+**Limits.** Preloaded parts only. The G-code STL from section 5f (a
+layer-stepped envelope with no model frame) is not used to register or place;
+only the file name selects the part. Simulation only; the real printer's file
+naming (8.3 short `file.name`) is unverified (section 7). Needs
+`--//:test_parts`. The per-job consumption guard (no repeated pick of one job)
+stays the separate next demo of sections 5e and 5f.
+
+**Open items:**
+
+* The tree is built once but the target is known only after the skill result,
+  so the steps must resolve it at run time (a blackboard value or a
+  `bt.PythonScript`, which may import only stdlib and `intrinsic.*`, not
+  `src.*`). `omts_app` currently reads one static target from `app_config.yaml`.
+* Registration is a command-line tool today (`register.sh`, about 4 s once
+  built); it must become something the tree can call, or run beside it. A
+  pose-estimator restart drops the cache (section 5d).
+* Behavior when a new job arrives while a part is on the bed.
+* Keying on `sha256` instead of the file name once real files are used.
 
 ## 6. Findings
 
