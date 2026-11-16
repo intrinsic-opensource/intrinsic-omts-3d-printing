@@ -16,34 +16,56 @@
 
 Before the pick cycle: while the printer prints, wait for the printer service's
 model of the job and register the pose estimator of the preloaded target the
-job's file names; then wait for the finished, cooled bed. That is one tree
-(`src/behaviors/prepare_printed_part.py`, then `wait_printed_part_ready.py`) run
-on the executive. The file name is known only after it, so the pick cycle's
-config is rebuilt with that target's ids (`printed_targets.config_for_target`)
-and the cycle tree is built after.
+job's file names; wait for the finished, cooled bed; clear the bed and create the
+part there from its installed asset. That is one tree
+(`src/behaviors/prepare_printed_part.py`, `wait_printed_part_ready.py`, then
+`create_printed_part.py`) run on the executive. The choice of target lives in
+the tree: the host reads only the job's id and never the file name, so it holds
+no mapping and rebuilds no config for the part.
 
-In simulation only, the part is then put on the bed: no tree node can make a
-part appear in Gazebo (`update_world` changes the belief world, and the
-simulation changes only on a reset), so this stands in for the finished print.
-In a real cell the part is already on the bed and nothing is placed.
+The cycle is a second operation, which cannot see the first one's blackboard, so
+it starts with a short subtree that takes the registered estimator again from the
+same job (`build_ensure_estimator_subtree`; a no-op registration). The cycle
+config names one world object and takes its pose estimator from the blackboard
+(`printed_targets.config_for_printed_part`).
+
+Between the two operations, in simulation only, the simulator is reset: the
+part is created in the belief world, and Gazebo changes only by a reset, which no
+tree node can make. In a real cell the part is already on the bed and nothing is
+reset.
 """
 
+import dataclasses
 import logging
 
-import grpc
-from intrinsic.math.python import data_types
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import cel, deployments
 
+from src.behaviors.create_printed_part import build_create_printed_part_subtree
 from src.behaviors.prepare_printed_part import (
+  build_ensure_estimator_subtree,
   build_prepare_printed_part_subtree,
 )
 from src.behaviors.wait_printed_part_ready import (
   build_wait_printed_part_ready_subtree,
 )
 from src.core import printed_targets
-from src.core.config import AppConfig, PrinterConfig
+from src.core.config import AppConfig
 from src.utils.world_utils import find_file
+
+
+@dataclasses.dataclass(frozen=True)
+class PrintPhase:
+  """What the cycle needs from the print phase.
+
+  Attributes:
+      config: The cell config for the printed part.
+      prelude: A node to run first in the cycle's operation: it leaves the
+        printed part's pose estimator on the blackboard.
+  """
+
+  config: AppConfig
+  prelude: bt.Node
 
 
 def build_print_phase_tree(
@@ -53,13 +75,14 @@ def build_print_phase_tree(
   after_job_id: int | None = None,
 ) -> tuple[bt.BehaviorTree, object]:
   """The print phase's tree, and its model wait's action (whose result holds
-  the job's id and file name)."""
+  the job's id)."""
   printer = config.printer
   prepare, model_wait = build_prepare_printed_part_subtree(
     solution,
     targets,
     printer_name=printer.printer_service_name,
     train_service_name=printer.train_service_name,
+    estimator_key=printer.estimator_key,
     after_job_id=after_job_id,
     timeout_seconds=printer.wait_timeout_seconds,
   )
@@ -69,103 +92,53 @@ def build_print_phase_tree(
     job_id=cel.CelExpression(model_wait.result.model.job_id),
     timeout_seconds=printer.wait_timeout_seconds,
   )
+  create = build_create_printed_part_subtree(
+    solution, targets, f"{model_wait.result.model.file_name}", printer
+  )
   tree = bt.BehaviorTree(
-    name="Print phase", root=bt.Sequence(children=[prepare, ready])
+    name="Print phase", root=bt.Sequence(children=[prepare, ready, create])
   )
   return tree, model_wait
-
-
-def _find_object(world, name: str):
-  """The world object called `name`, or None."""
-  try:
-    return world.get_object(name)
-  except grpc.RpcError as exc:
-    if exc.code() == grpc.StatusCode.NOT_FOUND:
-      return None
-    raise
-
-
-def put_part_on_bed(
-  solution: deployments.Solution,
-  config: PrinterConfig,
-  targets: dict,
-  target: printed_targets.PrintedTarget,
-) -> None:
-  """Simulation only: the target on the bed, the others parked, and the
-  simulator reset so that Gazebo shows it (belief world and simulation)."""
-  world = solution.world
-  part = _find_object(world, target.name)
-  if part is None:
-    raise RuntimeError(
-      f"{target.name} is not in the world: deploy with --//:test_parts, or "
-      "import it"
-    )
-  printer = _find_object(world, config.printer_object_name)
-  if printer is None:
-    raise RuntimeError(f"{config.printer_object_name} is not in the world")
-  world_t_printer = world.get_transform(
-    node_a=world.root, node_b=printer
-  ).matrix4x4()
-
-  def place(obj, pose: printed_targets.Pose) -> None:
-    (x, y, z), (qx, qy, qz, qw) = pose
-    world.update_transform(
-      node_a=world.root,
-      node_b=obj,
-      a_t_b=data_types.Pose3(
-        data_types.Rotation3(data_types.Quaternion([qx, qy, qz, qw])),
-        [x, y, z],
-      ),
-    )
-
-  place(part, printed_targets.bed_pose(world_t_printer, config, target))
-  others = [name for name in targets if name != target.name]
-  for index, name in enumerate(others):
-    other = _find_object(world, name)
-    if other is None:
-      continue  # Not deployed (--//:test_parts): nothing to park.
-    other_target = printed_targets.target_for_file(targets, name)
-    place(other, printed_targets.parking_pose(index, other_target, config))
-  solution.simulator.reset()
-  logging.info("Put %s on the bed and reset the simulation", target.name)
 
 
 def run_print_phase(
   solution: deployments.Solution,
   config: AppConfig,
   after_job_id: int | None = None,
-) -> AppConfig:
-  """Runs the print phase and returns the cell config for the printed part.
+) -> PrintPhase:
+  """Runs the print phase and returns what the pick cycle needs.
 
   Args:
-      solution: Connected deployment, with the printer, train service and
-        registration skills.
+      solution: Connected deployment, with the printer, train service,
+        registration and `create_object` skills.
       config: Cell configuration with a `printer` section.
       after_job_id: Ignore jobs up to this id: wait for a newer one.
-
-  Returns:
-      `config` with the pose estimator, scene object and workpiece of the
-      target the printed file names.
   """
   if config.printer is None:
     raise ValueError(
       "--wait_for_print needs a 'printer' section in the cell config"
     )
-  targets = printed_targets.load_targets(find_file(config.printer.targets_file))
+  printer = config.printer
+  targets = printed_targets.load_targets(find_file(printer.targets_file))
   tree, model_wait = build_print_phase_tree(
     solution, config, targets, after_job_id
   )
   logging.info("Waiting for the printer's job model and the cooled bed...")
   executive = solution.executive
   executive.run(tree)
-  job = executive.operation.blackboard.get_value(model_wait.result)
-  target = printed_targets.target_for_file(targets, job.model.file_name)
-  logging.info(
-    "Job %d prints %s: target %s",
-    job.model.job_id,
-    job.model.file_name,
-    target.name,
-  )
+  job_id = executive.operation.blackboard.get_value(
+    model_wait.result
+  ).model.job_id
+  logging.info("Job %d printed; the part is in the world", job_id)
   if solution.is_simulated and solution.simulator is not None:
-    put_part_on_bed(solution, config.printer, targets, target)
-  return printed_targets.config_for_target(config, target)
+    solution.simulator.reset()
+    logging.info("Reset the simulation, which now has the part on the bed")
+  prelude = build_ensure_estimator_subtree(
+    solution,
+    targets,
+    job_id,
+    printer_name=printer.printer_service_name,
+    train_service_name=printer.train_service_name,
+    estimator_key=printer.estimator_key,
+  )
+  return PrintPhase(printed_targets.config_for_printed_part(config), prelude)

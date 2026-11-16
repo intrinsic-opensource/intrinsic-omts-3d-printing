@@ -12,6 +12,7 @@ proto_library(
         "@intrinsic_apis//intrinsic/assets/proto:field_metadata_proto",
         "@intrinsic_apis//intrinsic/assets/proto:id_proto",
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_proto",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_proto",
     ],
 )
 
@@ -46,6 +47,7 @@ py_library(
         "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
         "@intrinsic_apis//intrinsic/assets/proto:view_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2_grpc",
         "@intrinsic_apis//intrinsic/skills/proto:footprint_py_pb2",

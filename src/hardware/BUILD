@@ -77,6 +77,7 @@ py_library(
         "//src/utils:script_utils",
         "@intrinsic-core//intrinsic_sdk/intrinsic/assets:id_utils_py",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:cel",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:proto_building",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:provided",

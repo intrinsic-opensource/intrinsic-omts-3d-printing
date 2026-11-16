@@ -1673,50 +1673,71 @@ are to be composed into `omts_app` at the end of this demo (see below).
   own return area is used by `omts_app`), several jobs in a row, and a unit test
   of the trees (they build against a connected solution).
 
-**Piece 4: composed into `omts_app --wait_for_print`, done (2026-11-16),
-`src/printed_part.py`.** Behind the flag; without it nothing changes, and the
-`omts` and `lab_bb_01` cells have no `printer` section.
+**Piece 4: composed into `omts_app --wait_for_print`, cluster-native, done
+(2026-11-16), `src/printed_part.py`.** Behind the flag; without it nothing
+changes, and the `omts` and `lab_bb_01` cells have no `printer` section. An
+earlier version chose the target on the host (mapping the job's file to a target
+in Python and rebuilding the cell config); this moved the choice into the tree.
 
-* **Two phases, not one tree.** Phase A is one tree: the prepare subtree, then
-  the wait subtree on the same job (its id passed as a CEL value from the
-  prepare's wait result). When it succeeds, the app reads the job's file from the
-  blackboard, maps it to a target, and in simulation only runs the stand-in.
-  Phase B is the unchanged cycle tree, built **with the cell config rebuilt for
-  that target** (`printed_targets.config_for_target`: pose estimator, scene
-  object, workpiece). That answers the static-ids question: the target is known
-  before the cycle tree is built, so no Selector around the pick and no CEL
-  `pose_estimator` is needed (not checked whether `estimate_pose_multi_view`
-  would take one).
-* **Config:** an optional `printer` section (`PrinterConfig`; every field has a
-  default; present in `configs/rebot/app_config.yaml`, absent elsewhere): the
-  service instance names, the targets file, the timeout, the bed's top centre in
-  the printer's frame and the parking row. `configure_cell` still works on the
-  file (it rewrites by key).
-* **The stand-in moved into the app** (`put_part_on_bed`, through the SDK world
-  API and `solution.simulator.reset()`), with the bed pose from the printer's
-  live pose, so it follows a moved printer. The bed and parking maths are pure
-  (`printed_targets.bed_pose`, `parking_pose`) and tested. The research runner
-  `place_printed_part` still has its own copy using `part_trial` and
-  `apply_scene_updates`; it was not switched over.
-* **Demo, on the deployed cell with the mock printer:** the default part parked
-  off the bed, its estimator uninstalled, a job `rebot_printed_part.bgcode`
-  sent; `omts_app --wait_for_print --after_job_id=5 --num_cycles=1` read the
-  job, registered the estimator (it reappeared in `inctl asset list`), put the
-  part on the bed, and ran the full pick-and-return cycle: "Execution
-  successful" for both phases, 3 s from start to the cycle's first node.
-* **`--after_job_id` is the id before the one to wait for.** The job on the
-  mock was 6; `--after_job_id=6` waited for a job 7 that never came, and the app
-  had to be stopped (kill the process, then cancel the executive operation).
-* **Tests:** `//tests/unit:test_printed_part` (the placement, parking, skipped
-  parts, missing part and printer, a real cell placing nothing, an unknown file
-  placing nothing, no printer section, and `main` building the cycle for the
-  printed part and not running the phase without the flag); all 32 test targets
-  pass.
+* **The choice of target lives in the tree.** Phase A is one tree: the prepare
+  subtree (wait for the model, then a `bt.Selector` over the targets that
+  registers the matching estimator), the wait subtree on the same job (its id
+  passed as a CEL value), and the create subtree. The host reads only the job's
+  id from the blackboard: no file name, no mapping, no config swap.
+* **Perception takes the estimator from the blackboard.** Every register branch
+  writes its result under one key (`return_value_key`); the result carries a
+  `PoseEstimatorId` (`pose_estimator_id`), which `estimate_pose_multi_view`
+  accepts as `CelExpression("<key>.pose_estimator_id")`. Checked at run time
+  (score 0.999). `VisionConfig.pose_estimator_key` turns it on.
+* **The part is created from its asset, under one name.** `create_object`
+  (intrinsic-core's skill; it works for the belief world on this cluster with no
+  spawner) creates the target's installed scene-object asset
+  (`ai.intrinsic.<target>`) as `printed_part`, on a `bed_top` frame on the printer
+  (`configs/rebot/printer.updates.pbtxt`, world-aligned and following the printer),
+  at half the part's height (`printed_targets.rest_pose`; `lying` handled). The
+  cycle config then names that one object (`printed_targets.config_for_printed_part`:
+  workpiece, scene object, estimator key). Before creating, the previous print and
+  the stock part are removed if present (`update_world` `delete_object` under a
+  `bt.Fallback`; `printer.clear_objects`). `rebot_solution` carries
+  `create_object`.
+* **Two operations, one host step.** The cycle is a second executive operation
+  and cannot see the first one's blackboard, so it starts with a short prelude
+  (`build_ensure_estimator_subtree`: read the job, the same Selector; the
+  registration is a no-op) that puts the estimator under the key again. Between the
+  operations, in simulation only, the host calls `simulator.reset()`: the part is
+  in the belief world and Gazebo changes only by a reset, which no tree node can
+  make. A real cell resets nothing.
+* **Demo, on the deployed cell with the mock printer:** the estimator uninstalled,
+  the stock part on the bed, a job `rebot_printed_part.bgcode` sent;
+  `omts_app --wait_for_print --after_job_id=6 --num_cycles=1` waited 31 s for the
+  print and cooling, registered the estimator (it reappeared in `inctl asset
+  list`), removed the stock part, created `printed_part` on the bed, reset the
+  simulation once, and ran the full cycle on `printed_part` with the estimator from
+  the blackboard: "Execution successful" for both operations. The world then held
+  `printed_part` and no `rebot_printed_part`.
+* **`--after_job_id` is the id before the one to wait for.** (`6` for a job 7.)
+  A job at or below it is ignored; passing the job's own id waits for a job that
+  never comes, and the run must be killed and its executive operation cancelled.
+* **`bt.Selector` runs with an empty `bt.Sequence` as a no-op branch and
+  `bt.Fallback` tolerates an absent object; `bt.Branch` must not be used** (see
+  piece 2).
+* **Tests:** `//tests/unit:test_printed_part` (the print phase returns the config
+  and the prelude, resets after the tree and only in simulation, stops before any
+  reset when the tree fails, needs the section; `main` builds the cycle for the
+  printed part with the prelude, and not without the flag),
+  `test_printed_targets`, `test_config` and `test_hardware_adapters` (the keyed
+  estimator); all 32 test targets pass.
 * **Not done:** A's frames and the return area still follow the committed
   printer and the default part's height (`configure_cell` sets them for another
   target, so a taller or lying part needs them moved); the real printer; several
-  jobs in a row (each run waits for one job and the part is not parked again
-  afterwards); other targets, which need `--//:test_parts`.
+  jobs in a row (each run waits for one job; the part stays on the bed after the
+  cycle); other targets, which need their scene-object assets installed
+  (`--//:test_parts`); and `create_object` with `BELIEF_AND_SIM`, which would
+  replace the reset but needs a Spawner service (not on this cluster; whether a
+  catalog asset provides one is unchecked).
+* **Dead code:** `research/tools:place_printed_part` is the earlier stand-in (a
+  `part_trial` placement and `apply_scene_updates`), still working but no longer
+  what the app does.
 
 **Open items:**
 

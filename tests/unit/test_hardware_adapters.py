@@ -632,6 +632,55 @@ class HardwareAdaptersTest(absltest.TestCase):
       suppressed.child.children[2].name, "3. Update Detected Workpiece Pose"
     )
 
+  def test_orbbec_vision_takes_the_estimator_from_the_blackboard_when_keyed(
+    self,
+  ):
+    mock_solution = mock.MagicMock()
+    mock_solution.resources = {
+      "orbbec_camera": mock.MagicMock(),
+      "nvidia_pose_estimator_service": mock.MagicMock(),
+    }
+    capture_action = mock.MagicMock(spec=bt.ActionBase)
+    capture_action.proto = mock.MagicMock()
+    mock_solution.skills.ai.intrinsic.capture_images.return_value = (
+      capture_action
+    )
+    estimate = mock_solution.skills.ai.intrinsic.estimate_pose_multi_view
+    estimate.return_value = mock.MagicMock(spec=bt.ActionBase)
+    estimate.return_value.proto = mock.MagicMock()
+
+    def build(key):
+      OrbbecVision(
+        solution=mock_solution,
+        config=VisionConfig(
+          camera_name="orbbec_camera",
+          perception_service_name="nvidia_pose_estimator_service",
+          pose_estimator_id="ai.intrinsic.stock_estimator",
+          scene_object_id="ai.intrinsic.stock",
+          sensor_ids=(1, 4),
+          min_num_instances=1,
+          infeed_mode="perception",
+          min_safe_z=0.95,
+          pose_estimator_key=key,
+        ),
+      ).build_perception_and_spawn_task(
+        approach_offset_z=0.08,
+        parent_object="root",
+        pregrasp_frame_name="pre_grasp",
+        grasp_frame_name="grasp",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      )
+
+    build("")
+    fixed = estimate.call_args.kwargs["pose_estimator"]
+    self.assertEqual(fixed.id, "stock_estimator")
+    self.assertEqual(fixed.package, "ai.intrinsic")
+
+    build("printed_estimator")
+    keyed = estimate.call_args.kwargs["pose_estimator"]
+    self.assertEqual(str(keyed), "printed_estimator.pose_estimator_id")
+
   def test_orbbec_vision_signature_cleanups(self):
     sig = inspect.signature(OrbbecVision.build_perception_and_spawn_task)
     self.assertNotIn("target_scene_object_id", sig.parameters)

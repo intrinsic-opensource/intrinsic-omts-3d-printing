@@ -46,3 +46,34 @@ updates {
     }
   }
 }
+
+# The bed's top centre (heatbed.obj, printer (0.006413, 0.0295, 0.143435)), as a
+# frame on the printer so it follows the printer when it moves. Turned -90 deg
+# about z against the printer's +90, so its axes are the world's: a part created
+# at (0, 0, half its height) from this frame lies on the bed, upright, as the
+# `create_object` skill does for a printed part (step 5g, research/HANDOFF.md).
+updates {
+  create_frame {
+    new_frame_name: "bed_top"
+    parent_t_new_frame {
+      position {
+        x: 0.006413
+        y: 0.0295
+        z: 0.143435
+      }
+      orientation {
+        x: 0
+        y: 0
+        z: -0.70710678
+        w: 0.70710678
+      }
+    }
+    parent_object_with_filter {
+      reference {
+        by_name {
+          object_name: "printer"
+        }
+      }
+    }
+  }
+}

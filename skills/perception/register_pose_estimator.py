@@ -35,6 +35,7 @@ from intrinsic.assets.proto import (
   view_pb2,
 )
 from intrinsic.perception.proto.v1 import (
+  pose_estimator_id_pb2,
   train_service_pb2,
   train_service_pb2_grpc,
 )
@@ -51,6 +52,18 @@ TRAINING_FAILED = 2003
 _READER = "grpc://intrinsic_proto.assets.v1.InstalledAssetsReader"
 _TRAIN = "grpc://intrinsic_proto.perception.v1.TrainService"
 _POLL_SECONDS = 0.5
+
+
+def _result(
+  estimator, already_registered: bool
+) -> pb.RegisterPoseEstimatorResult:
+  return pb.RegisterPoseEstimatorResult(
+    pose_estimator=estimator,
+    already_registered=already_registered,
+    pose_estimator_id=pose_estimator_id_pb2.PoseEstimatorId(
+      package=estimator.package, id=estimator.name
+    ),
+  )
 
 
 def _optional(params, field, default):
@@ -148,9 +161,7 @@ class RegisterPoseEstimator(skill_interface.Skill):
           params.pose_estimator.package,
           params.pose_estimator.name,
         )
-        return pb.RegisterPoseEstimatorResult(
-          pose_estimator=params.pose_estimator, already_registered=True
-        )
+        return _result(params.pose_estimator, True)
       scene_object = _scene_object(reader, params.scene_object)
       job = train_requests.training_request(
         scene_object,
@@ -163,7 +174,7 @@ class RegisterPoseEstimator(skill_interface.Skill):
       )
       stub = train_service_pb2_grpc.TrainServiceStub(train_channel)
       self._register(stub, job, params.pose_estimator, timeout, context)
-    return pb.RegisterPoseEstimatorResult(pose_estimator=params.pose_estimator)
+    return _result(params.pose_estimator, False)
 
   def _register(self, stub, job, estimator, timeout, context) -> None:
     name = f"{estimator.package}.{estimator.name}"

@@ -19,6 +19,7 @@ package omts.perception;
 import "intrinsic/assets/proto/field_metadata.proto";
 import "intrinsic/assets/proto/id.proto";
 import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+import "intrinsic/perception/proto/v1/pose_estimator_id.proto";
 
 message RegisterPoseEstimatorParams {
   // Reads the scene object of the installed asset.
@@ -59,4 +60,7 @@ message RegisterPoseEstimatorResult {
   // True when the estimator was installed before the skill ran, so nothing was
   // trained.
   bool already_registered = 2;
+  // The same estimator, in the form `estimate_pose_multi_view` takes, so a
+  // behavior tree can pass it on through the blackboard.
+  intrinsic_proto.perception.v1.PoseEstimatorId pose_estimator_id = 3;
 }

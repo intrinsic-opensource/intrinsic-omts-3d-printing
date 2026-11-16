@@ -303,11 +303,14 @@ target, so that switching later needs nothing else. New targets go in
 
 `omts_app --wait_for_print` runs the cycle for the part a print job names, with
 the PrusaLink service and a printer (the mock, `tools/mock_printer`, or a real
-one; `services/prusalink/README.md`). It waits for the printer's job model,
-registers the pose estimator of the preloaded part the job's file names
-(`configs/rebot/targets.yaml`: the file name without its extension is the
-target's name, or its `prusalink_file`), waits for the cooled bed and, in
-simulation only, puts that part on the bed, then runs the cycle for it.
+one; `services/prusalink/README.md`). A tree on the executive waits for the
+printer's job model, registers the pose estimator of the preloaded part the
+job's file names (`configs/rebot/targets.yaml`: the file name without its
+extension is the target's name, or its `prusalink_file`), waits for the cooled
+bed, removes the stock part and creates the target on the bed from its installed
+asset as the world object `printed_part`. In simulation the app then resets the
+simulator once, so Gazebo shows the part. The cycle runs on `printed_part`, with
+the estimator the tree registered.
 
 ```bash
 # Send a job named for a target while the app waits (or before it):
@@ -320,7 +323,10 @@ bazel run //src:omts_app -- --address=localhost:17080 \
 ```
 
 `--after_job_id` is the id before the one to wait for (a job at or below it is
-ignored). A file no target matches stops the run before anything moves. Other
-targets than the default part need a deploy with `--//:test_parts`. Details:
-`research/HANDOFF.md`, step 5g.
-
+ignored). A file no target matches stops the run before anything moves. A target
+needs its scene-object asset installed (`ai.intrinsic.<target>`): the default
+part comes with every deploy, the others with `--//:test_parts`. The bed frame
+`bed_top` comes from `configs/rebot/printer.updates.pbtxt`; on a cell deployed
+before it was added, apply that file once
+(`bazel run //tools/world:apply_scene_updates -- --files
+configs/rebot/printer.updates.pbtxt`). Details: `research/HANDOFF.md`, step 5g.

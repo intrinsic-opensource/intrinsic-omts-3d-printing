@@ -129,6 +129,8 @@ class RegisterPoseEstimatorTest(absltest.TestCase):
     result = self.run_skill(confidence_threshold=0.3, text_prompt="a part")
     self.assertEqual(result.pose_estimator.name, "benchy_est")
     self.assertFalse(result.already_registered)
+    self.assertEqual(result.pose_estimator_id.id, "benchy_est")
+    self.assertEqual(result.pose_estimator_id.package, "ai.intrinsic")
     self.assertEqual(
       [r.id.name for r in self.reader.requested], ["benchy_est", "benchy"]
     )
@@ -145,6 +147,7 @@ class RegisterPoseEstimatorTest(absltest.TestCase):
     self.reader.installed.add("benchy_est")
     result = self.run_skill()
     self.assertTrue(result.already_registered)
+    self.assertEqual(result.pose_estimator_id.id, "benchy_est")
     self.assertEqual(result.pose_estimator.name, "benchy_est")
     self.assertEmpty(self.train.jobs)
     self.assertEmpty(self.train.saved)

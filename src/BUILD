@@ -6,6 +6,7 @@ py_library(
     name = "printed_part",
     srcs = ["printed_part.py"],
     deps = [
+        "//src/behaviors:create_printed_part",
         "//src/behaviors:prepare_printed_part",
         "//src/behaviors:wait_printed_part_ready",
         "//src/core:config",

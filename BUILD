@@ -251,6 +251,8 @@ intrinsic_solution(
         "//models/rebot_printed_part",
         # Registers a pose estimator for an installed scene object (step 5g).
         "//skills/perception:register_pose_estimator_skill",
+        # Creates the printed part in the world from its installed asset (step 5g).
+        "@intrinsic-core//intrinsic/world/skills/create_object:create_object_skill",
         ":flowstate_ros_bridge_asset",
         ":orbbec_gemini_driver_asset",
     ] + select({

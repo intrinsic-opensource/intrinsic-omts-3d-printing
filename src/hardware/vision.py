@@ -20,7 +20,7 @@ from unittest import mock
 from intrinsic.assets import id_utils
 from intrinsic.perception.proto.v1 import pose_estimator_id_pb2
 from intrinsic.solutions import behavior_tree as bt
-from intrinsic.solutions import deployments, provided
+from intrinsic.solutions import cel, deployments, provided
 from intrinsic.solutions import proto_building as pb
 
 from src.core.config import VisionConfig
@@ -110,6 +110,7 @@ class OrbbecVision(VisionInterface):
     self._camera_name = config.camera_name
     self._perception_service_name = config.perception_service_name
     self._pose_estimator_id = config.pose_estimator_id
+    self._pose_estimator_key = config.pose_estimator_key
     self._scene_object_id = config.scene_object_id
     self._sensor_ids = list(config.sensor_ids)
     self._min_num_instances = config.min_num_instances
@@ -203,9 +204,15 @@ class OrbbecVision(VisionInterface):
       package=pkg,
     )
 
+    # A key means the tree chooses the estimator at run time (the printed part).
+    pose_estimator = (
+      cel.CelExpression(f"{self._pose_estimator_key}.pose_estimator_id")
+      if self._pose_estimator_key
+      else pose_estimator_proto
+    )
     estimate_action = skills.ai.intrinsic.estimate_pose_multi_view(
       perception=self._perception_resource,
-      pose_estimator=pose_estimator_proto,
+      pose_estimator=pose_estimator,
       capture_data=[capture_action.result.capture_data],
       min_num_instances=self._min_num_instances,
       log_debug_data=self._log_debug_data,

@@ -102,21 +102,24 @@ cycle:
 
 # Tending a printer: `omts_app --wait_for_print` waits for the printer service's
 # model of the print job, registers the pose estimator of the preloaded target
-# the job's file names (configs/rebot/targets.yaml), waits for the cooled bed
-# and, in simulation, puts that part on the bed, then runs the cycle with that
-# target's ids (step 5g, research/HANDOFF.md). Without the flag nothing here is
-# used. The values are the defaults.
+# the job's file names (configs/rebot/targets.yaml), waits for the cooled bed,
+# clears the bed and creates that part there from its installed asset, as
+# `workpiece_name`, then runs the cycle on that object (step 5g,
+# research/HANDOFF.md). Without the flag nothing here is used. The values are the
+# defaults.
 printer:
   printer_service_name: "prusalink"
   train_service_name: "train_service"
   targets_file: "configs/rebot/targets.yaml"
   wait_timeout_seconds: 3600.0
+  # The world object the printed part is created as: the cycle names this one.
+  workpiece_name: "printed_part"
+  # A frame on the printer with the world's axes (configs/rebot/
+  # printer.updates.pbtxt): the part is created on it, at half its height.
+  bed_frame: "bed_top"
   printer_object_name: "printer"
-  # Centre of the bed's top surface, in the printer's frame (models/printer/
-  # heatbed.obj).
-  bed_top_in_printer: [0.006413, 0.0295, 0.143435]
-  # Parts not on the bed are parked here in simulation (research/tools/
-  # part_trial.py): a row along y, on the ground, out of the robot's reach.
-  parking_x: -0.85
-  parking_y0: -0.75
-  parking_dy: 0.25
+  # Removed before the part is created, if they exist: the previous print and
+  # the stock part the cell starts with.
+  clear_objects: ["printed_part", "rebot_printed_part"]
+  # Where the registered pose estimator is passed on, to the perception node.
+  estimator_key: "printed_estimator"

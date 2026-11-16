@@ -149,6 +149,11 @@ class VisionConfig:
       min_num_instances: Minimum detected part instances required per capture.
       infeed_mode: Infeed localization strategy (`'perception'` or `'grid'`).
       min_safe_z: Minimum allowable Z coordinate in `root` frame (meters).
+      pose_estimator_key: When set, the pose estimator is not `pose_estimator_id`
+        but the `PoseEstimatorId` found at run time under this key on the
+        blackboard (e.g. the result of `ai.omts.register_pose_estimator`, whose
+        `pose_estimator_id` field has that form), so a behavior tree can choose
+        it.
   """
 
   camera_name: str
@@ -159,6 +164,7 @@ class VisionConfig:
   min_num_instances: int
   infeed_mode: str
   min_safe_z: float
+  pose_estimator_key: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -352,24 +358,27 @@ class PrinterConfig:
       targets_file: The target library the printed file is mapped through.
       wait_timeout_seconds: How long to wait for the model and for the cooled
         bed.
-      printer_object_name: The printer's world object.
-      bed_top_in_printer: Centre of the bed's top surface, in the printer's
-        frame (m).
-      parking_x: Where parts not on the bed are parked in simulation: the
-        row's x (m).
-      parking_y0: The row's first y (m).
-      parking_dy: The row's spacing along y (m).
+      workpiece_name: The world object the printed part is created as, whatever
+        the part: the cycle then names one object. Created from the target's
+        installed scene-object asset (`ai.intrinsic.<target>`).
+      bed_frame: A frame in the world, on the printer, with the world's axes,
+        that the part is created on (`configs/rebot/printer.updates.pbtxt`).
+      printer_object_name: The printer's world object, whose frame it is.
+      clear_objects: World objects removed before the part is created, if they
+        exist: the previous print, and the stock part the cell starts with.
+      estimator_key: The blackboard key the registered pose estimator is passed
+        on under, from the print phase to the perception node.
   """
 
   printer_service_name: str = "prusalink"
   train_service_name: str = "train_service"
   targets_file: str = "configs/rebot/targets.yaml"
   wait_timeout_seconds: float = 3600.0
+  workpiece_name: str = "printed_part"
+  bed_frame: str = "bed_top"
   printer_object_name: str = "printer"
-  bed_top_in_printer: tuple[float, float, float] = (0.006413, 0.0295, 0.143435)
-  parking_x: float = -0.85
-  parking_y0: float = -0.75
-  parking_dy: float = 0.25
+  clear_objects: tuple[str, ...] = ("printed_part", "rebot_printed_part")
+  estimator_key: str = "printed_estimator"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -521,10 +530,10 @@ def _construct_section(
           float(x) for x in section_dict[joint_key]
         )
   elif section_name == "printer" and isinstance(
-    section_dict.get("bed_top_in_printer"), list
+    section_dict.get("clear_objects"), list
   ):
-    section_dict["bed_top_in_printer"] = tuple(
-      float(x) for x in section_dict["bed_top_in_printer"]
+    section_dict["clear_objects"] = tuple(
+      str(x) for x in section_dict["clear_objects"]
     )
   elif section_name == "grasp" and isinstance(
     section_dict.get("moveit_surfaces"), list

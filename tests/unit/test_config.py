@@ -92,8 +92,12 @@ class ConfigTest(absltest.TestCase):
   def test_printer_section_is_optional_and_loads_for_the_rebot_cell(self):
     config = load_app_config("configs/rebot/app_config.yaml")
     self.assertEqual(config.printer.printer_service_name, "prusalink")
-    self.assertEqual(config.printer.parking_dy, 0.25)
-    self.assertEqual(len(config.printer.bed_top_in_printer), 3)
+    self.assertEqual(config.printer.workpiece_name, "printed_part")
+    self.assertEqual(config.printer.bed_frame, "bed_top")
+    self.assertEqual(
+      config.printer.clear_objects, ("printed_part", "rebot_printed_part")
+    )
+    self.assertEqual(config.printer.estimator_key, "printed_estimator")
     self.assertIsNone(load_app_config("configs/omts/app_config.yaml").printer)
     self.assertIsNone(
       load_app_config("configs/lab_bb_01/app_config.yaml").printer
