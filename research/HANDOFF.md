@@ -1526,8 +1526,7 @@ Stages, each ending with a registered, detectable pose estimator: (1) the host
 tool on a mesh file, (2) the same with the service's STL, (3) the validated
 steps as a skill. A skill reaches services as `ResolvedDependency` fields in its
 parameter proto (`(intrinsic_proto.assets.field_metadata).dependency`), as
-`create_object` does for `InstalledAssetsReader`; whether a `py_skill` at the
-pinned SDK receives them is stage 3's first check.
+`create_object` does for `InstalledAssetsReader`.
 
 **Stage 1: done (2026-11-16), `research/tools:prepare_part` and
 `research/tools:detect_part`.** `prepare_part` imports an STL or GLB, sets the
@@ -1558,6 +1557,48 @@ bazel run //research/tools:detect_part -- \
   (scores 0.05 and 0.02), as it should.
 * **Not done:** the Benchy. It is in the world only with a `--//:test_parts`
   deploy (or a spawn).
+
+**Stage 3: the registration as a skill, done (2026-11-16),
+`skills/perception/` (`ai.omts.register_pose_estimator`).** Stage 2 (the
+service's STL on the host) is skipped for now, and detection accuracy is not
+being examined.
+
+* **A `py_skill` declares services as `ResolvedDependency` fields of its
+  parameters and needs no equipment manifest and no SDK allowlist entry**, as
+  intrinsic-core's `estimate_pose_multi_view` does. It builds with
+  `bazel build //skills/perception:register_pose_estimator_skill` and installs
+  with `inctl skill install` like the printer skills. This supersedes the
+  printer skills' allowlist patch for new skills.
+* **Parameters:** `installed_assets` (requires `InstalledAssetsReader`),
+  `train_service` (requires `TrainService`), `scene_object` (an installed
+  scene-object asset id) and `pose_estimator` (the id to create), plus optional
+  prompt, thresholds, iterations and timeout. It reads the asset's scene object,
+  has `train_service` build and save the estimator, deletes the job, and never
+  touches the world. The skill connects with
+  `intrinsic.assets.dependencies.utils.connect`, which adds the routing metadata.
+* **The platform fills a dependency only when the process names its provider.**
+  `train_service` is a solution resource: `solution.resources["train_service"]`.
+  The runtime's `InstalledAssetsReader` is not a resource: left empty it arrives
+  with no interfaces (`MissingInterfaceError`, seen in the skill pod's log). It
+  works as `ResolvedDependency(name="intrinsic_runtime")`
+  (`ai.intrinsic.runtime`'s instance name), which `part_asset.py` passes. A
+  behavior tree node needs the same.
+* **Demo:** `prepare_part --via_skill` installed the default part's mesh and
+  the skill registered its estimator through the executive in 1.1 s; the asset
+  appeared in `inctl asset list` and was uninstalled afterwards.
+* **Tests:** `//tests/unit:test_register_pose_estimator` runs the skill against
+  fake `InstalledAssetsReader` and `TrainService` servers on loopback: the
+  registration, the default prompt, invalid parameters, a missing dependency
+  interface, an asset that is not a scene object, a training failure and an
+  existing estimator, the last two checking that the training job is deleted.
+* **`train_requests.py` is shared** by the skill and `research/tools:part_asset`.
+* **Not done:** a behavior tree node that chains `wait_for_job_model`, the
+  mapping (`src/core/printed_targets.py`) and this skill; importing the
+  service's STL as the asset (stage 2); placing the part on `READY`.
+* **The cluster listed no `ai.omts.read_*`/`wait_*` printer skills** when this
+  skill was installed (`inctl skill list`): the running cell was deployed
+  without them. Redeploy `//:rebot_solution` or install their bundles
+  (`tools/printer/README.md`) before chaining them.
 
 **Open items:**
 

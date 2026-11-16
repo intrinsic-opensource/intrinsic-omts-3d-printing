@@ -71,6 +71,12 @@ def main() -> None:
   )
   parser.add_argument("--confidence_threshold", type=float, default=0.25)
   parser.add_argument("--no_register", action="store_true", help="install only")
+  parser.add_argument(
+    "--via_skill",
+    action="store_true",
+    help="register with the ai.omts.register_pose_estimator skill, run by the "
+    "executive, instead of calling the train service from here",
+  )
   args = parser.parse_args()
 
   mesh = args.mesh
@@ -107,7 +113,14 @@ def main() -> None:
     args.estimator_id or f"{part_asset.PACKAGE}.{args.name}_object_on_a_table"
   )
   t0 = time.monotonic()
-  part_asset.register(solution, asset_id, estimator, args.confidence_threshold)
+  if args.via_skill:
+    part_asset.register_with_skill(
+      solution, asset_id, estimator, args.confidence_threshold
+    )
+  else:
+    part_asset.register(
+      solution, asset_id, estimator, args.confidence_threshold
+    )
   print(f"registered {estimator} in {time.monotonic() - t0:.1f} s")
 
 

@@ -47,11 +47,9 @@ from intrinsic.assets.proto import (
   vendor_pb2,
   view_pb2,
 )
+from intrinsic.assets.proto.v1 import resolved_dependency_pb2
 from intrinsic.assets.scene_objects.proto import scene_object_manifest_pb2
 from intrinsic.perception.proto.v1 import (
-  pose_estimation_config_pb2,
-  pose_range_pb2,
-  target_pb2,
   train_service_pb2,
   train_service_pb2_grpc,
 )
@@ -61,16 +59,13 @@ from intrinsic.scene.proto.v1 import (
 from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2_grpc as import_grpc,
 )
-from intrinsic_perception.intrinsic.perception.service.ioc_train_service.proto import (
-  ioc_pose_estimator_params_pb2,
-)
+
+from skills.perception import train_requests
 
 # The package of installed parts and their estimators, as the cell's ids use.
 PACKAGE = "ai.intrinsic"
 TRAIN_SERVICE = "train_service"
-# The estimator version intrinsic-core's registration tool gives.
-ESTIMATOR_VERSION = "0.0.1"
-
+RUNTIME_INSTANCE = "intrinsic_runtime"
 # Typical PLA print: solid PLA, and the effective solid fraction of shells and
 # sparse infill (the in-repo printed part is 20 g in 48 cm^3, 34 % of solid PLA).
 PLA_DENSITY = 1240.0  # kg/m^3
@@ -219,48 +214,6 @@ def installed_scene_object(solution, asset_id: str):
   return asset.deployment_data.scene_object.manifest.assets.scene_object_model
 
 
-def training_request(
-  scene_object,
-  part_name: str,
-  pose_estimator_id: str,
-  confidence_threshold: float,
-  refinement_iters: int = 5,
-  visibility_threshold: float = 0.15,
-  text_prompt: str = "object on a table",
-  min_distance: float = 0.5,
-  max_distance: float = 1.5,
-) -> train_service_pb2.CreateTrainingJobRequest:
-  """The training job intrinsic-core's register_using_ioc_train_service builds
-  (its settings for the reBot cell, as research/tools:configure_cell passes)."""
-  config = pose_estimation_config_pb2.PoseEstimationConfig()
-  config.targets.append(
-    target_pb2.Target(
-      id=part_name,
-      scene_object=scene_object,
-      pose_range=pose_range_pb2.PoseRange(
-        min_distance=min_distance, max_distance=max_distance
-      ),
-    )
-  )
-  config.inference_params.Pack(
-    ioc_pose_estimator_params_pb2.IocPoseEstimatorParams(
-      refinement_iters=refinement_iters,
-      confidence_threshold=confidence_threshold,
-      visibility_threshold=visibility_threshold,
-      text_prompt=text_prompt,
-    )
-  )
-  estimator = split_id(pose_estimator_id)
-  return train_service_pb2.CreateTrainingJobRequest(
-    pose_estimation_config=config,
-    pose_estimator_type=train_service_pb2.POSE_ESTIMATOR_TYPE_UNSPECIFIED,
-    asset_metadata=train_service_pb2.AssetMetadata(
-      asset_name=estimator.name,
-      id_version=id_pb2.IdVersion(id=estimator, version=ESTIMATOR_VERSION),
-    ),
-  )
-
-
 def register(
   solution,
   scene_object_id: str,
@@ -272,10 +225,10 @@ def register(
   deployed train service. Fails if the estimator id is already installed (the
   service adds new assets only): uninstall it first."""
   scene_object = installed_scene_object(solution, scene_object_id)
-  request = training_request(
+  request = train_requests.training_request(
     scene_object,
     split_id(scene_object_id).name,
-    pose_estimator_id,
+    split_id(pose_estimator_id),
     confidence_threshold,
   )
   metadata = (("x-resource-instance-name", TRAIN_SERVICE),)
@@ -314,3 +267,34 @@ def register(
       metadata=metadata,
       timeout=30,
     )
+
+
+def register_with_skill(
+  solution,
+  scene_object_id: str,
+  pose_estimator_id: str,
+  confidence_threshold: float,
+) -> None:
+  """The same registration, as the skill `ai.omts.register_pose_estimator`
+  run by the executive (what a behavior tree node does)."""
+  from intrinsic.solutions import behavior_tree as bt  # noqa: PLC0415
+
+  executive = solution.executive
+  if executive.has_operation and not executive.operation.done:
+    raise RuntimeError("The executive has an active operation; stop it first")
+  action = solution.skills.ai.omts.register_pose_estimator(
+    scene_object=split_id(scene_object_id),
+    pose_estimator=split_id(pose_estimator_id),
+    confidence_threshold=confidence_threshold,
+    # The platform's own instance; it is not a solution resource.
+    installed_assets=resolved_dependency_pb2.ResolvedDependency(
+      name=RUNTIME_INSTANCE
+    ),
+    train_service=solution.resources[TRAIN_SERVICE],
+  )
+  executive.run(
+    bt.BehaviorTree(
+      name="Register pose estimator", root=bt.Task(action=action)
+    ),
+    silence_outputs=True,
+  )
