@@ -166,3 +166,24 @@ py_binary(
         "@foundationpose_perception_pipeline//:perception_pipeline",
     ],
 )
+
+# Spike for step 5g (HANDOFF.md): can a skill register a pose estimator?
+py_binary(
+    name = "spike_registration",
+    srcs = ["spike_registration.py"],
+    main = "spike_registration.py",
+    deps = [
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_absl_py//absl:app",
+        "@com_google_absl_py//absl/flags",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:view_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2_grpc",
+    ],
+)

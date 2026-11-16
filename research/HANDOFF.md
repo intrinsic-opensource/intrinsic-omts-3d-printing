@@ -1508,6 +1508,32 @@ naming (8.3 short `file.name`) is unverified (section 7). Needs
 `--//:test_parts`. The per-job consumption guard (no repeated pick of one job)
 stays the separate next demo of sections 5e and 5f.
 
+**Spike: a registration skill (2026-11-16, `research/tools:spike_registration`,
+run on the local cluster).**
+
+* **Works: the deployed `train_service` registers a part through ingress.**
+  `CreateTrainingJob`, `GetTrainingJob`, `SaveTrainingJob` and
+  `DeleteTrainingJob`, called on the ingress channel with
+  `x-resource-instance-name: train_service` (the way a skill reaches a
+  service), created the pose estimator asset for `rebot_printed_part` (done
+  within the first poll, so the 4 s of `register.sh` is mostly the CLI start).
+  The probe asset was uninstalled afterwards. No CLI and no local
+  `IocTrainService` are needed.
+* **Gap: a skill has no `InstalledAssets` stub.** The CLI reads the part's
+  scene object from `InstalledAssets`; a skill's `ExecuteContext` offers
+  `object_world`, `motion_planner`, `geometry_service` and `resource_handles`
+  only. The world's object proto does hold the mesh reference
+  (`entities`, with `intcas://` `geo_ref`), but as the world's own `Entity`
+  message, not the `SceneObject` the train service takes, so the skill would
+  rebuild a minimal `SceneObject` (CAS uri and root transform, the only parts
+  the service reads) by hand. Not tried. Alternatives: pass the scene object
+  to the skill as a parameter (the driver reads it), or add an
+  `InstalledAssets` dependency to the skill, if the skill manifest allows it.
+* **Verdict.** A registration skill is feasible; the open piece is the scene
+  object. Equipment binding to `train_service` is the same pattern as the
+  printer skills (capability `intrinsic_proto.perception.v1.TrainService`),
+  with the same SDK allowlist patch.
+
 **Open items:**
 
 * The tree is built once but the target is known only after the skill result,
