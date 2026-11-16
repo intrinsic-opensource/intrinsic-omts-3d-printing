@@ -167,23 +167,64 @@ py_binary(
     ],
 )
 
-# Spike for step 5g (HANDOFF.md): can a skill register a pose estimator?
-py_binary(
-    name = "spike_registration",
-    srcs = ["spike_registration.py"],
-    main = "spike_registration.py",
+py_library(
+    name = "mesh_tools",
+    srcs = ["mesh_tools.py"],
+    deps = ["@ai_intrinsic_sdks_pip_deps//numpy"],
+)
+
+# Step 5g (HANDOFF.md): a printed part as an installed scene-object asset, and
+# its pose estimator from the deployed train_service. Needs a deployed cell.
+py_library(
+    name = "part_asset",
+    srcs = ["part_asset.py"],
     deps = [
-        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/proto:ioc_pose_estimator_params_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_pb2_grpc",
         "@intrinsic-core//intrinsic_sdk/intrinsic/assets/proto:installed_assets_py_pb2",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
-        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
-        "@com_google_absl_py//absl:app",
-        "@com_google_absl_py//absl/flags",
-        "@com_google_googleapis//google/longrunning:operations_py_proto",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/scene/proto/v1:scene_object_import_py_pb2_grpc",
+        "@intrinsic_apis//intrinsic/assets/proto:documentation_py_pb2",
         "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto:vendor_py_pb2",
         "@intrinsic_apis//intrinsic/assets/proto:view_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/scene_objects/proto:scene_object_manifest_py_proto",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimation_config_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_range_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:target_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2_grpc",
+    ],
+)
+
+py_binary(
+    name = "prepare_part",
+    srcs = ["prepare_part.py"],
+    main = "prepare_part.py",
+    deps = [
+        ":mesh_tools",
+        ":part_asset",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_binary(
+    name = "detect_part",
+    srcs = ["detect_part.py"],
+    main = "detect_part.py",
+    deps = [
+        ":part_asset",
+        "//src/behaviors:motions",
+        "//src/core:config",
+        "//src/hardware:robot",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_py_pb2",
     ],
 )

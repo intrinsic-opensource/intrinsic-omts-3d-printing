@@ -1508,31 +1508,56 @@ naming (8.3 short `file.name`) is unverified (section 7). Needs
 `--//:test_parts`. The per-job consumption guard (no repeated pick of one job)
 stays the separate next demo of sections 5e and 5f.
 
-**Spike: a registration skill (2026-11-16, `research/tools:spike_registration`,
-run on the local cluster).**
+**Design (2026-11-16).** The artifact that registration and the world share is
+an **installed scene-object asset**, as in intrinsic-core: the stock
+registration and the `create_object` skill both read a part from one. Per job:
 
-* **Works: the deployed `train_service` registers a part through ingress.**
-  `CreateTrainingJob`, `GetTrainingJob`, `SaveTrainingJob` and
-  `DeleteTrainingJob`, called on the ingress channel with
-  `x-resource-instance-name: train_service` (the way a skill reaches a
-  service), created the pose estimator asset for `rebot_printed_part` (done
-  within the first poll, so the 4 s of `register.sh` is mostly the CLI start).
-  The probe asset was uninstalled afterwards. No CLI and no local
-  `IocTrainService` are needed.
-* **Gap: a skill has no `InstalledAssets` stub.** The CLI reads the part's
-  scene object from `InstalledAssets`; a skill's `ExecuteContext` offers
-  `object_world`, `motion_planner`, `geometry_service` and `resource_handles`
-  only. The world's object proto does hold the mesh reference
-  (`entities`, with `intcas://` `geo_ref`), but as the world's own `Entity`
-  message, not the `SceneObject` the train service takes, so the skill would
-  rebuild a minimal `SceneObject` (CAS uri and root transform, the only parts
-  the service reads) by hand. Not tried. Alternatives: pass the scene object
-  to the skill as a parameter (the driver reads it), or add an
-  `InstalledAssets` dependency to the skill, if the skill manifest allows it.
-* **Verdict.** A registration skill is feasible; the open piece is the scene
-  object. Equipment binding to `train_service` is the same pattern as the
-  printer skills (capability `intrinsic_proto.perception.v1.TrainService`),
-  with the same SDK allowlist patch.
+1. **Import:** the mesh becomes the asset `ai.intrinsic.<name>`
+   (`SceneObjectImport.ImportSceneObject`, then
+   `InstalledAssets.CreateInstalledAsset`). Preloaded parts skip this; their
+   asset comes with the deploy.
+2. **Register** on `MODEL_READY`: the deployed `train_service`
+   (`ai.intrinsic.ioc_train_service`) builds and saves a pose estimator for the
+   asset. The world is not touched.
+3. **Place** on `READY`: the `create_object` skill from the same asset, once a
+   Spawner is available; until then the parked part is moved with `update_world`.
+
+Stages, each ending with a registered, detectable pose estimator: (1) the host
+tool on a mesh file, (2) the same with the service's STL, (3) the validated
+steps as a skill. A skill reaches services as `ResolvedDependency` fields in its
+parameter proto (`(intrinsic_proto.assets.field_metadata).dependency`), as
+`create_object` does for `InstalledAssetsReader`; whether a `py_skill` at the
+pinned SDK receives them is stage 3's first check.
+
+**Stage 1: done (2026-11-16), `research/tools:prepare_part` and
+`research/tools:detect_part`.** `prepare_part` imports an STL or GLB, sets the
+print's physics, installs it and registers it (`part_asset.py`; import and
+install from `print-part-import`'s `import_part.py`, registration through the
+deployed `train_service` with `x-resource-instance-name: train_service`, the
+way a skill reaches a service). `detect_part` moves to `view`, captures, runs
+`estimate_pose_multi_view` with a given estimator and prints each estimate in
+the world beside `--truth` objects.
+
+```bash
+bazel run //research/tools:prepare_part -- --mesh part.stl --name my_part
+bazel run //research/tools:detect_part -- \
+  --estimator_id ai.intrinsic.my_part_object_on_a_table --truth <bed object>
+```
+
+* **Demo:** the miniature schnauzer (10k triangles,
+  `models/test_public_domain` on `print-part-import`), on the bed from earlier
+  `print-part-import` runs. Import, install and registration took 0.5 s each.
+  Detection: score 0.92, position within 1 mm of the world object
+  (0.5660, -0.0003, 0.1916 against 0.5659, -0.0002, 0.1907), yaw within 0.3
+  degrees. The probe assets were uninstalled afterwards.
+* **The estimates are in the camera sensor's frame** despite the field name
+  `root_t_target`; `omts_app` composes them with the sensor's pose
+  (`dynamic_frame_calculator.py`), and so does `detect_part`.
+* **Check what is on the bed before a detection.** The default part was parked
+  and a figurine was on the bed, so the default part's estimator found nothing
+  (scores 0.05 and 0.02), as it should.
+* **Not done:** the Benchy. It is in the world only with a `--//:test_parts`
+  deploy (or a spawn).
 
 **Open items:**
 

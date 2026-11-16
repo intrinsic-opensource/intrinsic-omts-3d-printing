@@ -45,6 +45,8 @@ Run them with `bazel run`, which also provides numpy and scipy.
 | `prompt_sweep` | Scores SAM 3 text prompts on saved camera images, offline on the CPU, with the pose estimator's own SAM 3 export, preprocessing and tokenizer: presence, regions over a threshold, and the part's score, rank and margin when its pixel box is given. Matches the cluster's first segmentation pass (see below). |
 | `configure_cell` | Sets the printer distance, camera offset and target on the running cell, from `configs/rebot/cell_params.yaml` or flags: checks them, then writes the world update, `app_config` and registration script (`research/REBOT_OMTS_APP.md`). |
 | `cell_limits` | Sweeps the printer distance and camera offset one at a time, with `configure_cell`'s checks. Results in `research/HANDOFF.md`, section 5d. |
+| `prepare_part` | Step 5g: imports a mesh (STL or GLB) as the installed scene-object asset `ai.intrinsic.<name>` and registers its pose estimator with the deployed `train_service`. Changes nothing in the world. Needs a deployed cell. |
+| `detect_part` | Moves to `view`, captures and runs one pose estimation with a given estimator; prints each estimate in the world, beside the poses of `--truth` objects. Needs a deployed cell. |
 | `release_drift` | From a Gazebo pose recording: how far the part moved at each release, and how long each finger took to open. |
 
 Examples, all from the repository root:
