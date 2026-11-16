@@ -99,3 +99,24 @@ cycle:
     bounds_x: 0.04
     bounds_y: 0.02
     bounds_rz_degrees: 10.0
+
+# Tending a printer: `omts_app --wait_for_print` waits for the printer service's
+# model of the print job, registers the pose estimator of the preloaded target
+# the job's file names (configs/rebot/targets.yaml), waits for the cooled bed
+# and, in simulation, puts that part on the bed, then runs the cycle with that
+# target's ids (step 5g, research/HANDOFF.md). Without the flag nothing here is
+# used. The values are the defaults.
+printer:
+  printer_service_name: "prusalink"
+  train_service_name: "train_service"
+  targets_file: "configs/rebot/targets.yaml"
+  wait_timeout_seconds: 3600.0
+  printer_object_name: "printer"
+  # Centre of the bed's top surface, in the printer's frame (models/printer/
+  # heatbed.obj).
+  bed_top_in_printer: [0.006413, 0.0295, 0.143435]
+  # Parts not on the bed are parked here in simulation (research/tools/
+  # part_trial.py): a row along y, on the ground, out of the robot's reach.
+  parking_x: -0.85
+  parking_y0: -0.75
+  parking_dy: 0.25

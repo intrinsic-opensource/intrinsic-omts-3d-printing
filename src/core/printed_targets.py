@@ -22,10 +22,14 @@ Matching ignores case and the G-code extension. Nothing here imports
 """
 
 import dataclasses
+import math
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
+
+from src.core.config import AppConfig, PrinterConfig
 
 _GCODE_EXTENSION = re.compile(r"\.(?:b?gcode|gco)$", re.IGNORECASE)
 
@@ -95,4 +99,75 @@ def target_for_file(targets: dict[str, dict], file_name: str) -> PrintedTarget:
     confidence_threshold=float(entry["confidence_threshold"]),
     size_m=tuple(float(v) for v in entry["size_m"]),
     lying=bool(entry.get("lying", False)),
+  )
+
+
+def config_for_target(config: AppConfig, target: PrintedTarget) -> AppConfig:
+  """The cell config with the ids that follow the part: the pose estimator and
+  the scene object perception updates, and the workpiece the cycle moves.
+
+  Scene objects and world objects are named after their target, as
+  `research/tools:configure_cell` names them. The return area, A's frames and
+  the camera view do not change here: they follow the printer's position and
+  the part's height, which `configure_cell` sets.
+  """
+  return dataclasses.replace(
+    config,
+    vision=dataclasses.replace(
+      config.vision,
+      pose_estimator_id=target.pose_estimator_id,
+      scene_object_id=f"ai.intrinsic.{target.name}",
+    ),
+    cycle=dataclasses.replace(config.cycle, workpiece_id=target.name),
+  )
+
+
+# Pose = (position xyz, quaternion xyzw).
+Pose = tuple[tuple[float, float, float], tuple[float, float, float, float]]
+
+_IDENTITY = (0.0, 0.0, 0.0, 1.0)
+# A part lying on its side: model z along the world x axis (a rotation of 90
+# degrees about y), as `configure_cell` rests a `lying` target.
+_LYING = (0.0, math.sin(math.pi / 4), 0.0, math.cos(math.pi / 4))
+
+
+def bed_pose(
+  world_t_printer: Sequence[Sequence[float]],
+  config: PrinterConfig,
+  target: PrintedTarget,
+) -> Pose:
+  """Where a target rests on the bed, in the world.
+
+  Args:
+      world_t_printer: The printer's pose, as a 4x4 matrix.
+      config: Where the bed's top centre is, in the printer's frame.
+      target: The part; its origin is its bounding box's centre, so it rests
+        at half its height above the bed (its width when it lies).
+  """
+  local = config.bed_top_in_printer
+  position = [
+    sum(world_t_printer[row][col] * local[col] for col in range(3))
+    + world_t_printer[row][3]
+    for row in range(3)
+  ]
+  sx, _, sz = target.size_m
+  position[2] += (sx if target.lying else sz) / 2
+  return (
+    (position[0], position[1], position[2]),
+    _LYING if target.lying else _IDENTITY,
+  )
+
+
+def parking_pose(
+  index: int, target: PrintedTarget, config: PrinterConfig
+) -> Pose:
+  """Where the `index`-th parked target rests: a row along y, on the ground,
+  as `research/tools/part_trial.py` parks them."""
+  return (
+    (
+      config.parking_x,
+      config.parking_y0 + index * config.parking_dy,
+      target.size_m[2] / 2,
+    ),
+    _IDENTITY,
   )

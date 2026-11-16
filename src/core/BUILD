@@ -18,7 +18,10 @@ py_library(
 py_library(
     name = "printed_targets",
     srcs = ["printed_targets.py"],
-    deps = ["@ai_intrinsic_sdks_pip_deps//pyyaml"],
+    deps = [
+        ":config",
+        "@ai_intrinsic_sdks_pip_deps//pyyaml",
+    ],
 )
 
 py_library(

@@ -52,8 +52,12 @@ def build_prepare_printed_part_subtree(
   after_job_id: int | None = None,
   timeout_seconds: float = 3600.0,
   name: str = "Prepare the printed part for perception",
-) -> bt.Node:
+) -> tuple[bt.Node, object]:
   """Wait for the job's model, then register the matching target's estimator.
+
+  Returns the subtree and the wait skill action, whose result (`.result`, with
+  `model.job_id` and `model.file_name`) a following node or the caller can read
+  from the operation's blackboard.
 
   Args:
       solution: Connected deployment, with the printer and registration skills.
@@ -116,7 +120,7 @@ def build_prepare_printed_part_subtree(
   )
   # A Selector, not a bt.Branch: the executive could not delete a finished
   # operation whose tree held a Branch ("The node ... does not exist").
-  return bt.Sequence(
+  tree = bt.Sequence(
     name=name,
     children=[
       wait_task,
@@ -138,3 +142,4 @@ def build_prepare_printed_part_subtree(
       ),
     ],
   )
+  return tree, wait

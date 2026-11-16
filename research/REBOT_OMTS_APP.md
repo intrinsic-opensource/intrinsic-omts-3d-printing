@@ -298,3 +298,29 @@ are in `HANDOFF.md`, section 5d: printer 0.44 to 0.76 m; camera x 0.07 to 0.13, 
 -0.044 to -0.004, z 0.076 or more. `--register_all` writes `register.sh` for every
 target, so that switching later needs nothing else. New targets go in
 `configs/rebot/targets.yaml`; the file's header lists the steps.
+
+## Tending a print job: `--wait_for_print`
+
+`omts_app --wait_for_print` runs the cycle for the part a print job names, with
+the PrusaLink service and a printer (the mock, `tools/mock_printer`, or a real
+one; `services/prusalink/README.md`). It waits for the printer's job model,
+registers the pose estimator of the preloaded part the job's file names
+(`configs/rebot/targets.yaml`: the file name without its extension is the
+target's name, or its `prusalink_file`), waits for the cooled bed and, in
+simulation only, puts that part on the bed, then runs the cycle for it.
+
+```bash
+# Send a job named for a target while the app waits (or before it):
+curl --digest -u maker:mock-only -X PUT -H 'Print-After-Upload: ?1' \
+  -H 'Overwrite: ?1' -T job.bgcode \
+  http://localhost:18081/api/v1/files/local/rebot_printed_part.bgcode
+bazel run //src:omts_app -- --address=localhost:17080 \
+  --config=configs/rebot/app_config.yaml --num_cycles=1 \
+  --wait_for_print --after_job_id=<the last job's id>
+```
+
+`--after_job_id` is the id before the one to wait for (a job at or below it is
+ignored). A file no target matches stops the run before anything moves. Other
+targets than the default part need a deploy with `--//:test_parts`. Details:
+`research/HANDOFF.md`, step 5g.
+

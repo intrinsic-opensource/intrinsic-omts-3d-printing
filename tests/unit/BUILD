@@ -107,6 +107,7 @@ py_test(
     srcs = ["test_printed_targets.py"],
     data = ["//configs:all_configs"],
     deps = [
+        "//src/core:config",
         "//src/core:printed_targets",
         "@com_google_absl_py//absl/testing:absltest",
     ],
@@ -460,5 +461,19 @@ py_test(
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:train_service_py_pb2_grpc",
+    ],
+)
+
+py_test(
+    name = "test_printed_part",
+    srcs = ["test_printed_part.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src:omts_app",
+        "//src:printed_part",
+        "//src/core:config",
+        "//src/core:printed_targets",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_absl_py//absl/testing:absltest",
     ],
 )

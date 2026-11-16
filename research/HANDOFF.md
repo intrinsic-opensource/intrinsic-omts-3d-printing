@@ -1673,12 +1673,50 @@ are to be composed into `omts_app` at the end of this demo (see below).
   own return area is used by `omts_app`), several jobs in a row, and a unit test
   of the trees (they build against a connected solution).
 
-**Wire into `omts_app` at the end of the demo.** Both trees stay standalone for
-now. Composing them behind config means: prepare, wait for ready, then the
-existing pick, with the pick's estimator and scene-object ids taken from the
-chosen target (they are static in `app_config.yaml` today, so either repeat the
-`bt.Selector` around the pick per target, or pass the ids from the blackboard if
-`estimate_pose_multi_view` accepts a CEL `pose_estimator`; not checked).
+**Piece 4: composed into `omts_app --wait_for_print`, done (2026-11-16),
+`src/printed_part.py`.** Behind the flag; without it nothing changes, and the
+`omts` and `lab_bb_01` cells have no `printer` section.
+
+* **Two phases, not one tree.** Phase A is one tree: the prepare subtree, then
+  the wait subtree on the same job (its id passed as a CEL value from the
+  prepare's wait result). When it succeeds, the app reads the job's file from the
+  blackboard, maps it to a target, and in simulation only runs the stand-in.
+  Phase B is the unchanged cycle tree, built **with the cell config rebuilt for
+  that target** (`printed_targets.config_for_target`: pose estimator, scene
+  object, workpiece). That answers the static-ids question: the target is known
+  before the cycle tree is built, so no Selector around the pick and no CEL
+  `pose_estimator` is needed (not checked whether `estimate_pose_multi_view`
+  would take one).
+* **Config:** an optional `printer` section (`PrinterConfig`; every field has a
+  default; present in `configs/rebot/app_config.yaml`, absent elsewhere): the
+  service instance names, the targets file, the timeout, the bed's top centre in
+  the printer's frame and the parking row. `configure_cell` still works on the
+  file (it rewrites by key).
+* **The stand-in moved into the app** (`put_part_on_bed`, through the SDK world
+  API and `solution.simulator.reset()`), with the bed pose from the printer's
+  live pose, so it follows a moved printer. The bed and parking maths are pure
+  (`printed_targets.bed_pose`, `parking_pose`) and tested. The research runner
+  `place_printed_part` still has its own copy using `part_trial` and
+  `apply_scene_updates`; it was not switched over.
+* **Demo, on the deployed cell with the mock printer:** the default part parked
+  off the bed, its estimator uninstalled, a job `rebot_printed_part.bgcode`
+  sent; `omts_app --wait_for_print --after_job_id=5 --num_cycles=1` read the
+  job, registered the estimator (it reappeared in `inctl asset list`), put the
+  part on the bed, and ran the full pick-and-return cycle: "Execution
+  successful" for both phases, 3 s from start to the cycle's first node.
+* **`--after_job_id` is the id before the one to wait for.** The job on the
+  mock was 6; `--after_job_id=6` waited for a job 7 that never came, and the app
+  had to be stopped (kill the process, then cancel the executive operation).
+* **Tests:** `//tests/unit:test_printed_part` (the placement, parking, skipped
+  parts, missing part and printer, a real cell placing nothing, an unknown file
+  placing nothing, no printer section, and `main` building the cycle for the
+  printed part and not running the phase without the flag); all 32 test targets
+  pass.
+* **Not done:** A's frames and the return area still follow the committed
+  printer and the default part's height (`configure_cell` sets them for another
+  target, so a taller or lying part needs them moved); the real printer; several
+  jobs in a row (each run waits for one job and the part is not parked again
+  afterwards); other targets, which need `--//:test_parts`.
 
 **Open items:**
 

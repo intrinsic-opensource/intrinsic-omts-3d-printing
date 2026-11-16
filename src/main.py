@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from absl import app, flags, logging
 from intrinsic.solutions import deployments
 
+from src import printed_part
 from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
 from src.core.config import AppConfig, load_app_config
 from src.core.infeed import (
@@ -59,6 +60,19 @@ _NUM_CYCLES = flags.DEFINE_integer(
   None,
   "Optional override for number of cycles (1 = single, >1 = finite Loop, <=0 = continuous Loop).",
 )
+_WAIT_FOR_PRINT = flags.DEFINE_bool(
+  "wait_for_print",
+  False,
+  "Before the cycle, wait for the printer's job, register the pose estimator "
+  "of the preloaded part its file names, wait for the cooled bed and, in "
+  "simulation, put that part on the bed. Needs the 'printer' config section "
+  "(research/HANDOFF.md, step 5g).",
+)
+_AFTER_JOB_ID = flags.DEFINE_integer(
+  "after_job_id",
+  None,
+  "With --wait_for_print: ignore printer jobs up to this id.",
+)
 _GRASP_PLANNER = flags.DEFINE_enum_class(
   "grasp_planner",
   None,
@@ -74,6 +88,8 @@ def run_machine_tending_pipeline(
   simulation_mode: SimulationMode | None = None,
   num_cycles_override: int | None = None,
   grasp_planner_override: GraspPlannerType | None = None,
+  wait_for_print: bool = False,
+  after_job_id: int | None = None,
 ) -> None:
   """Connects to the solution deployment and executes the machine tending BT.
 
@@ -85,6 +101,9 @@ def run_machine_tending_pipeline(
         >1 = finite bt.Loop, <=0 = continuous bt.Loop).
       grasp_planner_override: Optional grasp planner backend override, taking
         precedence over `config.grasp`.
+      wait_for_print: Run the print phase first (`src/printed_part.py`): the
+        cycle then runs for the part the printer's job names.
+      after_job_id: With `wait_for_print`, ignore printer jobs up to this id.
   """
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",
@@ -92,6 +111,8 @@ def run_machine_tending_pipeline(
     config.cell_name,
   )
   solution = deployments.connect(address=solution_address)
+  if wait_for_print:
+    config = printed_part.run_print_phase(solution, config, after_job_id)
 
   gripper: GripperInterface
   if config.gripper.type == "dio":
@@ -193,6 +214,8 @@ def main(argv: Sequence[str]) -> None:
     simulation_mode=_SIMULATION_MODE.value,
     num_cycles_override=_NUM_CYCLES.value,
     grasp_planner_override=_GRASP_PLANNER.value,
+    wait_for_print=_WAIT_FOR_PRINT.value,
+    after_job_id=_AFTER_JOB_ID.value,
   )
 
 

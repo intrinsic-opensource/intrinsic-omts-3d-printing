@@ -56,15 +56,13 @@ def main() -> None:
   executive = solution.executive
   if executive.has_operation and not executive.operation.done:
     raise SystemExit("The executive has an active operation; stop it first")
-  tree = bt.BehaviorTree(
-    name="Prepare the printed part",
-    root=build_prepare_printed_part_subtree(
-      solution,
-      targets,
-      after_job_id=args.after_job_id,
-      timeout_seconds=args.timeout,
-    ),
+  subtree, _ = build_prepare_printed_part_subtree(
+    solution,
+    targets,
+    after_job_id=args.after_job_id,
+    timeout_seconds=args.timeout,
   )
+  tree = bt.BehaviorTree(name="Prepare the printed part", root=subtree)
   print("waiting for the printer's job model...", flush=True)
   t0 = time.monotonic()
   executive.run(tree, silence_outputs=True)

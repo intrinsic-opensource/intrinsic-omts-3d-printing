@@ -339,6 +339,40 @@ class GraspConfig:
 
 
 @dataclasses.dataclass(frozen=True)
+class PrinterConfig:
+  """Tending a 3D printer: which part is on the bed comes from the print job.
+
+  Used only with `omts_app --wait_for_print` (step 5g, research/HANDOFF.md).
+  Every field has a default, so `printer: {}` turns the section on.
+
+  Attributes:
+      printer_service_name: The PrusaLink service instance.
+      train_service_name: The IOC train service instance, which registers pose
+        estimators.
+      targets_file: The target library the printed file is mapped through.
+      wait_timeout_seconds: How long to wait for the model and for the cooled
+        bed.
+      printer_object_name: The printer's world object.
+      bed_top_in_printer: Centre of the bed's top surface, in the printer's
+        frame (m).
+      parking_x: Where parts not on the bed are parked in simulation: the
+        row's x (m).
+      parking_y0: The row's first y (m).
+      parking_dy: The row's spacing along y (m).
+  """
+
+  printer_service_name: str = "prusalink"
+  train_service_name: str = "train_service"
+  targets_file: str = "configs/rebot/targets.yaml"
+  wait_timeout_seconds: float = 3600.0
+  printer_object_name: str = "printer"
+  bed_top_in_printer: tuple[float, float, float] = (0.006413, 0.0295, 0.143435)
+  parking_x: float = -0.85
+  parking_y0: float = -0.75
+  parking_dy: float = 0.25
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
   """Top-level configuration for a machine tending cell deployment.
 
@@ -352,6 +386,7 @@ class AppConfig:
       machine: Optional CNC enclosure, vise, and handshake configuration.
       grasp: Grasp planner selection. Defaults to the built-in cuboid-center
         planner when the section is omitted.
+      printer: Optional printer-tending section (`None` when omitted).
   """
 
   cell_name: str
@@ -362,6 +397,7 @@ class AppConfig:
   cycle: CycleConfig
   machine: MachineConfig | None = None
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
+  printer: PrinterConfig | None = None
 
   @property
   def pick_touchdown(self) -> Touchdown:
@@ -484,6 +520,12 @@ def _construct_section(
         section_dict[joint_key] = tuple(
           float(x) for x in section_dict[joint_key]
         )
+  elif section_name == "printer" and isinstance(
+    section_dict.get("bed_top_in_printer"), list
+  ):
+    section_dict["bed_top_in_printer"] = tuple(
+      float(x) for x in section_dict["bed_top_in_printer"]
+    )
   elif section_name == "grasp" and isinstance(
     section_dict.get("moveit_surfaces"), list
   ):
@@ -527,6 +569,12 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     else GraspConfig()
   )
 
+  printer_config = (
+    _construct_section(PrinterConfig, raw_data, "printer", file_path)
+    if "printer" in raw_data and raw_data["printer"] is not None
+    else None
+  )
+
   return AppConfig(
     cell_name=str(raw_data["cell_name"]),
     robot=_construct_section(RobotConfig, raw_data, "robot", file_path),
@@ -536,4 +584,5 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     frames=_construct_section(FramesConfig, raw_data, "frames", file_path),
     cycle=_construct_section(CycleConfig, raw_data, "cycle", file_path),
     grasp=grasp_config,
+    printer=printer_config,
   )

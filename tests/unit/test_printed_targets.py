@@ -17,6 +17,7 @@
 from absl.testing import absltest
 
 from src.core import printed_targets
+from src.core.config import PrinterConfig, load_app_config
 
 _TARGETS = {
   "test_benchy": {
@@ -93,6 +94,54 @@ class PrintedTargetsTest(absltest.TestCase):
     }
     with self.assertRaises(printed_targets.UnknownPrintedFileError):
       printed_targets.target_for_file(targets, "x.gcode")
+
+  def test_config_for_target_changes_only_the_ids_that_follow_the_part(self):
+    config = load_app_config("configs/rebot/app_config.yaml")
+    target = printed_targets.target_for_file(_TARGETS, "test_benchy.bgcode")
+    new = printed_targets.config_for_target(config, target)
+    self.assertEqual(
+      new.vision.pose_estimator_id, "ai.intrinsic.test_benchy_object_on_a_table"
+    )
+    self.assertEqual(new.vision.scene_object_id, "ai.intrinsic.test_benchy")
+    self.assertEqual(new.cycle.workpiece_id, "test_benchy")
+    self.assertEqual(new.cycle.return_shift, config.cycle.return_shift)
+    self.assertEqual(new.frames, config.frames)
+    self.assertEqual(config.cycle.workpiece_id, "rebot_printed_part")
+
+  def test_bed_pose_follows_the_printer_and_the_part_height(self):
+    config = PrinterConfig(bed_top_in_printer=(0.1, 0.2, 0.3))
+    # The printer turned +90 degrees about z and moved to (0.5, 0, 0).
+    world_t_printer = [
+      [0.0, -1.0, 0.0, 0.5],
+      [1.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 1.0, 0.0],
+      [0.0, 0.0, 0.0, 1.0],
+    ]
+    benchy = printed_targets.target_for_file(_TARGETS, "test_benchy.bgcode")
+    (x, y, z), q = printed_targets.bed_pose(world_t_printer, config, benchy)
+    self.assertAlmostEqual(x, 0.3)
+    self.assertAlmostEqual(y, 0.1)
+    self.assertAlmostEqual(z, 0.3 + 0.048 / 2)
+    self.assertEqual(q, (0.0, 0.0, 0.0, 1.0))
+
+  def test_a_lying_part_rests_on_its_side(self):
+    config = PrinterConfig(bed_top_in_printer=(0.0, 0.0, 0.1))
+    identity = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+    cylinder = printed_targets.target_for_file(_TARGETS, "pencil.bgcode")
+    (_, _, z), q = printed_targets.bed_pose(identity, config, cylinder)
+    self.assertAlmostEqual(z, 0.1 + 0.03 / 2)  # half the width, not the length
+    self.assertAlmostEqual(q[1], 0.5**0.5)
+    self.assertAlmostEqual(q[3], 0.5**0.5)
+
+  def test_parking_poses_form_a_row_on_the_ground(self):
+    config = PrinterConfig(parking_x=-1.0, parking_y0=-0.5, parking_dy=0.25)
+    benchy = printed_targets.target_for_file(_TARGETS, "test_benchy.bgcode")
+    self.assertEqual(
+      printed_targets.parking_pose(0, benchy, config)[0], (-1.0, -0.5, 0.024)
+    )
+    self.assertEqual(
+      printed_targets.parking_pose(2, benchy, config)[0], (-1.0, 0.0, 0.024)
+    )
 
   def test_real_library_loads(self):
     targets = printed_targets.load_targets("configs/rebot/targets.yaml")

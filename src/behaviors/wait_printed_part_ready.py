@@ -34,7 +34,7 @@ _OUTCOME_READY = 2
 def build_wait_printed_part_ready_subtree(
   solution: deployments.Solution,
   printer_name: str = "prusalink",
-  job_id: int | None = None,
+  job_id: int | cel.CelExpression | None = None,
   timeout_seconds: float = 3600.0,
   name: str = "Wait until the printed part is cool",
 ) -> tuple[bt.Node, object, object]:
@@ -44,7 +44,8 @@ def build_wait_printed_part_ready_subtree(
   Args:
       solution: Connected deployment, with the printer skills.
       printer_name: The PrusaLink service instance.
-      job_id: The job to wait for; the printer service's newest job when None.
+      job_id: The job to wait for, as a number or a CEL value (the job id of
+        a preceding wait's result); the newest job when None.
       timeout_seconds: How long to wait for the print to finish and cool.
       name: Node name.
   """

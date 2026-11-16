@@ -89,6 +89,16 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(omts.cycle.workpiece_support_objects, ())
     self.assertEqual(omts.cycle.place_press_meters, 0.0)
 
+  def test_printer_section_is_optional_and_loads_for_the_rebot_cell(self):
+    config = load_app_config("configs/rebot/app_config.yaml")
+    self.assertEqual(config.printer.printer_service_name, "prusalink")
+    self.assertEqual(config.printer.parking_dy, 0.25)
+    self.assertEqual(len(config.printer.bed_top_in_printer), 3)
+    self.assertIsNone(load_app_config("configs/omts/app_config.yaml").printer)
+    self.assertIsNone(
+      load_app_config("configs/lab_bb_01/app_config.yaml").printer
+    )
+
   def test_omitted_grasp_section_defaults_to_cuboid_center(self):
     raw = yaml.safe_load(
       pathlib.Path("configs/omts/app_config.yaml").read_text(encoding="utf-8")
