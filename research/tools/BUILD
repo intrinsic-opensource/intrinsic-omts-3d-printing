@@ -179,6 +179,7 @@ py_library(
     name = "part_asset",
     srcs = ["part_asset.py"],
     deps = [
+        ":mesh_tools",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@com_google_googleapis//google/longrunning:operations_py_proto",
@@ -205,7 +206,6 @@ py_binary(
     srcs = ["prepare_part.py"],
     main = "prepare_part.py",
     deps = [
-        ":mesh_tools",
         ":part_asset",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
@@ -252,6 +252,31 @@ py_binary(
         "//tools/world:apply_scene_updates_lib",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+# Standalone Gazebo viewer of the import service's meshes (step 5g). Needs a
+# deployed cell for the import, and `gz` on the host.
+py_library(
+    name = "mesh_viewer_lib",
+    srcs = ["mesh_viewer.py"],
+    deps = [
+        ":part_asset",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/geometry/proto:geometry_service_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/geometry/proto:geometry_service_py_pb2_grpc",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_binary(
+    name = "mesh_viewer",
+    srcs = ["mesh_viewer.py"],
+    main = "mesh_viewer.py",
+    deps = [
+        ":part_asset",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/geometry/proto:geometry_service_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/geometry/proto:geometry_service_py_pb2_grpc",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )

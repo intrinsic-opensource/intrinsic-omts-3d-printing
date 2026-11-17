@@ -33,7 +33,10 @@ instead of a local IocTrainService as intrinsic-core's CLI does.
 """
 
 import dataclasses
+import tempfile
 import time
+import urllib.request
+from pathlib import Path
 
 import grpc
 import numpy as np
@@ -61,6 +64,8 @@ from intrinsic.scene.proto.v1 import (
   scene_object_import_pb2_grpc as import_grpc,
 )
 
+from research.tools.mesh_tools import decimate as decimate_mesh
+from research.tools.mesh_tools import read_stl, write_stl
 from skills.perception import train_requests
 
 # The package of installed parts and their estimators, as the cell's ids use.
@@ -87,6 +92,41 @@ class Imported:
   closed: bool
   collision_triangles: int = 0
   collision_closed: bool = False
+
+
+def fetch_job_stl(address: str, job_id: int) -> Path:
+  """The service's STL of a job, saved to a file (the service's route through
+  the ingress; see services/prusalink/README.md)."""
+  url = f"http://{address}/ext/services/prusalink/v1/jobs/{job_id}/model.stl"
+  with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
+    data = response.read()
+  path = Path(tempfile.mkdtemp()) / f"job{job_id}.stl"
+  path.write_bytes(data)
+  print(f"fetched {url}: {len(data)} bytes")
+  return path
+
+
+def mesh_for_import(
+  path: Path, units: str, decimate: int | None = None
+) -> tuple[bytes, tuple[float, float, float] | None]:
+  """The mesh to import, and its size in metres (None for a GLB)."""
+  if path.suffix.lower() == ".glb":
+    return path.read_bytes(), None
+  tri = read_stl(path)
+  if decimate and len(tri) > decimate:
+    # In the file's own units: the decimation is not scale independent.
+    before = len(tri)
+    tri = decimate_mesh(tri, decimate)
+    print(f"decimated {before} -> {len(tri)} triangles")
+  tri = tri * (0.001 if units == "mm" else 1.0)
+  lo, hi = tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0)
+  tri = tri - (lo + hi) / 2
+  size = (hi - lo) * 1000
+  print(
+    f"{path.name}: {len(tri)} triangles, "
+    f"{size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} mm, origin centred"
+  )
+  return write_stl(tri), tuple(float(v) for v in (hi - lo))
 
 
 def wait(channel, op, timeout_s: float, what: str):

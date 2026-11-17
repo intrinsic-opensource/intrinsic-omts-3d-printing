@@ -35,52 +35,13 @@ and in the printer's bed coordinates, so it is moved to its own centre.
 
 import argparse
 import os
-import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 from intrinsic.solutions import deployments
 
 from research.tools import part_asset
-from research.tools.mesh_tools import decimate as decimate_mesh
-from research.tools.mesh_tools import read_stl, write_stl
-
-
-def _fetch_job_stl(address: str, job_id: int) -> Path:
-  """The service's STL of a job, saved to a file (the service's route through
-  the ingress; see services/prusalink/README.md)."""
-  url = f"http://{address}/ext/services/prusalink/v1/jobs/{job_id}/model.stl"
-  with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
-    data = response.read()
-  path = Path(tempfile.mkdtemp()) / f"job{job_id}.stl"
-  path.write_bytes(data)
-  print(f"fetched {url}: {len(data)} bytes")
-  return path
-
-
-def _mesh_bytes(
-  path: Path, units: str, decimate: int | None = None
-) -> tuple[bytes, tuple[float, float, float] | None]:
-  """The mesh to import, and its size in metres (None for a GLB)."""
-  if path.suffix.lower() == ".glb":
-    return path.read_bytes(), None
-  tri = read_stl(path)
-  if decimate and len(tri) > decimate:
-    # In the file's own units: the decimation is not scale independent.
-    before = len(tri)
-    tri = decimate_mesh(tri, decimate)
-    print(f"decimated {before} -> {len(tri)} triangles")
-  tri = tri * (0.001 if units == "mm" else 1.0)
-  lo, hi = tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0)
-  tri = tri - (lo + hi) / 2
-  size = (hi - lo) * 1000
-  print(
-    f"{path.name}: {len(tri)} triangles, "
-    f"{size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} mm, origin centred"
-  )
-  return write_stl(tri), tuple(float(v) for v in (hi - lo))
 
 
 def main() -> None:
@@ -143,7 +104,7 @@ def main() -> None:
   args = parser.parse_args()
 
   if args.job is not None:
-    mesh = _fetch_job_stl(args.address, args.job)
+    mesh = part_asset.fetch_job_stl(args.address, args.job)
     args.units = "mm"  # G-code is in millimetres
   else:
     mesh = args.mesh
@@ -152,7 +113,7 @@ def main() -> None:
   file_type = part_asset.MESH_TYPES.get(mesh.suffix.lower())
   if file_type is None:
     raise SystemExit(f"{mesh}: not an STL or GLB")
-  data, size_m = _mesh_bytes(mesh, args.units, args.decimate)
+  data, size_m = part_asset.mesh_for_import(mesh, args.units, args.decimate)
 
   solution = deployments.connect(address=args.address)
   t0 = time.monotonic()

@@ -1825,6 +1825,17 @@ then ran the full cycle on the part created from it.
   safe form for a dynamic body in a physics engine, 12 s). Used for the second
   demo: `--visual alpha_wrap:1 --collision convex_hull`. Which collision form
   Gazebo's contact simulation of the grasp needs was not checked.
+* **To look at them:** `bazel run //research/tools:mesh_viewer -- --job 8 --out
+  <dir> --launch` imports the job's mesh with and without the steps, reads each
+  mesh back from the geometry service as a GLB (the visual one for the raw mesh and
+  the alpha wrap, the collision one for the convex hull), writes a Gazebo world
+  with them side by side (raw, alpha wrap, convex hull, and the hull transparent
+  around the wrap) and opens it in its own `gz sim`, in the partition
+  `mesh_viewer`, so the cluster's simulation is untouched. The viewer loaded all
+  six models and took the camera pose; the rendering itself was not seen (the
+  GUI's screenshot service reported success but wrote no file, and an X grab was
+  refused). The meshes came back as 3.50 MB (raw), 0.15 MB (alpha wrap, 1 mm) and
+  4.7 kB (hull). `alpha_wrap` is CGAL's (`alpha_hull_3.cc`).
 * **Not needed here:** a convex hull as the *visual* mesh (it would fill every
   concavity the pose estimator matches against); a local union (`manifold3d` and
   `trimesh` are not in the Python dependencies, and `fast_simplification` is not

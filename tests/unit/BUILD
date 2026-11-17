@@ -497,3 +497,12 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_mesh_viewer",
+    srcs = ["test_mesh_viewer.py"],
+    deps = [
+        "//research/tools:mesh_viewer_lib",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
