@@ -477,3 +477,14 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_drop_off",
+    srcs = ["test_drop_off.py"],
+    deps = [
+        "//research/tools:a_frames_lib",
+        "//research/tools:cell",
+        "//src/core:drop_off",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)

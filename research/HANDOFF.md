@@ -1727,17 +1727,53 @@ in Python and rebuilding the cell config); this moved the choice into the tree.
   printed part with the prelude, and not without the flag),
   `test_printed_targets`, `test_config` and `test_hardware_adapters` (the keyed
   estimator); all 32 test targets pass.
-* **Not done:** A's frames and the return area still follow the committed
-  printer and the default part's height (`configure_cell` sets them for another
-  target, so a taller or lying part needs them moved); the real printer; several
-  jobs in a row (each run waits for one job; the part stays on the bed after the
-  cycle); other targets, which need their scene-object assets installed
-  (`--//:test_parts`); and `create_object` with `BELIEF_AND_SIM`, which would
-  replace the reset but needs a Spawner service (not on this cluster; whether a
-  catalog asset provides one is unchecked).
+* **Not done:** the real printer; several jobs in a row (each run waits for
+  one job; the part stays on the bed after the cycle); other targets' assets
+  (the default part's comes with every deploy, the others with
+  `--//:test_parts`, or `research/tools:prepare_part`, below); and
+  `create_object` with `BELIEF_AND_SIM`, which would replace the reset but needs a
+  Spawner service (not on this cluster; whether a catalog asset provides one is
+  unchecked). A's frames are done (piece 5).
 * **Dead code:** `research/tools:place_printed_part` is the earlier stand-in (a
   `part_trial` placement and `apply_scene_updates`), still working but no longer
   what the app does.
+
+**Piece 5: A's frames follow the printed part's height, done (2026-11-17),
+`src/core/drop_off.py`, `src/behaviors/create_printed_part.py`.** A is where the
+cycle sets the part down on the ground (the `place_vise`, `pre_place_vise` and
+`machine_approach` frames in `configs/rebot/scene.updates.pbtxt`, 0.55 m out at
+130 deg from the robot base, the tool tilted like the grasp on the bed); the
+frames were fixed to the default part's 30 mm height, so a taller part was set
+down too low.
+
+* **What follows the part and what does not.** The grasp frames are computed
+  from each detection, and the return placement keeps the z of the pre-grasp
+  frame, so the return follows any part. The camera view and the return area's x
+  do not depend on the part's height. A's frames were the one static,
+  height-dependent item.
+* **`drop_off_frames`** is `research/tools/a_frames.py`'s maths in plain Python,
+  so the app can compute it (`src/core` has no numpy); `test_drop_off` checks it
+  equals the research tool's for several heights, tilts, radii and bearings.
+  Inputs: the grasp tilt (`grasp.approach_tilt_degrees`), A's radius and bearing
+  (`printer.drop_radius_m`, `drop_bearing_degrees`, the committed 0.55 and 130)
+  and the part's half height.
+* **In the tree.** Each target's branch of the create subtree is now a sequence:
+  `create_object`, then three `update_world` `update_transform`s on A's frames,
+  with that target's frames as constants (the heights come from `targets.yaml` at
+  build time). Belief world only; frames need no simulator reset.
+* **Demo:** a job `test_benchy.bgcode`, with the Benchy installed as
+  `ai.intrinsic.test_benchy` by `research/tools:prepare_part --units m` (its STL
+  is in metres: the default `--units mm` shrank it a thousandfold, 0.1 mm wide).
+  `omts_app --wait_for_print --after_job_id=7` registered the Benchy's estimator,
+  created it, moved A's frames (`place_vise` z 0.015 to 0.024; `pre_place_vise`
+  (-0.3039, 0.3621, 0.0447) and `machine_approach` z 0.1447, equal to the
+  computed ones), reset the simulation, and the full cycle (pick, set down at A,
+  pick, return) succeeded with "Execution successful" for both operations.
+* **Limits.** Not checked offline for a taller part: the reach of A's frames
+  and the clearances (`a_frames`, `cell_checks`) are the research tools' job, and
+  A's closest radius is bound by a joint limit at this tilt (HANDOFF 5c). A part
+  above about 40 mm may fail them, and the tree does not check. The Benchy passed
+  the cycle once.
 
 **Open items:**
 

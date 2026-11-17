@@ -98,6 +98,8 @@ class ConfigTest(absltest.TestCase):
       config.printer.clear_objects, ("printed_part", "rebot_printed_part")
     )
     self.assertEqual(config.printer.estimator_key, "printed_estimator")
+    self.assertEqual(config.printer.drop_radius_m, 0.55)
+    self.assertEqual(config.printer.drop_bearing_degrees, 130.0)
     self.assertIsNone(load_app_config("configs/omts/app_config.yaml").printer)
     self.assertIsNone(
       load_app_config("configs/lab_bb_01/app_config.yaml").printer

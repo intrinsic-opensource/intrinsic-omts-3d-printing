@@ -16,6 +16,11 @@ py_library(
 )
 
 py_library(
+    name = "drop_off",
+    srcs = ["drop_off.py"],
+)
+
+py_library(
     name = "printed_targets",
     srcs = ["printed_targets.py"],
     deps = [
@@ -68,6 +73,7 @@ py_library(
     srcs = ["__init__.py"],
     deps = [
         ":config",
+        ":drop_off",
         ":infeed",
         ":tray",
         ":types",

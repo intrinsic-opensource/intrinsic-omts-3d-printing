@@ -123,3 +123,9 @@ printer:
   clear_objects: ["printed_part", "rebot_printed_part"]
   # Where the registered pose estimator is passed on, to the perception node.
   estimator_key: "printed_estimator"
+  # A, where the cycle sets the part down on the ground (the machine_approach,
+  # pre_place_vise and place_vise frames): its distance from the robot and its
+  # bearing, as in configs/rebot/scene.updates.pbtxt. The frames are moved to the
+  # part's height when it is created.
+  drop_radius_m: 0.55
+  drop_bearing_degrees: 130.0

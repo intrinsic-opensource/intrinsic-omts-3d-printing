@@ -93,7 +93,7 @@ def build_print_phase_tree(
     timeout_seconds=printer.wait_timeout_seconds,
   )
   create = build_create_printed_part_subtree(
-    solution, targets, f"{model_wait.result.model.file_name}", printer
+    solution, targets, f"{model_wait.result.model.file_name}", config
   )
   tree = bt.BehaviorTree(
     name="Print phase", root=bt.Sequence(children=[prepare, ready, create])

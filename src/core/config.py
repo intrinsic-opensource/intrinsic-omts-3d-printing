@@ -368,6 +368,9 @@ class PrinterConfig:
         exist: the previous print, and the stock part the cell starts with.
       estimator_key: The blackboard key the registered pose estimator is passed
         on under, from the print phase to the perception node.
+      drop_radius_m: A's distance from the robot base (m): where the cycle sets
+        the part down on the ground. A's frames follow the part's height.
+      drop_bearing_degrees: A's bearing from the printer's direction (deg).
   """
 
   printer_service_name: str = "prusalink"
@@ -379,6 +382,8 @@ class PrinterConfig:
   printer_object_name: str = "printer"
   clear_objects: tuple[str, ...] = ("printed_part", "rebot_printed_part")
   estimator_key: str = "printed_estimator"
+  drop_radius_m: float = 0.55
+  drop_bearing_degrees: float = 130.0
 
 
 @dataclasses.dataclass(frozen=True)

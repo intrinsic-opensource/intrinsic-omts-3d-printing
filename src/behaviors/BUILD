@@ -142,6 +142,7 @@ py_library(
     srcs = ["create_printed_part.py"],
     deps = [
         "//src/core:config",
+        "//src/core:drop_off",
         "//src/core:printed_targets",
         "//src/utils:math_utils",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",

@@ -310,7 +310,8 @@ extension is the target's name, or its `prusalink_file`), waits for the cooled
 bed, removes the stock part and creates the target on the bed from its installed
 asset as the world object `printed_part`. In simulation the app then resets the
 simulator once, so Gazebo shows the part. The cycle runs on `printed_part`, with
-the estimator the tree registered.
+the estimator the tree registered, and A's frames (where the cycle sets the part
+down on the ground) moved to the part's height.
 
 ```bash
 # Send a job named for a target while the app waits (or before it):

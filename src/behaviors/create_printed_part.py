@@ -17,9 +17,11 @@
 Clears the bed (the previous print and the stock part, if they exist), then
 creates the target the job's file names (`src/core/printed_targets.py`) from its
 installed scene-object asset with intrinsic-core's `create_object` skill, as one
-world object whatever the part, on the printer's bed frame. The cycle then names
-that one object. `create_object` changes the belief world only; the simulation
-follows only after a reset (`src/printed_part.py`).
+world object whatever the part, on the printer's bed frame, and moves A's frames
+(where the cycle sets the part down) to that part's height
+(`src/core/drop_off.py`). The cycle then names that one object. Both change the
+belief world only; the simulation follows only after a reset
+(`src/printed_part.py`).
 """
 
 from collections.abc import Mapping
@@ -33,8 +35,8 @@ from intrinsic.world.proto import (
   object_world_updates_pb2,
 )
 
-from src.core import printed_targets
-from src.core.config import PrinterConfig
+from src.core import drop_off, printed_targets
+from src.core.config import AppConfig
 from src.utils.math_utils import create_transform_node_ref
 
 ASSET_PACKAGE = "ai.intrinsic"
@@ -46,6 +48,24 @@ def _pose(pose: printed_targets.Pose) -> pose_pb2.Pose:
     position=point_pb2.Point(x=x, y=y, z=z),
     orientation=quaternion_pb2.Quaternion(x=qx, y=qy, z=qz, w=qw),
   )
+
+
+def _move_frame(
+  solution: deployments.Solution, parent: str, frame: str, pose
+) -> bt.Node:
+  """Sets a world frame, which hangs off `parent`, to `pose`."""
+  node = create_transform_node_ref(parent, frame)
+  update = solution.skills.ai.intrinsic.update_world(
+    update=object_world_updates_pb2.ObjectWorldUpdate(
+      update_transform=object_world_updates_pb2.UpdateTransformRequest(
+        node_a=create_transform_node_ref(parent),
+        node_b=node,
+        node_to_update=node,
+        a_t_b=_pose(pose),
+      )
+    )
+  )
+  return bt.Task(action=update, name=f"Move {frame} to the part's height")
 
 
 def _remove_if_present(
@@ -76,17 +96,25 @@ def build_create_printed_part_subtree(
   solution: deployments.Solution,
   targets: Mapping[str, dict],
   file_name: str,
-  printer: PrinterConfig,
+  config: AppConfig,
   name: str = "Create the printed part",
 ) -> bt.Node:
-  """Clear the bed, then create the part `file_name` (a CEL expression) names.
+  """Clear the bed, then create the part `file_name` (a CEL expression) names
+  and move A's frames to its height.
 
   Args:
       solution: Connected deployment, with `update_world` and `create_object`.
       targets: The target library (`configs/rebot/targets.yaml`'s `targets`).
       file_name: CEL expression for the printed file's name.
-      printer: Printer config: the object name, the bed frame, what to clear.
+      config: Cell config with a `printer` section: the object name, the bed
+        frame, what to clear, where A is; the grasp tilt and A's frame names.
   """
+  printer = config.printer
+  frame_names = {
+    "place_vise": config.frames.place_vise_frame,
+    "pre_place_vise": config.frames.preplace_vise_frame,
+    "machine_approach": config.frames.machine_approach_frame,
+  }
   create = solution.skills.ai.intrinsic.create_object
   branches = []
   for target_name, entry in targets.items():
@@ -109,12 +137,31 @@ def build_create_printed_part_subtree(
       attach_to_create_at_frame=False,
       poses=[_pose(printed_targets.rest_pose(target))],
     )
+    # The part rests at half its height on the bed, and on the ground at A.
+    half_height = printed_targets.rest_pose(target)[0][2]
+    drop = drop_off.drop_off_frames(
+      config.grasp.approach_tilt_degrees,
+      printer.drop_radius_m,
+      printer.drop_bearing_degrees,
+      half_height,
+    )
     branches.append(
       bt.Selector.Branch(
         condition=bt.Blackboard(
           f"{file_name}.matches({printed_targets.cel_string(pattern)})"
         ),
-        node=bt.Task(action=action, name=f"Create {target_name} on the bed"),
+        node=bt.Sequence(
+          name=f"Create {target_name}",
+          children=[
+            bt.Task(action=action, name=f"Create {target_name} on the bed"),
+            *(
+              _move_frame(
+                solution, config.frames.parent_object, frame, drop[key]
+              )
+              for key, frame in frame_names.items()
+            ),
+          ],
+        ),
       )
     )
   branches.append(
