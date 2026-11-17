@@ -49,6 +49,7 @@ from intrinsic.assets.proto import (
 )
 from intrinsic.assets.proto.v1 import resolved_dependency_pb2
 from intrinsic.assets.scene_objects.proto import scene_object_manifest_pb2
+from intrinsic.geometry.processing import pipeline_config_pb2
 from intrinsic.perception.proto.v1 import (
   train_service_pb2,
   train_service_pb2_grpc,
@@ -77,13 +78,15 @@ MESH_TYPES = {
 }
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class Imported:
   scene_object: object
   volume_m3: float
   centroid_m: np.ndarray
   triangles: int
   closed: bool
+  collision_triangles: int = 0
+  collision_closed: bool = False
 
 
 def wait(channel, op, timeout_s: float, what: str):
@@ -103,12 +106,80 @@ def wait(channel, op, timeout_s: float, what: str):
   return op
 
 
-def import_mesh(solution, data: bytes, file_type, name: str) -> Imported:
-  """Imports a mesh (in metres) as a scene object named `name`."""
+# The geometry types of an imported scene object, as the import names them. The
+# pose estimator and the renderer use the visual one; the planner and the
+# simulator use the collision one.
+VISUAL = "Intrinsic_Visual"
+COLLISION = "Intrinsic_Collision"
+GEOMETRY_TYPES = (VISUAL, COLLISION)
+
+
+def pipeline_step(spec: str) -> pipeline_config_pb2.PipelineStep:
+  """One geometry-processing step of the import service, from `name[:args]`,
+  lengths in millimetres (the service takes metres):
+
+    simplify:<hausdorff_mm>     mesh simplification within this distance
+    alpha_wrap:<alpha_mm>       watertight wrap of messy geometry (CGAL)
+    convex_hull                 the convex hull
+    coacd:<threshold>:<hulls>   approximate convex decomposition
+    remesh:<factor>:<iters>     isotropic remeshing, edges reduced by factor
+  """
+  name, *args = spec.split(":")
+  try:
+    if name == "simplify":
+      return pipeline_config_pb2.PipelineStep(
+        mesh_simplification=pipeline_config_pb2.MeshSimplificationProcessorConfig(
+          max_hausdorff_distance=float(args[0]) / 1000
+        )
+      )
+    if name == "alpha_wrap":
+      return pipeline_config_pb2.PipelineStep(
+        alpha_wrap=pipeline_config_pb2.AlphaWrapProcessorConfig(
+          alpha=float(args[0]) / 1000
+        )
+      )
+    if name == "convex_hull":
+      return pipeline_config_pb2.PipelineStep(
+        convex_hull=pipeline_config_pb2.ConvexHullProcessorConfig()
+      )
+    if name == "coacd":
+      return pipeline_config_pb2.PipelineStep(
+        coacd=pipeline_config_pb2.CoacdProcessorConfig(
+          threshold=float(args[0]), max_convex_hull=int(args[1])
+        )
+      )
+    if name == "remesh":
+      return pipeline_config_pb2.PipelineStep(
+        isotropic_remeshing=pipeline_config_pb2.IsotropicRemeshingProcessorConfig(
+          edge_reduction_factor=float(args[0]), num_iterations=int(args[1])
+        )
+      )
+  except (IndexError, ValueError) as exc:
+    raise ValueError(f"bad geometry step {spec!r}: {exc}") from exc
+  raise ValueError(f"unknown geometry step {name!r}")
+
+
+def import_mesh(
+  solution,
+  data: bytes,
+  file_type,
+  name: str,
+  pipelines: dict[str, list[str]] | None = None,
+) -> Imported:
+  """Imports a mesh (in metres) as a scene object named `name`.
+
+  Args:
+      pipelines: Per geometry type (`VISUAL`, `COLLISION`), the import
+        service's processing steps to apply, in order (see `pipeline_step`).
+  """
   stub = import_grpc.SceneObjectImportStub(solution.grpc_channel)
+  config = import_pb2.ImportSceneObjectConfig(scene_object_name=name)
+  for geometry_type, steps in (pipelines or {}).items():
+    operation = config.geometry_operations.operations[geometry_type]
+    operation.steps.extend(pipeline_step(spec) for spec in steps)
   request = import_pb2.ImportSceneObjectRequest(
     file=import_pb2.SceneFileData(data=data, file_type=file_type),
-    config=import_pb2.ImportSceneObjectConfig(scene_object_name=name),
+    config=config,
   )
   op = wait(
     solution.grpc_channel,
@@ -126,6 +197,8 @@ def import_mesh(solution, data: bytes, file_type, name: str) -> Imported:
     centroid_m=np.array([c.x, c.y, c.z]),
     triangles=stats.num_triangles,
     closed=stats.closed,
+    collision_triangles=response.collision_stats.num_triangles,
+    collision_closed=response.collision_stats.closed,
   )
 
 
@@ -136,8 +209,22 @@ def sphere_inertia(volume: float, mass: float) -> np.ndarray:
   return 0.4 * mass * radius**2 * np.eye(3)
 
 
-def print_mass(imported: Imported) -> float:
-  return PLA_DENSITY * PRINT_FILL * imported.volume_m3
+# A part fills about this fraction of its bounding box: the volume estimate for a
+# mesh that is not closed (a G-code mesh is a union of overlapping extrusion
+# boxes), whose own volume the import service cannot give.
+BOX_FILL = 0.3
+
+
+def print_mass(
+  imported: Imported, size_m: tuple[float, float, float] | None = None
+) -> float:
+  """The printed part's mass. From the mesh's volume; from its bounding box
+  (`size_m`) when the mesh is not closed or has no volume."""
+  volume = imported.volume_m3
+  if (not imported.closed or volume <= 0) and size_m is not None:
+    volume = BOX_FILL * size_m[0] * size_m[1] * size_m[2]
+    imported.volume_m3 = volume  # the inertia uses it too
+  return PLA_DENSITY * PRINT_FILL * volume
 
 
 def set_print_physics(imported: Imported, mass_kg: float) -> int:

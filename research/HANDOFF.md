@@ -1775,6 +1775,73 @@ down too low.
   above about 40 mm may fail them, and the tree does not check. The Benchy passed
   the cycle once.
 
+**Stage 2: the part from the job's own G-code, done on the host (2026-11-17),
+`research/tools:prepare_part --job <id>`.** The PrusaLink service's STL of a job
+(`GET /v1/jobs/<id>/model.stl` through the ingress; millimetres, in the printer's
+bed coordinates, so the tool moves it to its own centre) goes through the same
+import, install and registration as a mesh file, and `omts_app --wait_for_print`
+then ran the full cycle on the part created from it.
+
+* **Demo, job 8's part (48 x 36 x 25 mm, 64,752 triangles, 35,002 vertices, 3.2 MB):**
+  imported, installed as `ai.intrinsic.job8_part`, registered through the skill,
+  listed in a one-entry scratch targets file, a job `job8_part.bgcode` sent;
+  the app waited for the print, created the part, reset the simulation and ran
+  the cycle: "Execution successful" for both operations. Repeated with the closed
+  mesh below (`job8_wrap`): the same.
+* **The raw mesh works, but is not a good mesh.** It is a union of overlapping
+  extrusion boxes: not closed, so the import service reports volume 0 (mass 0 g,
+  unusable in the simulator; `print_mass` now falls back to 30 % of the bounding
+  box's volume, printed as a warning, and 5 g is about right), and 60k triangles is
+  far above the ~10k that FoundationPose handled in the earlier trials. The cycle
+  passed once with it; the time and memory it costs were not measured.
+* **Decimation does not help; the import service's geometry pipeline does.**
+  `ImportSceneObjectConfig.geometry_operations` takes processing steps per geometry
+  type (`Intrinsic_Visual`, used by the pose estimator and the renderer;
+  `Intrinsic_Collision`, used by the planner and the simulator). Steps available:
+  `alpha_wrap`, `convex_hull`, `coacd`, `mesh_simplification`,
+  `isotropic_remeshing`, `scale` (`intrinsic/geometry/processing/pipeline_config.proto`).
+  On job 8 (import time included):
+
+  | Pipeline | Triangles | Closed | Time |
+  | --- | --- | --- | --- |
+  | none | 64,752 | no | 0.5 s |
+  | visual `simplify` 0.3 mm, or 2 mm | 60,014 | no | 18 s |
+  | visual `alpha_wrap` 2 mm | 2,832 | yes | 0.5 s |
+  | visual `alpha_wrap` 1 mm | 8,524 | yes | 1.6 s |
+  | visual `alpha_wrap` 0.5 mm | 29,742 | yes | 3.1 s |
+  | visual `alpha_wrap` 1 mm + `simplify` 0.3 mm | 8,522 | yes | 3.6 s |
+  | collision `convex_hull` | 200 | yes | 0.5 s |
+  | collision `coacd`, threshold 0.05, 8 hulls | 1,966 | yes | 12 s |
+  | collision `alpha_wrap` 2 mm + `simplify` 0.5 mm | 2,830 | yes | 2.1 s |
+
+  `simplify` stalls on an open mesh (it removed 4,700 triangles at any tolerance and
+  took 18 s). `alpha_wrap` is the union: it wraps the soup into one closed mesh,
+  follows the shape to within its alpha, and gives the volume and centroid the
+  import service could not (12.3 cm^3, so 5.2 g, against 12.97 estimated).
+  `isotropic_remeshing` rejected a factor of 2 (it must be below 1).
+* **Recommended for a printed part:** visual `alpha_wrap` at about 1 mm (a few
+  thousand to ten thousand triangles, closed), collision `convex_hull` (cheapest,
+  closed, over-approximates concavities) or `coacd` (several convex pieces, the
+  safe form for a dynamic body in a physics engine, 12 s). Used for the second
+  demo: `--visual alpha_wrap:1 --collision convex_hull`. Which collision form
+  Gazebo's contact simulation of the grasp needs was not checked.
+* **Not needed here:** a convex hull as the *visual* mesh (it would fill every
+  concavity the pose estimator matches against); a local union (`manifold3d` and
+  `trimesh` are not in the Python dependencies, and `fast_simplification` is not
+  installed either); the import service's pipeline does it.
+* **The pose estimator caches a mesh by estimator id** (section 5d): a new mesh
+  for a part needs a new id, or a restart of the estimator pod. The demos used
+  new names.
+* **Not done, so not in its final shape:** the import still runs as a host tool
+  before the app, and the part is still a hand-written entry in a targets file
+  (its size, its estimator id and file name). In the final shape the service (or a
+  skill) imports and installs the asset when the model is ready, and the entry is
+  derived from the job: the size from the imported mesh (`visual_stats` of the
+  import, or the STL's own bounds), the id from the job. The owner of that step is
+  open. The mesh also carries no model frame (a G-code mesh is centred on its
+  bounding box), so what the estimator reports is the box centre, not the
+  designer's origin.
+
 **Open items:**
 
 * The tree is built once but the target is known only after the skill result,

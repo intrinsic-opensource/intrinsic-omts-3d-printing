@@ -488,3 +488,12 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_part_asset",
+    srcs = ["test_part_asset.py"],
+    deps = [
+        "//research/tools:part_asset",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
