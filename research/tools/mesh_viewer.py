@@ -21,7 +21,9 @@ them, reads each mesh back from the geometry service as a GLB, writes a Gazebo
 world that lays them side by side, and opens it in its own `gz sim`, in a
 separate partition, so the cluster's simulation is untouched.
 
-  left to right: raw | alpha wrap | convex hull | the hull around the wrap
+  left to right: [reference] | [raw] | alpha wrap | convex hull | the hull around
+  the wrap (the reference, the designer's STL, with --reference; the raw mesh
+  unless --no_raw)
 
   bazel run //research/tools:mesh_viewer -- --job 8 --out /tmp/viewer --launch
 
@@ -94,18 +96,34 @@ def _model(
 
 
 def world_sdf(files: dict[str, Path], height: float) -> str:
-  """A world with the meshes in a row, left to right as in the module doc."""
+  """A world with the meshes in a row, left to right as in the module doc.
+  `files` holds `alpha_wrap` and `convex_hull`, and `raw` and `reference` when
+  they are to be shown."""
   z = height / 2 + 0.002  # the mesh is centred on its bounding box
-  grey, green, orange = (0.65, 0.65, 0.65), (0.25, 0.7, 0.3), (0.95, 0.5, 0.1)
+  grey, blue = (0.65, 0.65, 0.65), (0.3, 0.45, 0.85)
+  green, orange = (0.25, 0.7, 0.3), (0.95, 0.5, 0.1)
+  singles = [
+    (name, files[name], color)
+    for name, color in (
+      ("reference", blue),
+      ("raw", grey),
+      ("alpha_wrap", green),
+      ("convex_hull", orange),
+    )
+    if name in files
+  ]
+  slots = len(singles) + 1  # the last slot holds the hull around the wrap
+  x = lambda index: (index - (slots - 1) / 2) * SPACING  # noqa: E731
   models = [
-    _model("raw", files["raw"], -1.5 * SPACING, z, grey, 1.0),
-    _model("alpha_wrap", files["alpha_wrap"], -0.5 * SPACING, z, green, 1.0),
-    _model("convex_hull", files["convex_hull"], 0.5 * SPACING, z, orange, 1.0),
+    _model(name, path, x(index), z, color, 1.0)
+    for index, (name, path, color) in enumerate(singles)
+  ]
+  models += [
     _model(
-      "wrap_in_hull_wrap", files["alpha_wrap"], 1.5 * SPACING, z, green, 1.0
+      "wrap_in_hull_wrap", files["alpha_wrap"], x(slots - 1), z, green, 1.0
     ),
     _model(
-      "wrap_in_hull_hull", files["convex_hull"], 1.5 * SPACING, z, orange, 0.35
+      "wrap_in_hull_hull", files["convex_hull"], x(slots - 1), z, orange, 0.35
     ),
   ]
   return f"""<?xml version="1.0"?>
@@ -160,6 +178,19 @@ def main() -> None:
   source.add_argument(
     "--job", type=int, help="the printer service's STL of a job"
   )
+  parser.add_argument(
+    "--reference",
+    type=Path,
+    default=None,
+    help="the designer's STL of the same part, shown for comparison "
+    "(millimetres, in the same orientation)",
+  )
+  parser.add_argument(
+    "--no_raw",
+    action="store_true",
+    help="leave out the raw mesh (a G-code mesh of millions of triangles is "
+    "a GLB of hundreds of MB, too heavy for the GUI)",
+  )
   parser.add_argument("--units", choices=("mm", "m"), default="mm")
   parser.add_argument("--address", default="localhost:17080")
   parser.add_argument(
@@ -199,11 +230,14 @@ def main() -> None:
   solution = deployments.connect(address=args.address)
 
   def render(
-    label: str, geometry_type: str, steps: dict[str, list[str]]
+    label: str,
+    geometry_type: str,
+    steps: dict[str, list[str]],
+    mesh_data: bytes | None = None,
   ) -> Path:
     t0 = time.monotonic()
     imported = part_asset.import_mesh(
-      solution, data, file_type, "viewer_probe", steps
+      solution, mesh_data or data, file_type, "viewer_probe", steps
     )
     glb = geometry_glb(solution, imported.scene_object, geometry_type)
     path = out / f"{label}.glb"
@@ -224,8 +258,15 @@ def main() -> None:
     )
     return path
 
-  files = {
-    "raw": render("raw", part_asset.VISUAL, {}),
+  files = {}
+  if args.reference is not None:
+    reference_data, _ = part_asset.mesh_for_import(args.reference, "mm")
+    files["reference"] = render(
+      "reference", part_asset.VISUAL, {}, reference_data
+    )
+  if not args.no_raw:
+    files["raw"] = render("raw", part_asset.VISUAL, {})
+  files |= {
     "alpha_wrap": render(
       "alpha_wrap",
       part_asset.VISUAL,
@@ -240,12 +281,19 @@ def main() -> None:
   world = out / "world.sdf"
   world.write_text(world_sdf(files, size_m[2]))
   (out / "legend.txt").write_text(
-    "left to right: raw (grey) | alpha wrap (green) | convex hull (orange) | "
-    "the hull, transparent, around the wrap\n"
+    "left to right: "
+    + " | ".join(
+      {
+        "reference": "reference STL (blue)",
+        "raw": "raw (grey)",
+        "alpha_wrap": "alpha wrap (green)",
+        "convex_hull": "convex hull (orange)",
+      }[name]
+      for name in files
+    )
+    + " | the hull, transparent, around the wrap\n"
   )
-  print(
-    f"world: {world}\nleft to right: raw | alpha wrap | convex hull | hull around the wrap"
-  )
+  print(f"world: {world}\n{(out / 'legend.txt').read_text().strip()}")
 
   env = dict(os.environ, GZ_PARTITION=PARTITION)
   if args.check:

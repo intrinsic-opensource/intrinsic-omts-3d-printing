@@ -506,3 +506,12 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_slice_part",
+    srcs = ["test_slice_part.py"],
+    deps = [
+        "//research/tools:slice_part_lib",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)

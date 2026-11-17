@@ -280,3 +280,16 @@ py_binary(
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
+
+# Slices an STL to binary G-code with PrusaSlicer (step 5g): a print job for the
+# mock printer from a mesh. Needs PrusaSlicer on the host.
+py_library(
+    name = "slice_part_lib",
+    srcs = ["slice_part.py"],
+)
+
+py_binary(
+    name = "slice_part",
+    srcs = ["slice_part.py"],
+    main = "slice_part.py",
+)

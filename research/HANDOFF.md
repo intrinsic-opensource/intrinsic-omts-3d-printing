@@ -1853,6 +1853,68 @@ then ran the full cycle on the part created from it.
   bounding box), so what the estimator reports is the box centre, not the
   designer's origin.
 
+**Stage 2 at scale: a figurine sliced for a Core One (2026-11-17).** The
+earlier stage-2 runs used the 39 KB test fixture
+(`tests/unit/testdata/prusaslicer_2_9_7_part.bgcode`, a 48 x 36 x 25 mm part)
+under different file names (the name only selects the target); it is not the
+warrior job (that file lives in the author's `~/omts-slicer-lab/`, not on this
+machine) and the Benchy demo's G-code content played no part (its asset was the
+repo's Benchy mesh). The schnauzer is the first real print through this path.
+
+* **Slicing: `research/tools:slice_part`.** PrusaSlicer 2.9.7 (a user Flatpak
+  here). Its command line cannot resolve vendor presets (they `inherits` each
+  other), so the tool flattens them from the vendor bundle
+  (`PrusaResearch.ini`) into plain config files, then runs
+  `prusa-slicer --load ... --export-gcode`. Defaults: `Prusa CORE One 0.4
+  nozzle`, `0.20mm BALANCED @COREONE 0.4`, `Prusament PLA @COREONE`, binary
+  G-code, as the warrior job's name says. The Flatpak sandbox needs
+  `--filesystem` for the folders (the tool passes them). `test_slice_part`
+  covers the inheritance (parents, `;` lists, overrides, cycles, dropped keys).
+* **The job:** `models/test_public_domain/18miniature-schnauzer-figurine_10k.stl`
+  (on `print-part-import`; 40 x 100 x 89 mm, 10,000 triangles, closed) sliced to a
+  3.8 MB `.bgcode`, 444 layers, six times the warrior's 594 KiB. Sent to the mock
+  printer as `schnauzer.bgcode`; the service built its model in about 30 s.
+* **The mesh from that G-code is huge: 187 MB, 3,742,524 triangles**, 58 times
+  the fixture's. By type (`by_type/<slug>.stl`, lowercase slugs):
+  `external_perimeter` 1,085,652, `perimeter` 1,072,212, `solid_infill` 843,036,
+  `internal_infill` 669,468, `bridge_infill` 35,940, `overhang_perimeter` 30,384,
+  `top_solid_infill` 5,832. Even the visible skin is over a million triangles
+  (a curved wall is thousands of 0.2 mm segments). Its bounds (39.9 x 100.0 x
+  88.8 mm) match the STL's (39.9 x 100.0 x 88.9 mm).
+* **The import service accepted all of it**, with no message-size problem
+  (the "large jobs through the cluster" item in section 7 is partly answered:
+  187 MB through the ingress and `ImportSceneObject` works; the time is the
+  cost). Visual `alpha_wrap` on the 3.7M triangles:
+
+  | Alpha | Visual triangles | Closed | Volume (STL's: 80.55 cm^3) | Import time |
+  | --- | --- | --- | --- | --- |
+  | 1 mm | 42,050 | yes | 82.1 cm^3 (+1.9 %) | 55 s |
+  | 2 mm | 12,228 | yes | 83.7 cm^3 (+3.9 %) | 25 s |
+  | 3 mm | 6,998 | yes | 85.6 cm^3 (+6.3 %) | 23 s |
+
+  The union of 3.7 million overlapping boxes recovers the part's volume to a few
+  percent, so the mass comes from the mesh and needs no fallback. Collision
+  `convex_hull` of the 3.7M: 3,204 triangles, closed, 1.9 s. `coacd` was not
+  run at this size. Imports are cached by content, so a repeat is instant.
+* **End to end:** `prepare_part --mesh <the job's STL> --name schnauzer --visual
+  alpha_wrap:2 --collision convex_hull --via_skill` installed
+  `ai.intrinsic.schnauzer` (12,228 visual, 3,204 collision triangles, 35.3 g) and
+  registered its estimator; a one-entry scratch targets file named it; then
+  `omts_app --wait_for_print --after_job_id=10` read job 11, created
+  `printed_part` from the asset, moved A's frames (`place_vise` z 0.0444, half
+  the part's 88.8 mm), reset the simulation (4 s) and ran the cycle: "Execution
+  successful" for both operations, the part on the bed at z 0.19. One run; the
+  reach and clearance of a 100 x 40 x 89 mm part at A and in the gripper were not
+  checked offline.
+* **Viewer:** `mesh_viewer --mesh <the job's STL> --reference <the original STL>
+  --no_raw --wrap_alpha 2 --launch` shows the designer's STL (blue), the wrap
+  built from the G-code (green), the hull (orange) and the hull around the wrap.
+  `--no_raw` leaves out the raw mesh, whose GLB would be hundreds of MB. Loaded
+  all models; the rendering was not seen from here (no screenshot).
+* **For a clean mesh `alpha_wrap` is not a reduction:** on the original 10k
+  schnauzer STL, 1 mm gave 48,408 triangles and 2 mm 13,070. It is for the
+  G-code's overlapping soup.
+
 **Open items:**
 
 * The tree is built once but the target is known only after the skill result,
