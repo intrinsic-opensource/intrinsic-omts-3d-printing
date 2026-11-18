@@ -165,35 +165,3 @@ def build_prepare_printed_part_subtree(
     ],
   )
   return tree, wait
-
-
-def build_ensure_estimator_subtree(
-  solution: deployments.Solution,
-  targets: Mapping[str, dict],
-  job_id: int,
-  printer_name: str = "prusalink",
-  train_service_name: str = "train_service",
-  estimator_key: str = "printed_estimator",
-  name: str = "Take the printed part's pose estimator",
-) -> bt.Node:
-  """Reads job `job_id`'s file and leaves its target's estimator under
-  `estimator_key`: the registration is a no-op for an installed estimator. For a
-  second operation that needs the key the first one set."""
-  read = solution.skills.ai.omts.read_job_model(
-    printer=solution.resources[printer_name],
-    expected_job_id=job_id,
-    _with_recommended_config=False,
-  )
-  return bt.Sequence(
-    name=name,
-    children=[
-      bt.Task(action=read, name="Read the job"),
-      build_register_selector(
-        solution,
-        targets,
-        f"{read.result.model.file_name}",
-        train_service_name,
-        estimator_key,
-      ),
-    ],
-  )

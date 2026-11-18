@@ -23,27 +23,29 @@ part there from its installed asset. That is one tree
 the tree: the host reads only the job's id and never the file name, so it holds
 no mapping and rebuilds no config for the part.
 
-The cycle is a second operation, which cannot see the first one's blackboard, so
-it starts with a short subtree that takes the registered estimator again from the
-same job (`build_ensure_estimator_subtree`; a no-op registration). The cycle
-config names one world object and takes its pose estimator from the blackboard
-(`printed_targets.config_for_printed_part`).
+The cycle is a second operation. It is started with `keep_blackboard=True`, so it
+reads the pose estimator that the first operation left on the blackboard; the
+cycle config names one world object and takes its estimator from there
+(`printed_targets.config_for_printed_part`). A second operation does not see the
+first one's blackboard unless it is started with that option.
 
-Between the two operations, in simulation only, the simulator is reset: the
-part is created in the belief world, and Gazebo changes only by a reset, which no
-tree node can make. In a real cell the part is already on the bed and nothing is
-reset.
+Why two operations: in simulation, the part exists only in the belief world after
+the first one, and the platform syncs the simulation to the belief world as an
+option on starting an operation, `start_from_world_state=BELIEF`; no tree node
+can do it, and `Simulation.reset()` is deprecated in favour of it. So the cycle
+starts there. In a real cell the part is already on the bed, and the same call is
+made without that option.
 """
 
 import dataclasses
 import logging
+from typing import Any
 
 from intrinsic.solutions import behavior_tree as bt
-from intrinsic.solutions import cel, deployments
+from intrinsic.solutions import cel, deployments, worlds
 
 from src.behaviors.create_printed_part import build_create_printed_part_subtree
 from src.behaviors.prepare_printed_part import (
-  build_ensure_estimator_subtree,
   build_prepare_printed_part_subtree,
 )
 from src.behaviors.wait_printed_part_ready import (
@@ -60,12 +62,13 @@ class PrintPhase:
 
   Attributes:
       config: The cell config for the printed part.
-      prelude: A node to run first in the cycle's operation: it leaves the
-        printed part's pose estimator on the blackboard.
+      run_options: Keyword arguments for `executive.run` of the cycle's
+        operation: it keeps the print phase's blackboard, and in simulation
+        starts from the belief world, which syncs the simulation to it.
   """
 
   config: AppConfig
-  prelude: bt.Node
+  run_options: dict[str, Any]
 
 
 def build_print_phase_tree(
@@ -73,9 +76,8 @@ def build_print_phase_tree(
   config: AppConfig,
   targets: dict,
   after_job_id: int | None = None,
-) -> tuple[bt.BehaviorTree, object]:
-  """The print phase's tree, and its model wait's action (whose result holds
-  the job's id)."""
+) -> bt.BehaviorTree:
+  """The print phase's tree."""
   printer = config.printer
   prepare, model_wait = build_prepare_printed_part_subtree(
     solution,
@@ -95,10 +97,9 @@ def build_print_phase_tree(
   create = build_create_printed_part_subtree(
     solution, targets, f"{model_wait.result.model.file_name}", config
   )
-  tree = bt.BehaviorTree(
+  return bt.BehaviorTree(
     name="Print phase", root=bt.Sequence(children=[prepare, ready, create])
   )
-  return tree, model_wait
 
 
 def run_print_phase(
@@ -118,27 +119,16 @@ def run_print_phase(
     raise ValueError(
       "--wait_for_print needs a 'printer' section in the cell config"
     )
-  printer = config.printer
-  targets = printed_targets.load_targets(find_file(printer.targets_file))
-  tree, model_wait = build_print_phase_tree(
-    solution, config, targets, after_job_id
-  )
+  targets = printed_targets.load_targets(find_file(config.printer.targets_file))
+  tree = build_print_phase_tree(solution, config, targets, after_job_id)
   logging.info("Waiting for the printer's job model and the cooled bed...")
-  executive = solution.executive
-  executive.run(tree)
-  job_id = executive.operation.blackboard.get_value(
-    model_wait.result
-  ).model.job_id
-  logging.info("Job %d printed; the part is in the world", job_id)
-  if solution.is_simulated and solution.simulator is not None:
-    solution.simulator.reset()
-    logging.info("Reset the simulation, which now has the part on the bed")
-  prelude = build_ensure_estimator_subtree(
-    solution,
-    targets,
-    job_id,
-    printer_name=printer.printer_service_name,
-    train_service_name=printer.train_service_name,
-    estimator_key=printer.estimator_key,
+  solution.executive.run(tree)
+  logging.info("The print phase is done; the part is in the world")
+  run_options: dict[str, Any] = {"keep_blackboard": True}
+  if solution.is_simulated:
+    # The part exists only in the belief world: start the cycle from it, so that
+    # the simulation is synced to match.
+    run_options["start_from_world_state"] = worlds.EditWorldId.BELIEF
+  return PrintPhase(
+    printed_targets.config_for_printed_part(config), run_options
   )
-  return PrintPhase(printed_targets.config_for_printed_part(config), prelude)

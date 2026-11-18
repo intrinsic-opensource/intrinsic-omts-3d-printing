@@ -1700,21 +1700,39 @@ in Python and rebuilding the cell config); this moved the choice into the tree.
   the stock part are removed if present (`update_world` `delete_object` under a
   `bt.Fallback`; `printer.clear_objects`). `rebot_solution` carries
   `create_object`.
-* **Two operations, one host step.** The cycle is a second executive operation
-  and cannot see the first one's blackboard, so it starts with a short prelude
-  (`build_ensure_estimator_subtree`: read the job, the same Selector; the
-  registration is a no-op) that puts the estimator under the key again. Between the
-  operations, in simulation only, the host calls `simulator.reset()`: the part is
-  in the belief world and Gazebo changes only by a reset, which no tree node can
-  make. A real cell resets nothing.
+* **Two operations, started with the platform's own options (2026-11-18).** The
+  cycle is a second executive operation, run as
+  `executive.run(cycle, keep_blackboard=True)` and, in simulation, also
+  `start_from_world_state=EditWorldId.BELIEF`. Why two: the simulation is synced
+  to the belief world by an option on starting an operation (`BELIEF` "keeps the
+  execute belief world in its current state, but the simulation world state is
+  first reset to match the execute world"); no tree node can do it, and
+  `Simulation.reset()`, which an earlier version of the app called, is deprecated
+  in favour of it. The part is created in the belief world, so the cycle is the
+  operation that has to start from it. A real cell makes the same call without
+  `start_from_world_state`.
+* **The blackboard carries over only when asked.** Checked on the cluster with a
+  probe (two trivial operations, the second reading a key the first wrote): without
+  `keep_blackboard` the second failed; with `keep_blackboard=True` it read the key;
+  with both options it ran in 3.7 s. So the earlier "prelude" (a subtree that read
+  the job again and re-ran the registration to put the estimator back under the
+  key) is gone, with `build_ensure_estimator_subtree` and the `prelude` argument of
+  the cycle builder, and the host no longer reads anything from the first
+  operation. The earlier note here, that the blackboard "cannot be seen" by the
+  second operation, was true only by default.
 * **Demo, on the deployed cell with the mock printer:** the estimator uninstalled,
   the stock part on the bed, a job `rebot_printed_part.bgcode` sent;
   `omts_app --wait_for_print --after_job_id=6 --num_cycles=1` waited 31 s for the
   print and cooling, registered the estimator (it reappeared in `inctl asset
   list`), removed the stock part, created `printed_part` on the bed, reset the
-  simulation once, and ran the full cycle on `printed_part` with the estimator from
+  simulation once (then through the host's `simulator.reset()`, now replaced by the
+  options above), and ran the full cycle on `printed_part` with the estimator from
   the blackboard: "Execution successful" for both operations. The world then held
-  `printed_part` and no `rebot_printed_part`.
+  `printed_part` and no `rebot_printed_part`. Rerun with the options
+  (2026-11-18, the default part, job 12 after job 11): the print phase, then the
+  cycle started with `keep_blackboard=True` and `start_from_world_state=BELIEF`;
+  "Execution successful" for both operations, so the simulation had the part and
+  the estimator came from the kept blackboard.
 * **`--after_job_id` is the id before the one to wait for.** (`6` for a job 7.)
   A job at or below it is ignored; passing the job's own id waits for a job that
   never comes, and the run must be killed and its executive operation cancelled.
@@ -1722,17 +1740,18 @@ in Python and rebuilding the cell config); this moved the choice into the tree.
   `bt.Fallback` tolerates an absent object; `bt.Branch` must not be used** (see
   piece 2).
 * **Tests:** `//tests/unit:test_printed_part` (the print phase returns the config
-  and the prelude, resets after the tree and only in simulation, stops before any
-  reset when the tree fails, needs the section; `main` builds the cycle for the
-  printed part with the prelude, and not without the flag),
+  and the run options: the blackboard kept, and `BELIEF` only in simulation; the
+  deprecated reset is not called; a failed tree returns nothing; it needs the
+  section; `main` runs the cycle for the printed part with those options, and a
+  plain run is unchanged),
   `test_printed_targets`, `test_config` and `test_hardware_adapters` (the keyed
   estimator); all 32 test targets pass.
 * **Not done:** the real printer; several jobs in a row (each run waits for
   one job; the part stays on the bed after the cycle); other targets' assets
   (the default part's comes with every deploy, the others with
   `--//:test_parts`, or `research/tools:prepare_part`, below); and
-  `create_object` with `BELIEF_AND_SIM`, which would replace the reset but needs a
-  Spawner service (not on this cluster; whether a catalog asset provides one is
+  `create_object` with `BELIEF_AND_SIM`, which would replace the world-state sync
+  but needs a Spawner service (not on this cluster; whether a catalog asset provides one is
   unchecked). A's frames are done (piece 5).
 * **Dead code:** `research/tools:place_printed_part` is the earlier stand-in (a
   `part_trial` placement and `apply_scene_updates`), still working but no longer

@@ -308,8 +308,10 @@ printer's job model, registers the pose estimator of the preloaded part the
 job's file names (`configs/rebot/targets.yaml`: the file name without its
 extension is the target's name, or its `prusalink_file`), waits for the cooled
 bed, removes the stock part and creates the target on the bed from its installed
-asset as the world object `printed_part`. In simulation the app then resets the
-simulator once, so Gazebo shows the part. The cycle runs on `printed_part`, with
+asset as the world object `printed_part`. The cycle is then a second
+operation, started with `keep_blackboard=True` so that it keeps the estimator, and in
+simulation with `start_from_world_state=BELIEF`, which syncs the simulation to the
+belief world so Gazebo shows the part. The cycle runs on `printed_part`, with
 the estimator the tree registered, and A's frames (where the cycle sets the part
 down on the ground) moved to the part's height.
 

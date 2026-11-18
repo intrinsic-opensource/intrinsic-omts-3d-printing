@@ -111,10 +111,10 @@ def run_machine_tending_pipeline(
     config.cell_name,
   )
   solution = deployments.connect(address=solution_address)
-  prelude = None
+  run_options: dict = {}
   if wait_for_print:
     phase = printed_part.run_print_phase(solution, config, after_job_id)
-    config, prelude = phase.config, phase.prelude
+    config, run_options = phase.config, phase.run_options
 
   gripper: GripperInterface
   if config.gripper.type == "dio":
@@ -182,7 +182,6 @@ def run_machine_tending_pipeline(
     config=config,
     num_cycles_override=num_cycles_override,
     grasp_planner=grasp_planner,
-    prelude=prelude,
   )
 
   exec_sim_mode = to_executive_simulation_mode(simulation_mode)
@@ -196,7 +195,7 @@ def run_machine_tending_pipeline(
     num_cycles,
     planner_type.value,
   )
-  solution.executive.run(tree, simulation_mode=exec_sim_mode)
+  solution.executive.run(tree, simulation_mode=exec_sim_mode, **run_options)
 
 
 def main(argv: Sequence[str]) -> None:

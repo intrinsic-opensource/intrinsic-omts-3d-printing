@@ -475,6 +475,7 @@ py_test(
         "//src/core:printed_targets",
         "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:worlds",
     ],
 )
 

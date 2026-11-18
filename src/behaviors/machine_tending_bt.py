@@ -40,7 +40,6 @@ def build_machine_tending_behavior_tree(
   num_cycles_override: int | None = None,
   grasp_planner: GraspPlannerInterface | None = None,
   tree_name: str = "OMTS Machine Tending Master Cycle",
-  prelude: bt.Node | None = None,
 ) -> bt.BehaviorTree:
   """Assembles the complete machine tending sequence into an SBL Behavior Tree.
 
@@ -73,9 +72,6 @@ def build_machine_tending_behavior_tree(
         the built-in cuboid-center behaviour, where the perception pipeline
         publishes the grasp frames itself.
       tree_name: Descriptive name for the Behavior Tree.
-      prelude: Optional node run once before the cycles, e.g. the one that
-        leaves the printed part's pose estimator on the blackboard for the
-        perception node (`src/printed_part.py`).
 
   Returns:
       Executable SBL BehaviorTree instance.
@@ -149,8 +145,4 @@ def build_machine_tending_behavior_tree(
   else:
     root_node = cycle_sequence
 
-  if prelude is not None:
-    root_node = bt.Sequence(
-      name="Prelude and machine tending", children=[prelude, root_node]
-    )
   return bt.BehaviorTree(name=tree_name, root=root_node)
