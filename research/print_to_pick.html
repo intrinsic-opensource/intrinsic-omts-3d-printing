@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print to Pick</title>
+<!-- A standalone page: open it in a browser. The diagrams are drawn by the stock
+     mermaid, loaded from cdnjs at the end of the file (needs a network). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: one reading column; the two diagrams sit on a fixed light canvas so
+     they read the same in both themes; decisions are a list of rows, each with
+     status chips. Status is always measured against the branch
+     feat/prusalink-skills: in it, or proposed. */
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --fg: #1b1f27;
+    --muted: #596271;
+    --line: #d8dce3;
+    --accent: #1f5fbf;
+    --canvas: #fbfbfc;
+    --canvas-line: #d3d7de;
+    --branch: #2f7d4a;
+    --branch-bg: #dcefe1;
+    --prop: #2b5fa8;
+    --prop-bg: #dbe7f8;
+    --host: #5f6270;
+    --host-bg: #e5e6ec;
+    --decided: #1b1f27;
+    --decided-bg: #e9eaee;
+    --incl: #4a473c;
+    --incl-bg: #ecebe6;
+    --outcl: #4b5563;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12151b; --surface: #1a1e26; --fg: #e8eaee; --muted: #9aa3b2;
+      --line: #2b313b; --accent: #7aa8f0;
+      --branch: #7fd09a; --branch-bg: #1d3a28;
+      --prop: #8db6f2; --prop-bg: #1c2f4d;
+      --host: #b2b6c4; --host-bg: #2a2d38;
+      --decided: #e8eaee; --decided-bg: #2c313b;
+      --incl: #d6d2c4; --incl-bg: #34332c; --outcl: #b2b6c4;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12151b; --surface: #1a1e26; --fg: #e8eaee; --muted: #9aa3b2;
+    --line: #2b313b; --accent: #7aa8f0;
+    --branch: #7fd09a; --branch-bg: #1d3a28;
+    --prop: #8db6f2; --prop-bg: #1c2f4d;
+    --host: #b2b6c4; --host-bg: #2a2d38;
+    --decided: #e8eaee; --decided-bg: #2c313b;
+    --incl: #d6d2c4; --incl-bg: #34332c; --outcl: #b2b6c4;
+    color-scheme: dark;
+  }
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-size: 15px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 56px;
+  }
+  main { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+  h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; line-height: 1.2; }
+  h1 { font-size: 2rem; font-weight: 600; letter-spacing: -0.01em; }
+  h2 { font-size: 1.35rem; font-weight: 600; }
+  h3 { font-size: 1.02rem; font-weight: 600; }
+  p { margin: 0; max-width: 68ch; }
+  .lede { color: var(--muted); font-size: 1.05rem; margin-top: 10px; }
+  section { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+    border-radius: 999px; font-size: 0.78rem; font-weight: 500; border: 1px solid;
+    white-space: nowrap;
+  }
+  .chip.branch { background: var(--branch-bg); color: var(--branch); border-color: var(--branch); }
+  .chip.prop { background: var(--prop-bg); color: var(--prop); border-color: var(--prop); border-style: dashed; }
+  .chip.host { background: var(--host-bg); color: var(--host); border-color: var(--host); }
+  .chip.decided { background: var(--decided-bg); color: var(--decided); border-color: var(--decided); }
+  .chip.incl { background: var(--incl-bg); color: var(--incl); border-color: var(--incl); }
+  .chip.outcl { background: transparent; color: var(--outcl); border-color: var(--outcl); border-style: dotted; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .canvas {
+    background: var(--canvas); border: 1px solid var(--canvas-line); border-radius: 8px;
+    padding: 16px; overflow-x: auto; color: #1f1f26;
+  }
+  /* One system font for the diagram text, set here as well as in the mermaid
+     theme: <pre> defaults to monospace, and a label measured in one font and
+     drawn in another is cut off. */
+  .canvas pre.mermaid {
+    margin: 0; text-align: center; min-width: 640px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+  }
+  .canvas pre.mermaid svg, .canvas pre.mermaid .nodeLabel, .canvas pre.mermaid .edgeLabel {
+    font-family: inherit;
+  }
+  /* A diagram wider than the page keeps its size and scrolls sideways: the
+     container scrolls, and the <pre> grows to the diagram's full width. */
+  .scrollx { overflow-x: auto; max-width: 100%; padding-bottom: 10px; }
+  .scrollx pre.mermaid { width: max-content; min-width: 100%; }
+  /* The step numbers in the timeline's dark circles. */
+  .scrollx svg .sequenceNumber { fill: #ffffff; }
+
+  .decisions { display: flex; flex-direction: column; gap: 12px; }
+  .decision {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  }
+  .decision header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 14px; }
+  .decision dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+  .decision dt { color: var(--muted); font-size: 0.82rem; font-weight: 500; padding-top: 2px; }
+  .decision dd { margin: 0; min-width: 0; }
+  @media (max-width: 560px) {
+    .decision dl { grid-template-columns: 1fr; gap: 2px; }
+    .decision dd { margin-bottom: 8px; }
+  }
+  .ask { border-left: 3px solid var(--prop); padding-left: 12px; }
+
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.86em; background: var(--host-bg); padding: 1px 5px; border-radius: 4px; }
+  ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 4px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<main>
+  <header>
+    <h1>Print to Pick</h1>
+    <p class="lede">How the model of a 3D print travels from the printer's own job into the reBot cell, and ends in a pick and place. Status is measured against the branch <code>feat/prusalink-skills</code>: whatever is not in it is labelled proposed, including pieces already built and run on a working branch.</p>
+  </header>
+
+  <section>
+    <h2>The flow</h2>
+    <div class="legend" aria-label="Legend">
+      <span class="chip branch">In feat/prusalink-skills</span>
+      <span class="chip prop">Proposed</span>
+      <span class="chip host">External</span>
+    </div>
+    <div class="legend" aria-label="Where it runs">
+      <span class="chip incl">Group: in the cluster</span>
+      <span class="chip outcl">Group: outside the cluster</span>
+    </div>
+    <div class="canvas">
+<pre class="mermaid">
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif","fontSize":"14px","lineColor":"#4b5563","primaryTextColor":"#1f1f26","clusterBkg":"#f3f4f7","clusterBorder":"#c4c9d2"},"flowchart":{"curve":"basis","htmlLabels":false,"padding":14,"useMaxWidth":false}}}%%
+flowchart TB
+  classDef branch fill:#dcefe1,stroke:#2f7d4a,color:#14301f
+  classDef prop fill:#dbe7f8,stroke:#2b5fa8,color:#10243f,stroke-dasharray:5 4
+  classDef ext fill:#e5e6ec,stroke:#5f6270,color:#1f1f26
+  classDef storeBranch fill:#ffffff,stroke:#2f7d4a,color:#1f1f26
+  classDef storeProp fill:#ffffff,stroke:#2b5fa8,color:#1f1f26,stroke-dasharray:5 4
+  style PR fill:#ffffff,stroke:#6b7280,stroke-width:2px,stroke-dasharray:2 4
+  style HOST fill:#ffffff,stroke:#6b7280,stroke-width:2px,stroke-dasharray:2 4
+  style SVC fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+  style T1X fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+  style T2X fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+
+  subgraph PR["Printer, outside the cluster"]
+    P["Prusa Core One&lt;br/&gt;prints the job&lt;br/&gt;API: PrusaLink v1 (HTTP)"]:::ext
+  end
+
+  subgraph SVC["PrusaLink service, in the cluster"]
+    W["Polls the job every 2 s&lt;br/&gt;service: ai.omts.prusalink&lt;br/&gt;(instance prusalink), JobWatcher"]:::branch
+    G["Downloads the G-code (.bgcode)&lt;br/&gt;service: ai.omts.prusalink (JobWatcher)"]:::branch
+    V["Rebuilds the part from the&lt;br/&gt;toolpaths, as boxes&lt;br/&gt;service: ai.omts.prusalink,&lt;br/&gt;gcode_to_stl converter"]:::branch
+    M[("Model: STL plus status MODEL_READY&lt;br/&gt;40 × 100 × 89 mm figurine:&lt;br/&gt;3.7M triangles, 187 MB&lt;br/&gt;service API: GetModelStatus,&lt;br/&gt;GET /v1/jobs/ID/model.stl")]:::storeBranch
+  end
+
+  subgraph T1X["In the cluster: executive, operation 1, print phase (one behavior tree)"]
+    T1["wait_for_job_model until MODEL_READY&lt;br/&gt;skill: ai.omts.wait_for_job_model&lt;br/&gt;uses: prusalink"]:::branch
+    T1b["Fetch the STL, import it, install the asset&lt;br/&gt;visual: alpha_wrap,&lt;br/&gt; collision: convex_hull&lt;br/&gt;name, size, settings derived from the job skill:&lt;br/&gt;ai.omts.import_printed_part (new)&lt;br/&gt;uses: prusalink, SceneObjectImport, InstalledAssets"]:::prop
+    A[("Installed scene-object asset&lt;br/&gt;named from the job&lt;br/&gt;service: InstalledAssets")]:::storeProp
+    T2["Build and save the estimator for the asset&lt;br/&gt;skill: ai.omts.register_pose_estimator&lt;br/&gt;service: ai.intrinsic.ioc_train_service&lt;br/&gt;(instance train_service)&lt;br/&gt;service: InstalledAssetsReader"]:::prop
+    BB[("Blackboard: asset,&lt;br/&gt;size, estimator id&lt;br/&gt;the executive's blackboard")]:::storeProp
+    T3["wait_for_printer_ready, bed below 30 °C&lt;br/&gt;skill: ai.omts.wait_for_printer_ready&lt;br/&gt;uses: prusalink"]:::branch
+    T4["Remove the previous part from the world&lt;br/&gt;skill: ai.intrinsic.update_world (delete_object)"]:::prop
+    T5["create_object from the asset as printed_part,&lt;br/&gt;on the bed_top frame of the printer model&lt;br/&gt;skill: ai.intrinsic.create_object"]:::prop
+    T6["Move A's frames to the part's height&lt;br/&gt;skill: ai.intrinsic.update_world (update_transform)"]:::prop
+  end
+
+  subgraph HOST["Host machine, outside the cluster"]
+    H["Host app starts operation 2&lt;br/&gt;keep_blackboard=True (omts_app)&lt;br/&gt;in simulation also start_from_world_state=BELIEF,&lt;br/&gt;which resets service: gazebo_simulator (in the cluster)"]:::prop
+    L["Host app loops: starts operation 1 again&lt;br/&gt;after_job_id = the job just handled (omts_app)"]:::prop
+  end
+
+  subgraph T2X["In the cluster: executive, operation 2, pick and place"]
+    C1["Capture, then estimate the pose with&lt;br/&gt;the printed part's estimator&lt;br/&gt;skill: ai.intrinsic.capture_images (orbbec_camera)&lt;br/&gt;skill: ai.intrinsic.estimate_pose_multi_view&lt;br/&gt;service: nvidia_pose_estimator_service"]:::prop
+    C2["Grasp frames on the part&lt;br/&gt;executive script: dynamic_frame_calculator"]:::branch
+    C3["Pick from the bed&lt;br/&gt;skills: ai.intrinsic.move_robot,&lt;br/&gt;control_pinch_gripper, attach_object_to_robot&lt;br/&gt;services: motion_planner_service, icon, gripper"]:::branch
+    C4["Set down at A&lt;br/&gt;skills: ai.intrinsic.move_robot,&lt;br/&gt;control_pinch_gripper, detach_object, update_world"]:::branch
+  end
+
+  P -- "PrusaLink HTTP, Digest login" --> W
+  W --> G --> V --> M
+  M -. "model status" .-> T1
+  M -. "the STL" .-> T1b
+  T1 --> T1b
+  T1b --> A
+  T1b --> T2
+  A --> T2
+  T2 --> BB
+  T2 --> T3
+  W -. "bed temperature" .-> T3
+  T3 --> T4 --> T5 --> T6
+  A --> T5
+  BB -. "size" .-> T5
+  T6 --> H
+  H --> C1 --> C2 --> C3 --> C4
+  BB -. "estimator id, kept" .-> C1
+  BB -. "job id, read by the host" .-> H
+  C4 --> L
+</pre>
+    </div>
+    <p class="hint">Each box names the skill, service or tool it uses, as installed on the cluster; <code>import_printed_part</code> is a new skill and its name is provisional. Dashed lines carry information, solid lines carry the flow. A real cell skips the world-state sync: the part is physically on the bed when the printer reports ready. The second operation exists so that, in simulation, it can start from the belief world (decision 7); it keeps the first operation's blackboard. The green pick-and-place steps exist today. The existing cycle also picks the part up again at A and returns it to the bed so that it can repeat; this design drops that, so the part stays at A.</p>
+  </section>
+
+  <section>
+    <h2>One job over time</h2>
+    <div class="legend" aria-label="Legend">
+      <span class="chip prop">Proposed (shaded in the diagram)</span>
+    </div>
+    <div class="legend" aria-label="Where it runs">
+      <span class="chip incl">Box: in the cluster</span>
+      <span class="chip outcl">Box: outside the cluster</span>
+    </div>
+    <p class="hint">This diagram is wider than most screens: scroll it sideways.</p>
+    <div class="canvas">
+    <div class="scrollx" data-scale="0.7">
+<pre class="mermaid">
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif","fontSize":"14px","primaryTextColor":"#1f1f26","lineColor":"#4b5563","actorBkg":"#e5e6ec","actorBorder":"#5f6270","noteBkgColor":"#fbf3d9","noteBorderColor":"#b9a14a","noteTextColor":"#3a2f06","sequenceNumberColor":"#ffffff"},"sequence":{"actorMargin":50,"width":170,"messageMargin":34,"useMaxWidth":false}}}%%
+sequenceDiagram
+  autonumber
+  box rgb(246,246,246) Outside the cluster
+    participant P as Printer
+  end
+  box rgb(236,235,230) In the cluster: PrusaLink service and operation 1, print phase
+    participant S as PrusaLink service
+    participant W1 as wait_for_job_model
+    participant IM as import_printed_part
+    participant RG as register_pose_estimator
+    participant W2 as wait_for_printer_ready
+    participant WC as update_world,&lt;br/&gt;create_object
+  end
+  box rgb(246,246,246) Outside the cluster
+    participant H as Host app
+  end
+  box rgb(236,235,230) In the cluster: Gazebo simulation and operation 2, pick and place
+    participant G as Gazebo simulation
+    participant CE as capture_images,&lt;br/&gt;estimate_pose_multi_view
+    participant MG as move_robot,&lt;br/&gt;control_pinch_gripper
+  end
+  P->>S: A job starts (seen by polling)
+  S->>P: Download the G-code
+  Note over S: Rebuild the part: about 30 s for 444 layers
+  W1->>S: Poll the model status
+  S-->>W1: MODEL_READY
+  rect rgb(219, 231, 248)
+    IM->>S: Fetch the STL (up to 187 MB)
+    Note over IM: Import with geometry steps and install the asset: 25 to 55 s at 3.7M triangles
+    IM-->>RG: Asset and size on the blackboard
+    Note over RG: Build and save the estimator with train_service: about 1 s
+  end
+  Note over P,W2: The print continues for hours
+  W2->>S: Poll the printer status
+  P->>S: Print finished, bed cooling
+  S-->>W2: Bed below 30 °C: READY
+  rect rgb(219, 231, 248)
+    WC->>WC: Remove the previous part, create the part, move A's frames
+    WC-->>H: Operation 1 ends
+    H->>G: Sync to the belief world (simulation only)
+    H->>CE: Start operation 2, keeping the blackboard
+    CE->>CE: Capture, then estimate the pose with that estimator
+  end
+  MG->>MG: Pick from the bed, set down at A
+  rect rgb(219, 231, 248)
+    MG-->>H: Operation 2 ends
+    H->>W1: Start operation 1 again, after this job's id
+    Note over H,W1: The host loop. The printer is already printing the next job, or the wait blocks until one starts
+  end
+</pre>
+    </div>
+    </div>
+    <p class="hint">Registration runs while the print is still going, so perception is ready the moment the printer reports ready. That timing rests on the printer serving the file while a job runs, which is unverified on real hardware.</p>
+  </section>
+
+  <section>
+    <h2>Decisions</h2>
+    <p class="hint">Each row has a proposal, what else was considered, and why. "Decided" means the team settled it; every implementation below is still proposed unless it says it is in the branch.</p>
+    <div class="decisions">
+
+      <article class="decision">
+        <header><h3>1. The mesh comes from the printer's own G-code</h3><div class="chips"><span class="chip branch">In feat/prusalink-skills</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>The PrusaLink service downloads each new job's G-code and rebuilds the part from its toolpaths. Nothing outside the printer is needed.</dd>
+          <dt>Instead</dt><dd>A slicer-side export of the STL (removed: it needs the slicer in the loop). A preloaded library of known parts (used in the prototype, and what decision 9 retires).</dd>
+          <dt>Cost</dt><dd>The result is a layer-stepped envelope of overlapping boxes, not the designer's mesh. It has no model frame, so the estimator reports the bounding-box centre. A 40 × 100 × 89 mm figurine becomes 3.7 million triangles.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>2. Inside the cluster, the part is an installed scene-object asset</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>One asset, named from the job, feeds both pose-estimator registration and creation of the world object.</dd>
+          <dt>Instead</dt><dd>Wrapping raw geometry-service references in a hand-built scene object, or reading the object back out of the world.</dd>
+          <dt>Why</dt><dd>It is how intrinsic-core does it: the stock registration tool and the <code>create_object</code> skill both read an installed asset.</dd>
+          <dt>Prototype</dt><dd>Run on <code>feat/preload-printed-model</code>, with the asset installed by a host tool.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>3. Clean the mesh with the import service's geometry steps</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>Visual mesh: <code>alpha_wrap</code> at about 2 mm. Collision mesh: <code>convex_hull</code>, or <code>coacd</code> if the simulator needs several convex pieces.</dd>
+          <dt>Instead</dt><dd>Decimation: <code>simplify</code> stalls on the open mesh (64,752 to 60,014 triangles, 18 s). A local boolean union needs libraries we do not ship.</dd>
+          <dt>Data</dt><dd>
+            <div class="tablewrap">
+            <table>
+              <thead><tr><th>Alpha wrap, 3.7M-triangle schnauzer</th><th>Triangles</th><th>Volume vs true 80.55 cm³</th><th>Import</th></tr></thead>
+              <tbody>
+                <tr><td>1 mm</td><td class="num">42,050</td><td class="num">+1.9 %</td><td class="num">55 s</td></tr>
+                <tr><td>2 mm</td><td class="num">12,228</td><td class="num">+3.9 %</td><td class="num">25 s</td></tr>
+                <tr><td>3 mm</td><td class="num">6,998</td><td class="num">+6.3 %</td><td class="num">23 s</td></tr>
+              </tbody>
+            </table>
+            </div>
+            All closed. Convex hull of the same mesh: 3,204 triangles in 1.9 s.
+          </dd>
+          <dt>Open</dt><dd>Which alpha suits a given part size, and whether a hull or <code>coacd</code> is right for grasp contact in the simulator. Neither is checked.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>4. Registration is a skill, not a script</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd><code>ai.omts.register_pose_estimator</code> declares the train service and the asset reader as <code>ResolvedDependency</code> fields. It is idempotent and returns the estimator id for the blackboard.</dd>
+          <dt>Instead</dt><dd>The command-line tool run once per deploy.</dd>
+          <dt>Why</dt><dd>A tree can run it while the print is going, and it needs no equipment manifest or SDK allowlist entry.</dd>
+          <dt>Prototype</dt><dd>Run, with tests; prepared as a pull request on <code>feat/printed-model</code>.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>5. The cycle names one object and takes its estimator from the blackboard</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>Every part is created as the same world object, <code>printed_part</code>. Perception takes the estimator from the blackboard, so the pick cycle needs no per-part configuration and the host holds no mapping.</dd>
+          <dt>Instead</dt><dd>The host rebuilds the cell config for each job (the first version, replaced).</dd>
+          <dt>Changed by decision 9</dt><dd>The prototype also chose the part with a selector on the job's file name. With the part derived from the job, there is nothing to select.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>6. Create the part with <code>create_object</code>; sync the simulation when operation 2 starts</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd><code>create_object</code> puts the part in the belief world from its asset. In simulation only, operation 2 starts from the belief world (<code>start_from_world_state=BELIEF</code>), which resets the simulation to match it so Gazebo shows the part. A real cell syncs nothing.</dd>
+          <dt>Instead</dt><dd>Moving parked parts with <code>update_world</code> needs every part to exist in the world already. <code>create_object</code> with <code>BELIEF_AND_SIM</code> would remove the reset but needs a spawner service this cluster does not have; whether the catalog offers one is unchecked.</dd>
+          <dt>Why</dt><dd>No tree node can change Gazebo, the platform does it when an operation starts from a world state, and <code>create_object</code> works for the belief world without a spawner. The skill is in the base branch for the OMTS cell, not for the reBot cell.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>7. Two executive operations, so the simulation can start from the belief world</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>The print phase and the cycle run as separate operations. Operation 2 is started with <code>keep_blackboard=True</code>, so it reads the asset, size and estimator that operation 1 left. In simulation it is also started with <code>start_from_world_state=BELIEF</code>, which resets the simulation to match the belief world, where the part has just been created.</dd>
+          <dt>Why two</dt><dd>The platform syncs the simulation to the belief world as an option on starting an operation. No tree node can do it, so the seam between "the part is created" and "the part is perceived" is where an operation has to start. The SDK's <code>Simulation.reset()</code> is deprecated in favour of this option.</dd>
+          <dt>Instead</dt><dd>One tree: a real cell could use it, but in simulation the only in-tree route is a <code>bt.Debug</code> node that suspends the tree while the host resets and resumes it, and the host reset is the deprecated call. Two operations use supported parameters and give the same flow in simulation and in a real cell; only <code>start_from_world_state</code> differs.</dd>
+          <dt>Checked</dt><dd>On the cluster, a second operation could not read the first one's blackboard unless it was started with <code>keep_blackboard=True</code>, and with it the key was read. Both options together ran in 3.7 s on a trivial tree.</dd>
+          <dt>Not yet seen</dt><dd>Gazebo showing the created part after a reset done with <code>start_from_world_state</code>. That has been seen with the older host reset call.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>8. A skill in the print-phase tree imports the mesh and installs the asset</h3><div class="chips"><span class="chip decided">Decided</span><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Decision</dt><dd>A new skill, <code>import_printed_part</code>, runs in the print-phase tree after <code>wait_for_job_model</code> and before registration. It fetches the job's STL from the PrusaLink service, imports it with the geometry steps of decision 3, installs the asset, and puts the asset, its size and the estimator id on the blackboard.</dd>
+          <dt>Instead</dt><dd>Doing it inside the PrusaLink service, or leaving the host tool.</dd>
+          <dt>Consequences</dt><dd>
+            <ul>
+              <li>The skill moves up to 187 MB and runs for 25 to 55 s. The print takes hours, so this fits.</li>
+              <li>It must be idempotent, like the registration skill: the same job gives the same asset.</li>
+              <li>The service already records each file's SHA-256 and whether a model was reused, which the skill can use.</li>
+            </ul>
+          </dd>
+          <dt>To verify first</dt><dd class="ask">That a skill can declare the import service and the installed-assets service as dependencies, as the registration skill does for the train service. A short spike answers it.</dd>
+          <dt>Prototype</dt><dd>The import runs today as a host tool, on <code>feat/preload-printed-model</code>. The skill is not built.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>9. A part's name, size and settings are derived from the job</h3><div class="chips"><span class="chip decided">Decided</span><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Decision</dt><dd>Nothing about a printed part is written by hand. The hand-written library entry per part, which gave its file name, size and estimator settings, goes away for printed parts.</dd>
+          <dt>Proposed details</dt><dd>
+            <ul>
+              <li><strong>Name:</strong> from the file's SHA-256, so a reprint of the same file reuses the asset and the estimator instead of making new ones.</li>
+              <li><strong>Size:</strong> from the imported mesh's bounds.</li>
+              <li><strong>Estimator settings:</strong> the defaults the library entries used: the prompt "object on a table", confidence 0.25.</li>
+            </ul>
+          </dd>
+          <dt>Open, because of it</dt><dd>
+            <ul>
+              <li><strong>How the size reaches the placement:</strong> <code>create_object</code> and A's frames need the part's height as numbers. Options: CEL expressions on the blackboard (unverified for a pose), the import skill returning ready-made poses, or a small placement skill.</li>
+              <li><strong>Cleanup:</strong> one asset and one estimator per distinct file will accumulate. We need a policy for removing them.</li>
+              <li><strong>Tuning:</strong> the library let us tune the threshold for a part that SAM 3 missed. With defaults only, a part it misses has no remedy yet.</li>
+            </ul>
+          </dd>
+          <dt>Prototype</dt><dd>The library path was run end to end. Deriving the entry is not built.</dd>
+        </dl>
+      </article>
+
+      <article class="decision">
+        <header><h3>10. The host loops over jobs; operation 1 is started again after operation 2</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd>Nothing returns the system to listening today: <code>omts_app</code> runs the print phase once, the cycle once, and exits. The host app becomes the loop: run operation 1 with <code>after_job_id</code>, run operation 2 with the options from decision 7, then run operation 1 again with the id of the job just handled. A <code>--num_jobs</code> flag bounds it (0 for continuous), next to <code>--num_cycles</code>.</dd>
+          <dt>Job id</dt><dd>The host needs the id of the job operation 1 waited for, so that the next wait ignores it. It is on the kept blackboard (the wait skill's result, <code>model.job_id</code>), and the host reads it with <code>executive.operation.blackboard.get_value</code>. The host still never reads the file name.</dd>
+          <dt>What repeats</dt><dd>Everything in operation 1 for the new job: wait, import, register, wait for the cooled bed, then remove the previous part (it is at A by now), create the new one, move A's frames. Each operation starts with a clean blackboard except operation 2, which keeps operation 1's.</dd>
+          <dt>Instead</dt><dd>A <code>bt.Loop</code> over both trees: it would work in a real cell but not in simulation, where the sync has to be a start option of an operation (decision 7). One host loop gives the same path in both.</dd>
+          <dt>Failure</dt><dd>If operation 1 or 2 fails, the loop stops. Retrying with the same <code>after_job_id</code> would wait for the same job again; skipping it would lose the part. Which of the two to do is open.</dd>
+          <dt>Not yet seen</dt><dd>Two jobs in a row, with the mock printer or a real one. An estimator and an asset are installed per job, so cleaning those up is open.</dd>
+        </dl>
+      </article>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>What has been run, and what has not</h2>
+    <p class="hint">All of it ran on working branches (<code>feat/preload-printed-model</code>), not in <code>feat/prusalink-skills</code>.</p>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Run end to end</th><th>Not built or not run</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>A figurine sliced for a Core One (444 layers) sent to a mock printer. The service built its model, the import service produced a closed 12k-triangle mesh, the estimator was registered, the part was created, and the pick cycle succeeded, including the return trip this design drops. One run, with a host import tool and a hand-written library entry.</td>
+          <td>The import skill and deriving the entry from the job (decisions 8 and 9). The host loop over jobs (decision 10): the app handles one job and exits.</td>
+        </tr>
+        <tr>
+          <td>The same flow with a Benchy and with the default part, which showed A's frames following the part's height.</td>
+          <td>A real printer: file download while a job runs, short file names, the login realm, and whether the file remains after the print.</td>
+        </tr>
+        <tr>
+          <td>Unit tests for the registration skill, the file-to-target mapping, A's frame maths and the print phase's wiring.</td>
+          <td>Pose-estimation time and memory on a 12k-triangle mesh, and whether the grasp and A's reach hold for a part this tall.</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>Several jobs in a row, a per-job guard against picking one job twice, cleanup of old assets and estimators, and what takes a part away from A in a real cell: with no return trip, parts stay there.</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+  // The per-diagram %%{init}%% lines hold the theme and sizes. "loose" lets the
+  // escaped line breaks (&lt;br/&gt;) through as breaks.
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+  mermaid.run().then(function () {
+    // A container with data-scale shows its diagram at that fraction of its
+    // natural size; the container still scrolls if the result is wider than it.
+    document.querySelectorAll("[data-scale]").forEach(function (box) {
+      var k = parseFloat(box.getAttribute("data-scale"));
+      box.querySelectorAll("svg").forEach(function (svg) {
+        var vb = svg.viewBox.baseVal;
+        svg.style.maxWidth = "none";
+        svg.setAttribute("width", Math.round(vb.width * k));
+        svg.setAttribute("height", Math.round(vb.height * k));
+      });
+    });
+  });
+</script>
+</body>
+</html>

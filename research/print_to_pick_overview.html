@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print to Pick, Overview</title>
+<!-- A standalone page: open it in a browser. A short version of the flow in
+     print_to_pick.html, without skill and service names. The diagram is drawn by
+     the stock mermaid, loaded from cdnjs at the end of the file (needs a network). -->
+<style>
+  :root {
+    --bg: #f4f5f7; --fg: #1b1f27; --muted: #596271; --canvas: #fbfbfc;
+    --canvas-line: #d3d7de;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151b; --fg: #e8eaee; --muted: #9aa3b2; --canvas-line: #2b313b; color-scheme: dark; }
+  }
+  html { font-size: 16px; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: var(--muted); max-width: 66ch; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .chip {
+    font-size: 0.78rem; font-weight: 500; padding: 2px 10px; border-radius: 999px;
+    border: 1.5px solid; color: #1f1f26;
+  }
+  .chip.branch { background: #dcefe1; border-color: #2f7d4a; }
+  .chip.prop { background: #dbe7f8; border-color: #2b5fa8; border-style: dashed; }
+  .chip { background: #fff; border-color: #6b7280; }
+  .chip.ext { background: #e5e6ec; border-color: #5f6270; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  ol, ul { margin: 0 0 14px; padding-left: 1.3em; color: var(--muted); max-width: 66ch; }
+  li { margin-bottom: 8px; }
+  li strong, p strong { color: var(--fg); font-weight: 600; }
+  .canvas {
+    background: var(--canvas); border: 1px solid var(--canvas-line);
+    border-radius: 10px; padding: 16px; overflow-x: auto;
+  }
+  pre.mermaid {
+    margin: 0; background: none; text-align: center;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Print to Pick, overview</h1>
+  <p>A print job's model travels from the printer into the cell and ends in a
+  pick and place, and the app then waits for the next job. The detailed flow, the
+  timeline and the decisions are in <code>print_to_pick.html</code>.</p>
+  <div class="legend" aria-label="Legend">
+    <span class="chip branch">In feat/prusalink-skills</span>
+    <span class="chip prop">Proposed</span>
+    <span class="chip ext">External</span>
+    <span class="chip">Rounded: runs on the host app</span>
+  </div>
+  <div class="canvas">
+<pre class="mermaid">
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif","fontSize":"15px","lineColor":"#4b5563","primaryTextColor":"#1f1f26","clusterBkg":"#f3f4f7","clusterBorder":"#c4c9d2"},"flowchart":{"curve":"basis","htmlLabels":false,"useMaxWidth":false,"nodeSpacing":30,"rankSpacing":36}}}%%
+flowchart TB
+  classDef branch fill:#dcefe1,stroke:#2f7d4a,color:#14301f
+  classDef prop fill:#dbe7f8,stroke:#2b5fa8,color:#10243f,stroke-dasharray:5 4
+  classDef ext fill:#e5e6ec,stroke:#5f6270,color:#1f1f26
+  style SVC fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+  style OP1 fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+  style OP2 fill:#ecebe6,stroke:#8a877a,stroke-width:2px
+
+  P["Printer prints the job"]:::ext
+
+  subgraph SVC["In the cluster: PrusaLink service"]
+    S["Rebuilds the part's mesh&lt;br/&gt;from the job's G-code"]:::branch
+  end
+
+  subgraph OP1["In the cluster: operation 1, print phase"]
+    direction TB
+    W["Wait for the mesh"]:::branch
+    I["Import the mesh as an asset"]:::prop
+    R["Register the pose estimator"]:::prop
+    T["Wait for the cooled bed"]:::branch
+    C["Create the part on the bed"]:::prop
+    W --> I --> R --> T --> C
+  end
+
+  H(["Host app starts operation 2&lt;br/&gt;(in simulation, syncs to the belief world)"]):::prop
+
+  subgraph OP2["In the cluster: operation 2, pick and place"]
+    direction TB
+    E["Find the part with its estimator"]:::prop
+    K["Pick it from the bed"]:::branch
+    D["Set it down at A"]:::branch
+    E --> K --> D
+  end
+
+  L(["Host app starts operation 1 again&lt;br/&gt;for the next job"]):::prop
+
+  P --> SVC --> OP1 --> H --> OP2 --> L
+</pre>
+  </div>
+  <p style="margin-top:14px">Registration runs while the print is still going, so
+  perception is ready when the printer reports ready. The part stays at A after the
+  pick; the next job's print phase removes it before creating the new part.</p>
+
+  <h2>The flow</h2>
+  <p>A person starts a print on the printer. From that moment the cell has the
+  length of the print, often hours, to get ready, so that the robot can pick the
+  part the moment it is done.</p>
+  <ol>
+    <li><strong>The printer reports its job.</strong> A small service in the cluster
+    (the PrusaLink service) watches the printer. When a job starts, it downloads the
+    job's G-code, which is the list of moves the printer makes, and rebuilds the shape
+    of the part from it. Nobody has to supply a 3D model by hand.</li>
+    <li><strong>The cell learns the part.</strong> The rebuilt shape is simplified into
+    a clean, closed mesh and installed in the cluster as an asset, the cluster's normal
+    way of holding an object. The cell then trains the camera's pose estimator on that
+    asset, so it will be able to recognise this part. All of this happens while the
+    print is still running.</li>
+    <li><strong>The cell waits for the part to be ready.</strong> When the printer says
+    the print is finished and the bed has cooled below 30 °C, the cell removes the
+    previous part from its model of the world and puts the new one on the bed.</li>
+    <li><strong>The robot picks the part.</strong> The camera looks at the bed, the
+    estimator finds the part's position, and the robot picks it up and sets it down at
+    a fixed spot, called A.</li>
+    <li><strong>The cell goes back to listening.</strong> The app starts again at step 1
+    for the next job, ignoring the job it just handled.</li>
+  </ol>
+
+  <h2>The architecture</h2>
+  <p>Three places take part.</p>
+  <ul>
+    <li><strong>The printer</strong> is outside our system. We only read from it, over
+    the network.</li>
+    <li><strong>The cluster</strong> is where the robot's software runs: the printer
+    service, the skills that import and register the part, the camera and pose
+    estimation, the robot's motion planning, and the simulation. Work in the cluster is
+    run as an <em>operation</em>, a behavior tree that the cluster's executive carries
+    out step by step.</li>
+    <li><strong>The host app</strong> is a small program on the developer's or the
+    robot's computer. It does not do the work itself. It starts operations in the
+    cluster and decides what runs next.</li>
+  </ul>
+  <p>The work is split into <strong>two operations</strong>. The first prepares the
+  part: it waits for the mesh, installs it, trains the estimator and puts the part in
+  the world. The second does the pick and place. They are separate because, in
+  simulation, the simulator only learns about the new part when an operation starts,
+  and the host app is what starts it. The second operation keeps the first one's
+  notes (the estimator it trained, for example), so it does not have to redo that work.</p>
+  <p>Because the host app already starts the operations, it is also the place that
+  <strong>loops</strong>: when the pick and place finishes, it starts the first operation
+  again, told to ignore jobs up to the one it just handled. On a real cell the same
+  loop applies; only the simulation sync is skipped, because the part is physically on
+  the bed.</p>
+
+  <h2>What is built and what is proposed</h2>
+  <p>The green boxes exist today in the <code>feat/prusalink-skills</code> branch: the
+  printer service, the waiting skills and the pick and place. The blue boxes are
+  proposed. Most of them have been run in a prototype on a mock printer (a sliced
+  figurine went through the whole flow), but none of that has been tried on a real
+  printer, and the import step, the host loop and clean-up of old assets and
+  estimators still have to be built.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+  // "loose" lets the escaped line breaks (&lt;br/&gt;) through as breaks.
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+  mermaid.run();
+</script>
+</body>
+</html>
