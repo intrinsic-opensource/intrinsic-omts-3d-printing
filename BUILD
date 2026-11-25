@@ -74,9 +74,38 @@ _TEST_PARTS = {
     "test_grid": "//models/test_grid",
 }
 
+# Flag to swap the lab_bb_01 workpiece for a mesh grasping demo part.
+# The demo parts are simulation only; see configs/lab_bb_01_objects/.
+string_flag(
+    name = "workpiece",
+    build_setting_default = "raw_stock_2x3x5",
+    values = [
+        "raw_stock_2x3x5",
+        "banana",
+        "bracket",
+    ],
+)
+
+config_setting(
+    name = "is_lab_banana",
+    flag_values = {
+        ":setup": "lab_bb_01",
+        ":workpiece": "banana",
+    },
+)
+
+config_setting(
+    name = "is_lab_bracket",
+    flag_values = {
+        ":setup": "lab_bb_01",
+        ":workpiece": "bracket",
+    },
+)
+
 _OMTS_SKILL_ASSETS = [
     ":hand_e_gripper_cmd_skill_asset",
     ":moveit_plan_grasp_skill_asset",
+    "//src/skills/antipodal_mesh_plan_grasp:antipodal_mesh_plan_grasp_skill",
     "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:dio_read_input_skill",
     "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:dio_set_output_skill",
     "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
@@ -113,9 +142,14 @@ intrinsic_solution(
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_asset",
         ":flowstate_ros_bridge_asset",
         ":hand_e_gripper_service_asset",
+        ":moveit_planning_service_asset",
         ":orbbec_gemini_driver_asset",
         "//models/raw_stock_2x3x5",
     ] + select({
+        ":is_lab_banana": ["//models/banana"],
+        ":is_lab_bracket": ["//models/bracket"],
+        "//conditions:default": [],
+    }) + select({
         ":is_lab_bb_01": [
             "@intrinsic-core//intrinsic/apps/bluebird_caw/resources:caw_enclosure",
             "@intrinsic-core//intrinsic_control/intrinsic/icon/hardware_modules/universal_robots:ur3e_hardware_module_core",
@@ -131,7 +165,6 @@ intrinsic_solution(
     instances = [
         ":enclosure",
         ":robotiq_pinch_gripper",
-        ":raw_stock_2x3x5",
         ":gazebo_simulator",
         ":charuco_9x12_30mm_22mm_dict_5x5",
         ":charuco_9x14_20mm_15mm_dict_5x5",
@@ -145,7 +178,12 @@ intrinsic_solution(
         ":train_service",
         ":flowstate_ros_bridge",
         ":hand_e_gripper_service",
+        ":moveit_planning_service",
     ] + select({
+        ":is_lab_banana": [":banana"],
+        ":is_lab_bracket": [":bracket"],
+        "//conditions:default": [":raw_stock_2x3x5"],
+    }) + select({
         ":is_lab_bb_01": [
         ],
         "//conditions:default": [
@@ -154,6 +192,20 @@ intrinsic_solution(
         ],
     }),
     object_world_updates = select({
+        ":is_lab_banana": [
+            "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
+            "//configs:lab_bb_01_objects/waypoints.updates.pbtxt",
+            "//configs:lab_bb_01_objects/banana.updates.pbtxt",
+            "//configs:lab_bb_01/align_robot.updates.pbtxt",
+            "//configs:lab_bb_01/orbbec_gemini.updates.pbtxt",
+        ],
+        ":is_lab_bracket": [
+            "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
+            "//configs:lab_bb_01_objects/waypoints.updates.pbtxt",
+            "//configs:lab_bb_01_objects/bracket.updates.pbtxt",
+            "//configs:lab_bb_01/align_robot.updates.pbtxt",
+            "//configs:lab_bb_01/orbbec_gemini.updates.pbtxt",
+        ],
         ":is_lab_bb_01": [
             "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
             "//configs:lab_bb_01/scene.updates.pbtxt",
@@ -345,6 +397,16 @@ intrinsic_asset_instance(
 )
 
 intrinsic_asset_instance(
+    name = "banana",
+    asset = "ai.intrinsic.banana",
+)
+
+intrinsic_asset_instance(
+    name = "bracket",
+    asset = "ai.intrinsic.bracket",
+)
+
+intrinsic_asset_instance(
     name = "charuco_9x12_30mm_22mm_dict_5x5",
     asset = "ai.intrinsic.charuco_9x12_30mm_22mm_dict_5x5",
 )
@@ -426,6 +488,23 @@ intrinsic_asset_instance(
     name = "flowstate_ros_bridge",
     asset = "ai.intrinsic.flowstate_ros_bridge",
     instance_name = "flowstate_ros_bridge",
+)
+
+imported_asset_bundle(
+    name = "moveit_planning_service_asset",
+    bundle = "@moveit_planning_service_bundle//:moveit_planning_service.bundle.tar",
+    file_descriptor_set = "//third_party/intrinsic_moveit/proto:moveit_planning_service_proto",
+    manifest = "//configs:common/moveit_planning_service_manifest.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "moveit_planning_service",
+    asset = "ai.intrinsic.moveit_planning_service",
+    instance_name = "moveit_planning_service",
+    service_config = select({
+        ":is_lab_bb_01": "//configs:lab_bb_01/moveit_planning_service_config.textproto",
+        "//conditions:default": None,
+    }),
 )
 
 # assetlocalinfogen parses skill manifests as binary proto, so the manifest is
