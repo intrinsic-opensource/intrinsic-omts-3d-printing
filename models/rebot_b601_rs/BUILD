@@ -45,6 +45,9 @@ hardware_module_manifest(
     image = _GAZEBO_HWM_STUB_IMAGE,
     image_sim = _GAZEBO_HWM_STUB_IMAGE,
     manifest = "rebot_b601_rs_service_manifest.textproto",
+    # A service that declares no proto prefix gets a VirtualService with no
+    # routes, which Istio rejects and fails the whole `resources` chart.
+    service_proto_prefixes = ["/intrinsic_proto.services.v1.ServiceState/"],
 )
 
 intrinsic_service(
