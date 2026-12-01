@@ -136,6 +136,29 @@ class MachineConfig:
   input_block_name: str
 
 
+FRAME_CALCULATORS = ("script", "skill")
+
+
+@dataclasses.dataclass(frozen=True)
+class PoseEstimatorRegistration:
+  """How to register the pose estimator, when the cell registers it itself.
+
+  Attributes:
+      train_service_name: Resource name of the IOC train service.
+      text_prompt: Prompt SAM 3 segments with. A generic prompt, as in
+        `configs/rebot/app_config.yaml`, finds any part.
+      confidence_threshold: SAM 3 score below which a region is dropped.
+      visibility_threshold: Minimum visible fraction of the part.
+      refinement_iters: FoundationPose refinement iterations.
+  """
+
+  train_service_name: str = "train_service"
+  text_prompt: str = "object on a table"
+  confidence_threshold: float = 0.25
+  visibility_threshold: float = 0.15
+  refinement_iters: int = 5
+
+
 @dataclasses.dataclass(frozen=True)
 class VisionConfig:
   """Configuration for 3D perception and pose estimation.
@@ -149,6 +172,17 @@ class VisionConfig:
       min_num_instances: Minimum detected part instances required per capture.
       infeed_mode: Infeed localization strategy (`'perception'` or `'grid'`).
       min_safe_z: Minimum allowable Z coordinate in `root` frame (meters).
+      registration: Optional. When set, the perception step first registers
+        `pose_estimator_id` for `scene_object_id` with the
+        `ai.omts.register_pose_estimator` skill, which does nothing if it is
+        registered. A deploy removes the registration, so without this the
+        estimator is registered by hand after every deploy. `None` leaves
+        registration to the operator.
+      frame_calculator: What turns the estimate into the part's pose and the
+        grasp frames: `'script'` (a `bt.PythonScript` in the executive,
+        `src/utils/dynamic_frame_calculator.py`) or `'skill'` (the
+        `ai.omts.plan_cuboid_grasp` skill, `skills/grasp/`). The skill must be
+        in the solution's assets; both give the same frames.
   """
 
   camera_name: str
@@ -159,6 +193,15 @@ class VisionConfig:
   min_num_instances: int
   infeed_mode: str
   min_safe_z: float
+  registration: PoseEstimatorRegistration | None = None
+  frame_calculator: str = "script"
+
+  def __post_init__(self) -> None:
+    if self.frame_calculator not in FRAME_CALCULATORS:
+      raise ValueError(
+        f"vision.frame_calculator must be one of {FRAME_CALCULATORS}, got "
+        f"{self.frame_calculator!r}"
+      )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -508,6 +551,42 @@ class DoorConfig:
 
 
 @dataclasses.dataclass(frozen=True)
+class OutfeedSpot:
+  """One spot of the outfeed line: the frames a released part is set down at.
+
+  Attributes:
+      place_frame: Frame of the tool holding the part at its resting height.
+      preplace_frame: Pre-place frame, backed off along the approach.
+      approach_frame: Entry frame above `preplace_frame`.
+  """
+
+  place_frame: str
+  preplace_frame: str
+  approach_frame: str
+
+
+@dataclasses.dataclass(frozen=True)
+class OutfeedConfig:
+  """The outfeed line: where finished parts are released, instead of the bed.
+
+  When set, a cycle picks the part from the infeed and releases it at an outfeed
+  spot, then goes back to `view`: no set-down at A, no machine steps, no return
+  to the bed.
+
+  Attributes:
+      spots: The line's spots, in the order they are filled. Only the first is
+        used for now.
+      transit_frame: Optional frame the arm passes through between `view` and a
+        spot, both ways: `view` turned about the robot's base so the tool faces
+        the outfeed. Without it the move from `view` to a spot is planned in one
+        go, which can sweep the held part past the printer's corner.
+  """
+
+  spots: tuple[OutfeedSpot, ...]
+  transit_frame: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
   """Top-level configuration for a machine tending cell deployment.
 
@@ -523,6 +602,7 @@ class AppConfig:
         planner when the section is omitted.
       door: Optional printer door opening configuration (`None` when the
         section is omitted).
+      outfeed: Optional outfeed line. `None` keeps the machine tending cycle.
   """
 
   cell_name: str
@@ -534,6 +614,7 @@ class AppConfig:
   machine: MachineConfig | None = None
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
   door: DoorConfig | None = None
+  outfeed: OutfeedConfig | None = None
 
   @property
   def pick_touchdown(self) -> Touchdown:
@@ -630,6 +711,10 @@ def _construct_section(
       f"'{section_name}' of {file_path}"
     )
 
+  if section_name == "vision" and section_dict.get("registration") is not None:
+    section_dict["registration"] = PoseEstimatorRegistration(
+      **section_dict["registration"]
+    )
   if section_name == "vision" and isinstance(
     section_dict.get("sensor_ids"), list
   ):
@@ -706,6 +791,34 @@ def _construct_door_markers(
   return tuple(markers)
 
 
+def _load_outfeed(
+  raw_data: dict[str, Any], file_path: pathlib.Path
+) -> OutfeedConfig | None:
+  """Reads the optional `outfeed` section: a non-empty list of spots."""
+  section = raw_data.get("outfeed")
+  if section is None:
+    return None
+  spots = section.get("spots") if isinstance(section, dict) else None
+  if not isinstance(spots, list) or not spots:
+    raise KeyError(
+      f"Section 'outfeed' of {file_path} needs a non-empty 'spots' list"
+    )
+  required = {f.name for f in dataclasses.fields(OutfeedSpot)}
+  for index, spot in enumerate(spots):
+    missing = required - set(spot) if isinstance(spot, dict) else required
+    if missing:
+      raise KeyError(
+        f"Missing required configuration field(s) {sorted(missing)} in "
+        f"outfeed spot {index} of {file_path}"
+      )
+  return OutfeedConfig(
+    spots=tuple(
+      OutfeedSpot(**{k: spot[k] for k in required}) for spot in spots
+    ),
+    transit_frame=section.get("transit_frame"),
+  )
+
+
 def load_app_config(path: str | pathlib.Path) -> AppConfig:
   """Loads and strictly validates an AppConfig from a YAML or JSON configuration file.
 
@@ -744,6 +857,8 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     else None
   )
 
+  outfeed_config = _load_outfeed(raw_data, file_path)
+
   return AppConfig(
     cell_name=str(raw_data["cell_name"]),
     robot=_construct_section(RobotConfig, raw_data, "robot", file_path),
@@ -754,4 +869,5 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     cycle=_construct_section(CycleConfig, raw_data, "cycle", file_path),
     grasp=grasp_config,
     door=door_config,
+    outfeed=outfeed_config,
   )

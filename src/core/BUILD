@@ -39,6 +39,22 @@ py_library(
 )
 
 py_library(
+    name = "drop_off",
+    srcs = ["drop_off.py"],
+)
+
+py_library(
+    name = "outfeed",
+    srcs = ["outfeed.py"],
+    deps = [":drop_off"],
+)
+
+py_library(
+    name = "grasp_math",
+    srcs = ["grasp_math.py"],
+)
+
+py_library(
     name = "infeed",
     srcs = ["infeed.py"],
     deps = [
@@ -64,7 +80,10 @@ py_library(
     srcs = ["__init__.py"],
     deps = [
         ":config",
+        ":drop_off",
+        ":grasp_math",
         ":infeed",
+        ":outfeed",
         ":tray",
         ":types",
         ":workcell",

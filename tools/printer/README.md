@@ -26,7 +26,7 @@ motion (about 12 s of swing to 135 deg, about 30 s for the whole behavior). The
 tree falls back to shorter arcs (114, from 115, then 90 and 60 deg) when the target cannot be
 planned; the arm's reach ends near 145 deg. A straight Cartesian (`LINEAR`)
 swing would stop near 60 deg, where the gripper passes over the arm's base axis
-(`research/HANDOFF.md` 5e.12). The printer is anchored to `rebot_ground` and
+(`research/HANDOFF.md` 5f.12). The printer is anchored to `rebot_ground` and
 stands in line with the arm at d 0.80.
 
 ### The behavior is built from skills
@@ -54,7 +54,7 @@ running it, but still needs a deployment to read the installed skills; `--no_run
 and the bar's `crank_pivot` angle into the belief world, for a live RViz;
 `--rate_hz`, `--min_change_deg`, `--duration`) and `control_door` (`--action
 open|close|set|status`, `--theta_deg`, `--reset_sim`). Design and results:
-`research/HANDOFF.md` 5e.
+`research/HANDOFF.md` 5f.
 
 ### Step by step
 

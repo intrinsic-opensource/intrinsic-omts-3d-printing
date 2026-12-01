@@ -8,7 +8,7 @@ This repository adapts OMTS (Open Machine Tending Solution), a reference machine
 
 ## Current direction
 
-The `research` branch is adapting OMTS into a 3D-printer-tending solution with a low-cost Seeed reBot Arm. ICON support for the arm is expected from Intrinsic Core, and the hardware target is an NVIDIA Jetson (ARM64). Work is in simulation, with a Prusa Core One model in the cell; the target printer is undecided. How to run the reBot cell: `research/REBOT_OMTS_APP.md`. Plan, decisions and open questions: `research/HANDOFF.md` (milestone plan in §5). Printer-side design (plate-layout localization, grasp planning, camera checks): `research/PRINTER_UNLOADING.md`. The `feat/printer-door` line adds door opening in simulation (marker id 1, D handle with a turning bar, a skills-only behavior tree (`ai.omts.generate_arc_frames` plus core skills; `tools/printer/open_door_bt`) opening it to 135 deg, printer at d 0.80 anchored to `rebot_ground`, `tools/printer/demo_open_door.sh`; `research/HANDOFF.md` 5e); real-printer behavior is unverified.
+The `research` branch is adapting OMTS into a 3D-printer-tending solution with a low-cost Seeed reBot Arm. ICON support for the arm is expected from Intrinsic Core, and the hardware target is an NVIDIA Jetson (ARM64). Work is in simulation, with a Prusa Core One model in the cell; the target printer is undecided. How to run the reBot cell: `research/REBOT_OMTS_APP.md`. Plan, decisions and open questions: `research/HANDOFF.md` (milestone plan in §5). Printer-side design (plate-layout localization, grasp planning, camera checks): `research/PRINTER_UNLOADING.md`. The `feat/printer-door` line adds door opening in simulation (marker id 1, D handle with a turning bar, a skills-only behavior tree (`ai.omts.generate_arc_frames` plus core skills; `tools/printer/open_door_bt`) opening it to 135 deg, printer at d 0.80 anchored to `rebot_ground`, `tools/printer/demo_open_door.sh`; `research/HANDOFF.md` 5f); real-printer behavior is unverified.
 
 ## Workflow
 
@@ -53,7 +53,7 @@ bazel run //src:omts_app -- --address=localhost:17080 --config=configs/omts/app_
   [--num_cycles=N] [--simulation_mode=fast_preview]
 ```
 
-The pose estimator must be registered (`//tools/pose_estimation:register_using_train_service`, see README §5.3) before `omts_app` can do vision-guided picks. Other operational tools (jogging, gripper, machine I/O, calibration, `inspect_world`) are listed in `tools/README.md`.
+The pose estimator must be registered before `omts_app` can do vision-guided picks (`//tools/pose_estimation:register_using_train_service`, see README §5.3). The reBot cell registers it itself: its config has a `vision.registration` section, which makes the perception step call the `ai.omts.register_pose_estimator` skill (`skills/perception/`). Other operational tools (jogging, gripper, machine I/O, calibration, `inspect_world`) are listed in `tools/README.md`.
 
 CI runs `bazel build --nobuild //...` (analysis only, since full compile does not fit on a GitHub runner) plus `bazel test //tests/...`. Analysis catches stale `@intrinsic-core` labels and missing deps, so run it locally after changing BUILD files or bumping Intrinsic Core.
 
