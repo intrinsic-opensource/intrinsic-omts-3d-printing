@@ -227,6 +227,30 @@ class PlanCuboidGraspTest(absltest.TestCase):
     self.assertEqual(
       _error_code(world, _params(grasp_frame_name="")), skill.INVALID_INPUT
     )
+    # NaN passes a plain `<` check, so each number is tested to be finite.
+    nan, inf = float("nan"), float("inf")
+    for overrides in (
+      dict(approach_offset_z=nan),
+      dict(approach_offset_z=inf),
+      dict(min_safe_z=nan),
+      dict(approach_tilt_degrees=nan),
+    ):
+      self.assertEqual(
+        _error_code(world, _params(**overrides)),
+        skill.INVALID_INPUT,
+        overrides,
+      )
+    # A pose with a non-finite number cannot be built in Python, so it is set
+    # on the request, as a caller could.
+    for field, value in (
+      ("position.x", nan),
+      ("position.z", inf),
+      ("orientation.x", nan),
+    ):
+      params = _params()
+      message, name = field.split(".")
+      setattr(getattr(params.camera_t_target, message), name, value)
+      self.assertEqual(_error_code(world, params), skill.INVALID_INPUT, field)
     unset = _params()
     unset.ClearField("camera_t_target")
     self.assertEqual(_error_code(world, unset), skill.INVALID_INPUT)

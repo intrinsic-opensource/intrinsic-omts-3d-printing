@@ -270,7 +270,13 @@ class ConfigureCellTest(absltest.TestCase):
     for kwargs in (
       dict(printer_distance_m=0.0),
       dict(printer_distance_m=590.0),
+      # Past the reach the arm has (research/HANDOFF.md section 5d).
+      dict(printer_distance_m=0.8),
+      dict(printer_distance_m=float("nan")),
       dict(camera_offset_m=point_pb2.Point(x=70.0, y=0.0, z=0.0)),
+      # NaN passes a plain `abs(v) > limit` check.
+      dict(camera_offset_m=point_pb2.Point(x=float("nan"), y=0.0, z=0.0)),
+      dict(camera_offset_m=point_pb2.Point(x=0.07, y=float("inf"), z=0.0)),
       dict(view_frame=""),
     ):
       self.assertEqual(_code(world, **kwargs), skill.INVALID_INPUT)
@@ -369,6 +375,8 @@ class ConfigureCellTest(absltest.TestCase):
       dict(part_half_height_m=0.0),
       dict(part_half_height_m=1.5),
       dict(grasp_depth_m=0.5),
+      dict(grasp_depth_m=float("nan")),
+      dict(bearing_degrees=float("nan")),
       dict(place_frame="x", pre_place_frame="x"),
       dict(approach_frame=""),
     ):
@@ -492,6 +500,9 @@ class ConfigureCellTest(absltest.TestCase):
       ),
       dict(target=self._target(bed_top_in_printer_m=point_pb2.Point(x=143.0))),
       dict(target=self._target(object_name="test_benchy"), parked=[parked]),
+      # The cell's own objects are not parts to place or park.
+      dict(target=self._target(object_name="printer")),
+      dict(target=self._target(object_name="root")),
       dict(
         parked=[
           pb.ParkedObject(
@@ -501,6 +512,13 @@ class ConfigureCellTest(absltest.TestCase):
       ),
     ):
       self.assertEqual(_code(world, **kwargs), skill.INVALID_INPUT, kwargs)
+    for name in ("printer", "orbbec_camera", "rebot", "gripper", "root"):
+      parked_own = pb.ParkedObject(
+        object_name=name, position_m=point_pb2.Point(x=-0.85)
+      )
+      self.assertEqual(
+        _code(world, parked=[parked_own]), skill.INVALID_INPUT, name
+      )
     self.assertEmpty(world.batches)
 
   def test_a_missing_part_or_parked_object_is_an_error(self):
