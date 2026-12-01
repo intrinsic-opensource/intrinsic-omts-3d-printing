@@ -38,6 +38,18 @@ limitations under the License.
             <size>0.04 0.04 0.03</size>
           </box>
         </geometry>
+        <!-- Softer contact than Intrinsic's default (kp 1e12, kd 1), which
+             Gazebo's Bullet engine applies and which ejects a part set down on a
+             support. The same values go on every body that meets the part; see
+             tools/models/README.md. -->
+        <surface>
+          <contact>
+            <bullet>
+              <kp>100000</kp>
+              <kd>100</kd>
+            </bullet>
+          </contact>
+        </surface>
       </collision>
     </link>
   </model>
