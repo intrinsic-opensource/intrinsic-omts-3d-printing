@@ -307,9 +307,10 @@ bazel run //src:omts_app -- --address=localhost:17080 \
 With `--apply`, the whole change is made on the running cell by the
 `ai.omts.configure_cell` skill (`skills/cell/`), in one update: the printer, the
 camera mount, the view (so the camera sees the bed as before), A's frames, the
-part on the bed and the parked parts. In simulation it also brings Gazebo to
-that world. Nothing is written but `app_config.yaml`, and there is no
-`apply_scene_updates` or `register.sh` step:
+part on the bed and the parked parts. It also brings Gazebo to that world, and
+refuses a cluster that is not simulated, since it rewrites the belief world.
+Nothing is written but `app_config.yaml`, and there is no `apply_scene_updates`
+or `register.sh` step:
 
 ```bash
 bazel run //research/tools:configure_cell -- --out /tmp/cell --apply \
