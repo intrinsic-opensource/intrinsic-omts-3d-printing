@@ -1443,6 +1443,43 @@ again if ICON support for the reBot does not materialize or another arm is consi
   preferably open hardware. Accuracy has no fixed requirement; the gripper's
   sideways slack and its margin above the bed set it.
 
+### 6.4 Simulated contact stiffness after the intrinsic-core bump (2026-12-01)
+
+After the bump to `d8fa43c` (merge of upstream OMTS, 2026-11-30) a part set down
+in the cell popped 3-11 mm when the gripper opened, slid up to 22 mm, and after
+a world reset sat 4.5 cm from its pose, turned about 100 degrees. On the old pin
+(`50927e35`) the same cell, config and models did none of that: pops under
+0.2 mm, slides of 6-9 mm (the press travel), the part exactly where reset put it.
+
+* **Cause.** intrinsic-core `fb7b991d` (2026-11-05) moved each simulated
+  collision's contact kp/kd from `<ode>` to `<bullet>`, in the world writer
+  (`intrinsic/simulation/world/world_to_sdf.cc`) and in the SDF import. The
+  simulator runs Bullet Featherstone, which ignored the `<ode>` values, so they
+  never took effect. Since the change every collision gets Intrinsic's default
+  kp 1e12, kd 1, a very stiff contact that ejects a part that touches or
+  overlaps its support. Found by diffing the simulator source of the two pins
+  and testing: with `<ode>` written again on the new pin, the cell behaved as on
+  the old pin (5 cycles).
+* **Fix kept.** An explicit `<surface><contact><bullet>` with kp 1e5 N/m,
+  kd 100 N s/m (about critical damping for the 20 g part) on the printed part,
+  the printer's bed, the ground and both fingers. The generator
+  `tools/models:urdf_to_sdf` writes it for the fingers (`--collision_contact`,
+  `models/rebot_b601_rs_gripper/finger_contact.json`). Setting only some of the
+  bodies is not enough: the part alone cut the pops to 2-4 mm, and leaving out
+  the fingers gave a failed run. Measured over 10 cycles: pops 0.1-0.5 mm at A
+  and 0.3-1 mm on the bed, slides 6.7-8.4 mm, the part where reset puts it.
+  kp and kd are not tuned beyond this one choice.
+* **Not fixed.** About 1 bed release in 10 still drags the part (a 13 mm and a
+  26 mm slide in 20 releases; the finger controllers still run separately, see
+  `feature_requests/mimic_joints.md`). The alternative tried, a patch to the
+  world writer that restores `<ode>` (branch `exp/revert-bullet-contact`), was
+  cleaner (no outliers in 5 cycles) but changes every cell's contact behaviour.
+* **A separate weakness.** `randomize_placement_frame` builds each new return yaw
+  from the frame's current rotation, so the yaw takes a random walk over the
+  cycles (0 to -13 degrees in one 10-cycle run, against a commanded +/-5). When
+  it and the position draw land badly the retract from the bed fails with
+  `gripper_end` against `printer.base_link` (one run failed in cycle 2).
+
 ## 7. Unverified Items
 
 Check these before building on them.
