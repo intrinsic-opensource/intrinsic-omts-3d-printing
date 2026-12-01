@@ -7,10 +7,11 @@ and hardware/service configuration manifests (`.textproto`).
 
 | Directory | Cell / Scope | Description |
 | :--- | :--- | :--- |
-| [`common/`](common/) | Shared across cells | Asset manifests and service configs shared by all cells (`flowstate_ros_bridge`, `hande_gripper_service`, `orbbec_gemini_driver`). |
+| [`common/`](common/) | Shared across cells | Asset manifests and service configs shared by all cells (`flowstate_ros_bridge`, `hande_gripper_service`, `moveit_planning_service`, `orbbec_gemini_driver`), and the `antipodal_mesh` gripper catalogue (`grippers.yaml`). |
 | [`omts/`](omts/) | Production OMTS Cell | UR5e arm, Robotiq Hand-E gripper, Orbbec Gemini 335Le camera, and a 3D printer (`printer.updates.pbtxt`) where upstream's CNC enclosure and Schunk vise stood; those were removed from this cell. `app_config.yaml` still describes the CNC machine and vise frames. Selected by default (`--//:setup=omts`). |
 | [`rebot/`](rebot/) | reBot printer-tending cell | Seeed reBot Arm B601-RS, its pinch gripper, an Orbbec Gemini 335Le on the wrist, and a Prusa Core One printer model, deployed by `//:rebot_solution` (simulation). `app_config.yaml` runs it with `omts_app`; see [`research/REBOT_OMTS_APP.md`](../research/REBOT_OMTS_APP.md). |
 | [`lab_bb_01/`](lab_bb_01/) | Lab BB-01 Cell | UR3e arm, Robotiq Hand-E gripper, Orbbec Gemini 335Le camera, CAW enclosure, without CNC machine/vise hardware. Selected via `--//:setup=lab_bb_01`. |
+| [`lab_bb_01_objects/`](lab_bb_01_objects/) | Lab BB-01 mesh grasping demo | Scene updates for the simulation-only `banana` and `bracket` workpieces, which replace the raw stock (`--//:workpiece`). See [`src/grasping/`](../src/grasping/README.md). |
 | [`kr_10/`](kr_10/) | KUKA KR10 (Stub) | Placeholder ICON config for KUKA KR10; not wired into `//:omts_solution`. |
 
 ## Configuration File Types
@@ -20,9 +21,9 @@ and hardware/service configuration manifests (`.textproto`).
   part/frame names, gripper parameters, optional CNC machine DIO pin/joint
   mappings, vision estimator settings, scene frame names, and cycle forces/timeouts.
   The optional `grasp:` section selects the grasp planning backend
-  (`cuboid_center`, the default when omitted, or `moveit`); its `moveit_*`
-  fields are only relevant when the `moveit` planner is selected, to tune the MoveIt
-  backend, and are ignored otherwise.
+  (`cuboid_center`, the default when omitted, `moveit`, or the simulation-only
+  `antipodal_mesh`); its `moveit_*` and `antipodal_mesh_*` fields tune those
+  backends and are ignored otherwise.
 * **`*.updates.pbtxt`**: `ObjectWorldUpdates` protos defining kinematic tree
   attachments (e.g. mounting `gripper` and `orbbec_camera` to `ur_module/flange`),
   robot base alignment, fixture poses, named scene frames (`view`,
@@ -30,6 +31,10 @@ and hardware/service configuration manifests (`.textproto`).
   and cell-specific joint application limits
   (`omts/ur_module.limits.updates.pbtxt`).
   Can be applied live via `bazel run //tools/world:apply_scene_updates`.
-* **`*.textproto`**: Service configurations for ICON realtime control
-  (`icon_config.textproto`), UR hardware module (`ur_module_config.textproto`),
-  and Orbbec camera driver (`gemini_device_config.textproto`).
+* **`*.textproto`**: Shared `ServiceManifest` definitions
+  (`common/*_manifest.textproto`) for imported service bundles, plus per-cell
+  service configurations for ICON realtime control (`icon_config.textproto`), UR
+  hardware module (`ur_module_config.textproto`), Orbbec camera driver
+  (`gemini_device_config.textproto`), and MoveIt planning service
+  (`lab_bb_01/moveit_planning_service_config.textproto`; `omts` uses the
+  bundle's default config).

@@ -82,6 +82,55 @@ py_test(
 )
 
 py_test(
+    name = "test_grasp_candidates",
+    srcs = ["test_grasp_candidates.py"],
+    deps = [
+        "//src/grasping:candidates",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_antipodal_mesh_plan_grasp",
+    srcs = ["test_antipodal_mesh_plan_grasp.py"],
+    deps = [
+        "//src/core:config",
+        "//src/hardware:antipodal_mesh_grasp_planner",
+        "//src/skills/antipodal_mesh_plan_grasp",
+        "//src/skills/antipodal_mesh_plan_grasp:antipodal_mesh_plan_grasp_py_pb2",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_service_py_pb2",
+        "@intrinsic_apis//intrinsic/geometry/proto/v1:inline_geometry_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_mesh_workpieces",
+    srcs = ["test_mesh_workpieces.py"],
+    data = [
+        "//configs:all_configs",
+        "//models/banana:banana_filegroup",
+        "//models/bracket:bracket_filegroup",
+        "//models/raw_stock_2x3x5:raw_stock_2x3x5_filegroup",
+    ],
+    deps = [
+        "//src/core:config",
+        "//src/grasping:candidates",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
+    ],
+)
+
+py_test(
     name = "test_tray",
     srcs = ["test_tray.py"],
     deps = [
@@ -207,7 +256,7 @@ py_test(
         "//tools/jogging:store_frame_lib",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -265,7 +314,7 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -283,7 +332,9 @@ py_test(
 py_test(
     name = "test_world_configs",
     srcs = ["test_world_configs.py"],
-    data = ["//configs:all_configs"],
+    data = [
+        "//configs:all_configs",
+    ],
     deps = [
         ":hal_adio_part_config_py_pb2",
         ":hal_arm_part_config_py_pb2",
@@ -291,14 +342,15 @@ py_test(
         ":hardware_module_config_py_pb2",
         ":ur_module_config_py_pb2",
         "//src/core:config",
+        "//third_party/intrinsic_moveit/proto:moveit_planning_service_py_pb2",
         "//tools/world:apply_scene_updates_lib",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/proto:nvidia_service_config_py_pb2",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/calibration:sample_calibration_poses_py_pb2",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
         "@intrinsic_apis//intrinsic/assets/services/proto:service_manifest_py_pb2",
         "@intrinsic_apis//intrinsic/icon/server/config:icon_main_config_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:camera_config_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -309,8 +361,8 @@ py_test(
         "//tools/calibration:calibrate_camera_lib",
         "//tools/world:apply_scene_updates_lib",
         "@com_google_absl_py//absl/testing:absltest",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:camera_to_robot_calibration_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -330,8 +382,8 @@ py_test(
         "//tools/calibration:update_robot_kinematics_lib",
         "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@com_google_absl_py//absl/testing:absltest",
-        "@intrinsic-core//intrinsic/world/service/robot_calibration:robot_update_service_py_pb2",
-        "@intrinsic-core//intrinsic/world/service/robot_calibration:robot_update_service_py_pb2_grpc",
+        "@intrinsic-core//intrinsic_runtime/intrinsic/world/service/robot_calibration:robot_update_service_py_pb2",
+        "@intrinsic-core//intrinsic_runtime/intrinsic/world/service/robot_calibration:robot_update_service_py_pb2_grpc",
     ],
 )
 
@@ -362,6 +414,15 @@ py_test(
         "//src/utils:script_utils",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+    ],
+)
+
+py_test(
+    name = "test_inspect_world",
+    srcs = ["test_inspect_world.py"],
+    deps = [
+        "//tools/world:inspect_world_lib",
+        "@com_google_absl_py//absl/testing:absltest",
     ],
 )
 

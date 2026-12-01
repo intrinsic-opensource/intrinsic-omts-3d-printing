@@ -3,6 +3,16 @@ load("@intrinsic-core//bazel:python.bzl", "py_library")
 package(default_visibility = ["//visibility:public"])
 
 py_library(
+    name = "antipodal_mesh_grasp_planner",
+    srcs = ["antipodal_mesh_grasp_planner.py"],
+    deps = [
+        ":grasping",
+        "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+    ],
+)
+
+py_library(
     name = "grasping",
     srcs = ["grasping.py"],
     deps = [
@@ -14,6 +24,7 @@ py_library(
     name = "grasp_planners",
     srcs = ["grasp_planners.py"],
     deps = [
+        ":antipodal_mesh_grasp_planner",
         ":grasping",
         "//src/core:config",
         "//src/core:types",
@@ -31,7 +42,6 @@ py_library(
         "//src/utils:math_utils",
         "@intrinsic-core//intrinsic/manipulation/skills/force:move_to_contact_proto_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
         "@intrinsic_apis//intrinsic/math/proto:point_py_pb2",
         "@intrinsic_apis//intrinsic/math/proto:pose_py_pb2",
         "@intrinsic_apis//intrinsic/math/proto:quaternion_py_pb2",
@@ -40,6 +50,7 @@ py_library(
         "@intrinsic_apis//intrinsic/world/proto:collision_action_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:collision_settings_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -63,8 +74,8 @@ py_library(
         "//src/utils:math_utils",
         "//src/utils:script_utils",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 

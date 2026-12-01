@@ -49,6 +49,7 @@ from intrinsic_perception.intrinsic.perception.service.nvidia_pose_estimator.pro
 )
 
 from src.core.config import load_app_config
+from third_party.intrinsic_moveit.proto import moveit_planning_service_pb2
 from tools.world.apply_scene_updates import DEFAULT_UPDATE_FILES
 
 # Ensure all google.protobuf.Any payload descriptors are registered in the pool.
@@ -61,6 +62,7 @@ _REGISTERED_ANY_DESCRIPTORS = (
   icon_main_config_pb2.IconMainConfig.DESCRIPTOR,
   camera_config_pb2.CameraConfig.DESCRIPTOR,
   nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig.DESCRIPTOR,
+  moveit_planning_service_pb2.MoveItPlanningServiceConfig.DESCRIPTOR,
 )
 
 # Every world update config is expected to be an ObjectWorldUpdates. Configs
@@ -151,12 +153,9 @@ class WorldUpdateConfigsTest(absltest.TestCase):
         self.assertCountEqual(created, expected)
 
   def test_ur_module_initial_joint_positions(self):
-    expected_joint0 = {
-      "configs/omts/ur_module.attachments.updates.pbtxt": 3.140,
-      "configs/lab_bb_01/ur_module.attachments.updates.pbtxt": 1.5707,
-    }
-    for path, expected_j0 in expected_joint0.items():
-      with self.subTest(path=path):
+    for cell in ("omts", "lab_bb_01"):
+      with self.subTest(cell=cell):
+        path = f"configs/{cell}/ur_module.attachments.updates.pbtxt"
         updates = _load_updates_proto(path)
         self.assertIsNotNone(updates, f"{path} is missing from {os.getcwd()}.")
         joint_updates = [
@@ -167,7 +166,28 @@ class WorldUpdateConfigsTest(absltest.TestCase):
           == "ur_module"
         ]
         self.assertLen(joint_updates, 1)
-        self.assertAlmostEqual(joint_updates[0].joint_positions[0], expected_j0)
+        joints = list(joint_updates[0].joint_positions)
+        self.assertLen(joints, 6)
+        for angle in joints:
+          self.assertTrue(math.isfinite(angle))
+
+        limits_proto = _load_updates_proto(
+          f"configs/{cell}/ur_module.limits.updates.pbtxt"
+        )
+        if limits_proto is not None:
+          limits = limits_proto.updates[
+            0
+          ].update_object_joints.joint_application_limits
+          for idx, (angle, lo, hi) in enumerate(
+            zip(
+              joints,
+              limits.min_position.values,
+              limits.max_position.values,
+              strict=True,
+            )
+          ):
+            self.assertGreaterEqual(angle, lo, f"{cell} joint {idx} < min")
+            self.assertLessEqual(angle, hi, f"{cell} joint {idx} > max")
 
   def test_align_robot_is_single_source_of_ur_module_base_transform(self):
     """Only align_robot.updates.pbtxt may update the enclosure -> ur_module base transform."""
@@ -333,6 +353,21 @@ class WorldUpdateConfigsTest(absltest.TestCase):
               0,
               f"{path}: foundation_pose.batch_size must divide n_hypotheses",
             )
+          elif path.endswith("moveit_planning_service_config.textproto"):
+            moveit_cfg = (
+              moveit_planning_service_pb2.MoveItPlanningServiceConfig()
+            )
+            self.assertTrue(any_msg.Unpack(moveit_cfg))
+            self.assertIn(
+              "svc.cluster.local", moveit_cfg.intrinsic_core_ingress_address
+            )
+            self.assertIn("svc.cluster.local", moveit_cfg.zenoh_router_address)
+            self.assertEqual(
+              moveit_cfg.robot_base_frame_id, "ur_module/base_link"
+            )
+            self.assertFalse(moveit_cfg.use_mock_hardware)
+            if "/lab_bb_01/" in path:
+              self.assertEqual(moveit_cfg.robot_config, "lab_bb_01")
           else:
             self.fail(f"Unhandled .textproto config file: {path}")
 

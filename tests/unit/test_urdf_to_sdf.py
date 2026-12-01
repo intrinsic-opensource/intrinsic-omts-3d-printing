@@ -258,6 +258,58 @@ class ConvertTest(absltest.TestCase):
     )
     self.assertEqual(urdf_to_sdf.load_collision_boxes(None), {})
 
+  def test_collision_contact_adds_a_surface_to_every_collision_of_the_link(
+    self,
+  ):
+    box = urdf_to_sdf.CollisionBox((0, 0, 0, 0, 0, 0), (1, 1, 1))
+    model = self._convert(
+      collision_boxes={"arm": [box, box]},
+      collision_contact={"arm": urdf_to_sdf.ContactStiffness(1e5, 100)},
+    )
+    collisions = model.findall("link[@name='arm']/collision")
+    self.assertLen(collisions, 2)
+    for collision in collisions:
+      self.assertEqual(
+        collision.find("surface/contact/bullet/kp").text, "100000"
+      )
+      self.assertEqual(collision.find("surface/contact/bullet/kd").text, "100")
+      # The surface follows the geometry, as in the SDF spec's examples.
+      self.assertEqual(
+        [child.tag for child in collision], ["pose", "geometry", "surface"]
+      )
+
+  def test_collision_contact_covers_mesh_collisions_and_only_its_links(self):
+    model = self._convert(
+      collision_contact={"arm": urdf_to_sdf.ContactStiffness(1e5, 100)}
+    )
+    arm = model.find("link[@name='arm']/collision")
+    self.assertIsNotNone(arm.find("surface/contact/bullet/kp"))
+    for link in model.findall("link"):
+      if link.get("name") == "arm":
+        continue
+      for collision in link.findall("collision"):
+        self.assertIsNone(collision.find("surface"))
+
+  def test_without_collision_contact_no_surface_is_written(self):
+    model = self._convert()
+    self.assertIsNone(model.find("link/collision/surface"))
+
+  def test_collision_contact_links_must_be_in_model(self):
+    with self.assertRaises(ValueError):
+      self._convert(
+        exclude_links=["arm"],
+        collision_contact={"arm": urdf_to_sdf.ContactStiffness(1e5, 100)},
+      )
+
+  def test_load_collision_contact(self):
+    path = self.src / "contact.json"
+    path.write_text(json.dumps({"arm": {"kp": 100000, "kd": 100}}))
+    self.assertEqual(
+      urdf_to_sdf.load_collision_contact(str(path)),
+      {"arm": urdf_to_sdf.ContactStiffness(100000.0, 100.0)},
+    )
+    self.assertEqual(urdf_to_sdf.load_collision_contact(None), {})
+
 
 if __name__ == "__main__":
   absltest.main()

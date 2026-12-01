@@ -141,8 +141,7 @@ OMTS adheres to clean separation of concerns:
 #### GitHub release artifacts
 
 During the build, Bazel automatically downloads the following prebuilt bundles
-and model weights from this repository's GitHub Releases (configured in
-[`MODULE.bazel`](MODULE.bazel)):
+from GitHub Releases (configured in [`MODULE.bazel`](MODULE.bazel)):
 
 - `flowstate_ros_bridge.bundle.tar`: Prebuilt service of
   [`flowstate_ros_bridge`](https://github.com/intrinsic-ai/sdk-ros/tree/main/flowstate_ros_bridge).
@@ -151,15 +150,20 @@ and model weights from this repository's GitHub Releases (configured in
 - `hand_e_gripper_cmd_skill.bundle.tar`: Prebuilt Robotiq Hand-E control skill.
 - `orbbec_gemini_driver.bundle.tar`: Prebuilt driver service of
   [`flowstate_orbbec`](https://github.com/intrinsic-ai/intrinsic-ros-camera-drivers/tree/main/flowstate_orbbec).
+- `moveit_planning_service.bundle.tar`: Prebuilt MoveIt 2 & MoveIt Task
+  Constructor planning service (`ai.intrinsic.moveit_planning_service`) from
+  [`intrinsic-ai/intrinsic-moveit`](https://github.com/intrinsic-ai/intrinsic-moveit),
+  started automatically by `//:omts_solution` for both `omts` and `lab_bb_01`.
 - `moveit_plan_grasp_skill.bundle.tar`: Prebuilt MoveIt grasp planning skill
-  (`ai.intrinsic.moveit_plan_grasp_skill`). It is installed into every solution
-  so that `--grasp_planner=moveit` works without sideloading, but it only
-  executes once you have stood up the MoveIt planning service — see
+  (`ai.intrinsic.moveit_plan_grasp_skill`) from
+  [`intrinsic-ai/intrinsic-moveit`](https://github.com/intrinsic-ai/intrinsic-moveit).
+  Installed alongside `moveit_planning_service` so that `--grasp_planner=moveit`
+  works out of the box — see
   [§8 Optional integrations](#8-optional-integrations).
 
 ### 4. Build and run instructions
 
-#### 4.1. Build and install NVIDIA Pose Estimator model `DataAssets` (one-time per cluster)
+#### 4.1. Build NVIDIA Pose Estimator model `DataAssets` (one-time build)
 
 > [!NOTE]
 > For the reBot cell, follow the quick start in
@@ -170,10 +174,8 @@ and model weights from this repository's GitHub Releases (configured in
 
 The three perception model `DataAssets` (`foundationpose_models`,
 `foundationstereo_models`, and `sam3_models`) are tagged `manual` in
-`@intrinsic-core` and are not built by `//:omts_solution`. Build and install
-them onto the cluster **before** deploying `//:omts_solution` so that
-`nvidia_pose_estimator_service` resolves them when its instance is created (see
-the
+`@intrinsic-core` and are not built by `//:omts_solution`. Build the bundles
+once on the host before installing them onto the deployed cluster (see the
 [`nvidia_pose_estimator` README in `intrinsic-core`](https://github.com/intrinsic-ai/intrinsic-core/blob/main/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/README.md)
 for architecture, TensorRT engine caching, and licensing details):
 
@@ -191,24 +193,7 @@ bazel build \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationpose_model_data_asset \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationstereo_model_data_asset \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:sam3_model_data_asset
-
-# 3. Install the three model DataAssets onto the cluster:
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationpose_model_data_asset.bundle.tar
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationstereo_model_data_asset.bundle.tar
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/sam3_model_data_asset.bundle.tar
 ```
-
-> [!NOTE]
-> If `//:omts_solution` was already deployed before installing or updating the
-> model `DataAssets`, recreate the service instance so it binds the newly
-> installed assets:
-> ```bash
-> inctl service delete --address=localhost:17080 nvidia_pose_estimator_service || true
-> inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
-> ```
 
 #### 4.2. Deploy the workcell solution
 
@@ -245,23 +230,51 @@ bazel run //:omts_solution -c opt --//:setup=lab_bb_01 -- --address=localhost:17
 > switching a running cluster between `real` and `sim`, stop the active solution
 > first (`inctl solution stop --address=localhost:17080`).
 
-#### 4.3. Register and verify workpiece pose estimator (required before running `omts_app`)
+#### 4.3. Install model `DataAssets` and recreate `nvidia_pose_estimator_service`
+
+Install the three prebuilt model `DataAssets` onto the running solution and
+recreate `nvidia_pose_estimator_service` so it binds the newly installed assets.
+
+> [!IMPORTANT]
+> This step **must** be run **after** deploying `//:omts_solution` (running
+> `inctl asset install` before a solution is deployed will fail) and must be
+> repeated every time after stopping the solution (`inctl solution stop`).
+
+```bash
+# Install the three model DataAssets onto the deployed solution:
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationpose_model_data_asset.bundle.tar
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationstereo_model_data_asset.bundle.tar
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/sam3_model_data_asset.bundle.tar
+
+# Recreate the service instance so it binds the newly installed model assets:
+inctl service delete --address=localhost:17080 nvidia_pose_estimator_service || true
+inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
+```
+
+#### 4.4. Register and verify workpiece pose estimator (required before running `omts_app`)
 
 Register and optionally verify the OMTS workpiece pose estimator using the CLI
 tools from `@intrinsic-core`:
 
 ```bash
-# Register the text-prompted pose estimator for the raw stock workpiece:
-bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service -- \
+# Register the text-prompted pose estimator for the raw stock workpiece
+# (if already registered and changing thresholds, uninstall it first via:
+#  inctl asset uninstall ai.intrinsic.raw_stock_2x3x5_estimator_text --address=localhost:17080):
+bazel run -c opt @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service -- \
   --address="localhost:17080" \
   --scene_object_id="ai.intrinsic.raw_stock_2x3x5" \
   --pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text" \
   --refinement_iters=5 \
-  --confidence_threshold=0.15 \
-  --visibility_threshold=0.15 \
+  --confidence_threshold=0.05 \
+  --visibility_threshold=0.05 \
   --text_prompt="cuboid"
 
-# Optionally verify pose detection directly against the live camera feed:
+# Optionally verify pose detection directly against the live camera feed
+# (wait 1-2 minutes after recreating the service / registering so model weights
+# finish loading on the GPU, otherwise the service will report unavailable):
 bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_pose_estimator:run_pose_estimation -- \
   --address="localhost:17080" \
   --service_name="nvidia_pose_estimator_service" \
@@ -269,7 +282,7 @@ bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc
   --pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text"
 ```
 
-#### 4.4. Run the OMTS application
+#### 4.5. Run the OMTS application
 
 Connect to the running deployment and execute the machine tending Behavior Tree:
 
@@ -299,7 +312,7 @@ bazel run //src:omts_app -- \
   --simulation_mode=fast_preview
 
 # Optionally, plan the infeed grasp with MoveIt instead of the built-in cuboid-center
-# heuristic (requires the MoveIt planning service, see §8):
+# heuristic (see §8):
 bazel run //src:omts_app -- \
   --address=localhost:17080 \
   --config="configs/omts/app_config.yaml" \
@@ -390,7 +403,12 @@ for full build and licensing details.
 ## 8. Optional integrations
 
 MoveIt grasp planning is an opt-in alternative to the built-in cuboid-center
-heuristic. The integration code is third-party and lives under
+heuristic, supporting both the default `omts` cell (`robot_config: "omts"`) and
+the `lab_bb_01` cell (`robot_config: "lab_bb_01"`, available in
+`intrinsic-moveit` `v0.1.0+`). `//:omts_solution` automatically deploys and
+configures both `ai.intrinsic.moveit_planning_service` and
+`ai.intrinsic.moveit_plan_grasp_skill` for the selected `--//:setup`. The
+integration code is third-party and lives under
 [`third_party/intrinsic_moveit/`](third_party/intrinsic_moveit/README.md); it is
 reachable two ways:
 
@@ -400,13 +418,8 @@ reachable two ways:
 - **Standalone**: the `moveit_plan_grasp_and_move` CLI tool, for bringing the
   integration up and debugging candidates outside a production cycle.
 
-> [!NOTE]
-> Until you have completed the [intrinsic-moveit](https://github.com/intrinsic-ai/intrinsic-moveit)
-> integration against your solution, `--grasp_planner=moveit` will fail at
-> runtime and the standalone tools will do nothing. The default
-> `--grasp_planner=cuboid_center` path is unaffected. See
-> [`third_party/intrinsic_moveit/README.md`](third_party/intrinsic_moveit/README.md)
-> for the prerequisites and the tool reference.
+See [`third_party/intrinsic_moveit/README.md`](third_party/intrinsic_moveit/README.md)
+for architecture details, optional RViz visualization, and the tool reference.
 
 ---
 
