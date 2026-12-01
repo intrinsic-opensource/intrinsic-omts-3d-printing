@@ -50,7 +50,7 @@ bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 --reset
 
 # Run the machine-tending app against a running deployment
 bazel run //src:omts_app -- --address=localhost:17080 --config=configs/omts/app_config.yaml \
-  [--num_cycles=N] [--simulation_mode=fast_preview]
+  [--num_cycles=N] [--simulation_mode=fast_preview] [--reset_sim]
 ```
 
 The pose estimator must be registered before `omts_app` can do vision-guided picks (`//tools/pose_estimation:register_using_train_service`, see README §5.3). The reBot cell registers it itself: its config has a `vision.registration` section, which makes the tree call the `ai.omts.register_pose_estimator` skill (`skills/perception/`) once, before the cycles and before the arm moves. Other operational tools (jogging, gripper, machine I/O, calibration, `inspect_world`) are listed in `tools/README.md`.

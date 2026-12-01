@@ -22,7 +22,7 @@ from unittest import mock
 import yaml
 from absl import app
 from absl.testing import absltest
-from intrinsic.solutions import execution
+from intrinsic.solutions import execution, worlds
 
 from src import main as omts_main
 from src.core.config import (
@@ -261,6 +261,36 @@ gripper:
       config=dio_cfg,
     )
     self.assertIsNone(mock_build_bt.call_args.kwargs["machine"])
+    mock_solution.executive.run.assert_called_once_with(
+      mock_tree, simulation_mode=None
+    )
+
+    # --reset_sim starts the run from the belief world, so Gazebo is reset to it
+    # first; without the flag the run does not name a start state at all.
+    mock_solution.executive.run.reset_mock()
+    mock_solution.is_simulated = True
+    omts_main.run_machine_tending_pipeline(
+      solution_address="localhost:17080",
+      config=dio_cfg,
+      simulation_mode=SimulationMode.FAST_PREVIEW,
+      reset_sim=True,
+    )
+    mock_solution.executive.run.assert_called_once_with(
+      mock_tree,
+      simulation_mode=execution.Executive.SimulationMode.FAST_PREVIEW,
+      start_from_world_state=worlds.EditWorldId.BELIEF,
+    )
+
+    # On a cluster that is not simulated the flag is ignored, with a warning.
+    mock_solution.executive.run.reset_mock()
+    mock_solution.is_simulated = False
+    with self.assertLogs(level="WARNING") as logs:
+      omts_main.run_machine_tending_pipeline(
+        solution_address="localhost:17080",
+        config=dio_cfg,
+        reset_sim=True,
+      )
+    self.assertIn("--reset_sim is ignored", logs.output[0])
     mock_solution.executive.run.assert_called_once_with(
       mock_tree, simulation_mode=None
     )
