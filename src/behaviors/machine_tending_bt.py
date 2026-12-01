@@ -57,6 +57,8 @@ def build_machine_tending_behavior_tree(
      release, world detachment, linear retract, and return to view frame.
   6. Wraps the cycle sequence in `bt.Loop` when `num_cycles > 1` (finite) or
      `num_cycles <= 0` (continuous).
+  7. If the vision adapter has a registration (the reBot cell), runs it once
+     before the loop, ahead of any arm motion.
 
   Args:
       robot: Robot controller adapter.
@@ -144,5 +146,15 @@ def build_machine_tending_behavior_tree(
     )
   else:
     root_node = cycle_sequence
+
+  # Once, before the arm moves: a failed registration (a training that can run
+  # for minutes, and is not worth retrying blindly) should not leave the arm at
+  # `view`, and it belongs to the run, not to each cycle.
+  registration = vision.build_registration_task()
+  if registration is not None:
+    root_node = bt.Sequence(
+      name="Register Pose Estimator, then Tend",
+      children=[registration, root_node],
+    )
 
   return bt.BehaviorTree(name=tree_name, root=root_node)
