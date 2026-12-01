@@ -50,8 +50,13 @@ bazel run //tools/models:urdf_to_sdf -- $COMMON \
 bazel run //tools/models:urdf_to_sdf -- $COMMON \
   --out_dir=models/rebot_b601_rs_gripper --model_name=rebot_b601_rs_gripper \
   --root_link=gripper_end \
-  --collision_boxes=models/rebot_b601_rs_gripper/finger_collision_boxes.json
+  --collision_boxes=models/rebot_b601_rs_gripper/finger_collision_boxes.json \
+  --collision_contact=models/rebot_b601_rs_gripper/finger_contact.json
 ```
+
+[`finger_contact.json`](../rebot_b601_rs_gripper/finger_contact.json) gives the
+fingers a contact stiffness of kp 1e5 N/m, kd 100 N s/m, the same as the part,
+the printer's bed and the ground (see `tools/models/README.md`).
 
 The fingers collide as boxes, not meshes:
 [`finger_collision_boxes.json`](../rebot_b601_rs_gripper/finger_collision_boxes.json)

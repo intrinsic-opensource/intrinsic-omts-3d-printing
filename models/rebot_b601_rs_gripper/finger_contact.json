@@ -1,0 +1,4 @@
+{
+  "gripper_left": {"kp": 100000, "kd": 100},
+  "gripper_right": {"kp": 100000, "kd": 100}
+}

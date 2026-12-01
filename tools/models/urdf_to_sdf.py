@@ -345,6 +345,25 @@ def load_collision_boxes(path: str | None) -> dict[str, list[CollisionBox]]:
     }
 
 
+@dataclasses.dataclass(frozen=True)
+class ContactStiffness:
+  """Contact stiffness `kp` (N/m) and damping `kd` (N s/m) of a link."""
+
+  kp: float
+  kd: float
+
+
+def load_collision_contact(path: str | None) -> dict[str, ContactStiffness]:
+  """Loads `{"link": {"kp": 100000, "kd": 100}}`."""
+  if not path:
+    return {}
+  with open(path) as f:
+    return {
+      link: ContactStiffness(kp=float(c["kp"]), kd=float(c["kd"]))
+      for link, c in json.load(f).items()
+    }
+
+
 def load_color_rules(path: str | None) -> list[ColorRule]:
   """Loads `[{"pattern", "rgba", "metallic"?, "roughness"?}, ...]` JSON."""
   if not path:
@@ -425,6 +444,7 @@ def convert(
   ik_solver: str | None = None,
   flange_link: str | None = None,
   collision_boxes: Mapping[str, Sequence[CollisionBox]] | None = None,
+  collision_contact: Mapping[str, ContactStiffness] | None = None,
 ) -> pathlib.Path:
   """Writes `<model_name>.sdf` and one GLB per link visual and collision.
 
@@ -451,6 +471,11 @@ def convert(
         replace that link's collision meshes. Use them where a mesh collides
         badly, such as gripper fingers: Gazebo approximates mesh collisions
         with convex hulls, which fill a finger's concave shape.
+      collision_contact: Contact stiffness by link name. It is written as an
+        explicit `<surface><contact><bullet>` on every collision of that link.
+        Intrinsic's world conversion otherwise gives every collision a very
+        stiff default (kp 1e12, kd 1) that Bullet applies, which makes parts
+        pop when set down on a support.
 
   Returns:
       Path of the written SDF file.
@@ -495,6 +520,10 @@ def convert(
   unknown = sorted(set(collision_boxes) - included)
   if unknown:
     raise ValueError(f"Collision box links {unknown} are not in the model.")
+  collision_contact = collision_contact or {}
+  unknown = sorted(set(collision_contact) - included)
+  if unknown:
+    raise ValueError(f"Collision contact links {unknown} are not in the model.")
   parent_joint = {j.find("child").get("link"): j.get("name") for j in joints}
 
   sdf = ET.Element("sdf", {"version": "1.9"})
@@ -543,6 +572,13 @@ def convert(
       write_glb(out_dir / file_name, parts)
       element = _sub(sdf_link, tag, name=f"{name}_{tag}")
       _sub(_sub(_sub(element, "geometry"), "mesh"), "uri", file_name)
+
+    if name in collision_contact:
+      contact = collision_contact[name]
+      for element in sdf_link.findall("collision"):
+        bullet = _sub(_sub(_sub(element, "surface"), "contact"), "bullet")
+        _sub(bullet, "kp", f"{contact.kp:g}")
+        _sub(bullet, "kd", f"{contact.kd:g}")
 
   for joint in joints:
     sdf_joint = _sub(
@@ -630,6 +666,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     default=None,
     help="Optional JSON of box collisions by link, replacing their meshes.",
   )
+  parser.add_argument(
+    "--collision_contact",
+    default=None,
+    help="Optional JSON of contact stiffness {kp, kd} by link.",
+  )
   args = parser.parse_args(argv)
 
   # `bazel run` starts in the runfiles tree; resolve relative paths against
@@ -650,6 +691,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     flange_link=args.flange_link,
     collision_boxes=load_collision_boxes(
       base / args.collision_boxes if args.collision_boxes else None
+    ),
+    collision_contact=load_collision_contact(
+      base / args.collision_contact if args.collision_contact else None
     ),
   )
   print(f"Wrote {sdf_path}")

@@ -33,6 +33,15 @@ in the link frame, which replace that link's collision meshes. Use it where a
 mesh collides badly: Gazebo approximates mesh collisions with a convex
 decomposition, which fills concave parts such as a gripper finger.
 
+`--collision_contact` takes a JSON file of contact stiffness by link,
+`{"link": {"kp": 100000, "kd": 100}}` (N/m and N s/m), and writes it as an
+explicit `<surface><contact><bullet>` on every collision of that link. Without
+it Intrinsic's world conversion gives every collision a very stiff default
+(kp 1e12, kd 1). Since intrinsic-core `fb7b991d` that default is applied by
+Gazebo's Bullet engine, and a part set down on, or slightly into, a support is
+then ejected. Give every body that meets the part the same softer stiffness:
+leaving one at the default still dominates its contacts.
+
 `--visual_cell_size` and `--collision_cell_size` (meters, defaults 0.5 mm and
 5 mm) trade mesh detail for file size. Color rules are a JSON list of
 `{"pattern", "rgba", "metallic", "roughness"}`, matched in order against each
