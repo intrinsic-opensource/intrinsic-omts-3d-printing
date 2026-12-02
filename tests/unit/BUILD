@@ -85,7 +85,13 @@ py_test(
 py_test(
     name = "test_door_model",
     srcs = ["test_door_model.py"],
-    data = ["//models/printer:3d_printer.sdf"],
+    data = [
+        "//configs:rebot/printer_door_test.updates.pbtxt",
+        "//models/printer:3d_printer.sdf",
+        "//models/printer:aruco_1.glb",
+        "//models/printer:door.obj",
+        "//models/rebot_b601_rs_gripper:rebot_b601_rs_gripper_meshes",
+    ],
     deps = [
         "//src/core:door",
         "@com_google_absl_py//absl/testing:absltest",

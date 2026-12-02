@@ -3,15 +3,19 @@
   <model name="3d_printer">
   <self_collide>false</self_collide>
     <link name="base_link">
+    <!-- An estimate: the 25 kg as a uniform box filling the bounding box of
+         the collision boxes below (0.416 x 0.4745 x 0.554 m), centred in it.
+         The real mass distribution is not measured (test_door_model). -->
     <inertial>
-         <mass>25.0</mass>
+        <pose>0.0 0.02525 0.277 0 0 0</pose>
+        <mass>25.0</mass>
         <inertia>
-          <ixx>1.20</ixx>
+          <ixx>1.108</ixx>
           <ixy>0.0</ixy>
           <ixz>0.0</ixz>
-          <iyy>1.10</iyy>
+          <iyy>1.000</iyy>
           <iyz>0.0</iyz>
-          <izz>1.30</izz>
+          <izz>0.830</izz>
         </inertia>
       </inertial>
       <visual name="visual">
@@ -213,11 +217,14 @@
     <geometry><mesh><uri>aruco_1.glb</uri></mesh></geometry>
   </visual>
 
-  <!-- The fixed half of the D handle (src/core/door.py HANDLE_*): two arms in
-       the door's plane, from the pane's free edge out to rounded corners 0.10 m
-       beyond it, so the pane is never between the robot and the bar at any door
-       angle. The bar between the corners is the link crank_handle, which turns
-       on the joint crank_pivot. The arms and corners share one colour; the turning bar is light blue. -->
+  <!-- The fixed half of the D handle (src/core/door.py HANDLE_*): two arms
+       parallel to the pane, their axes 8.5 mm in front of its outer face
+       (mounts bridge the gap), from the pane's free edge out to rounded
+       corners 0.10 m beyond it, so the pane is not between the robot's base
+       and the bar at any door angle (checked for the door-test layout). The
+       bar between the corners is the link crank_handle, which turns on the
+       joint crank_pivot. The arms and corners share one colour; the turning
+       bar is light blue. -->
   <visual name="handle_arm_top_v"><pose>-0.399 0.016 0.235 0 1.570796 0</pose>
     <geometry><cylinder><radius>0.006</radius><length>0.110</length></cylinder></geometry>
     <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
@@ -260,6 +267,15 @@
   <child>door_link</child>
   <axis>
     <xyz>0 0 1</xyz>
+    <!-- UNRESOLVED: the limits allow 0..180 deg of door angle, but the hinge
+         axis (0.174, 0.205) lies inside col_front_right_bezel, so the pane's
+         hinge end always overlaps the frame's boxes near the axis, enters
+         col_right_wall from 136.3 deg (q 0.762; the first overlap, found at
+         0.01 deg steps) and at 180 deg (q 0, the
+         default pose) lies 10.5 mm into col_right_wall, col_front_right_bezel
+         and col_top_front_header. self_collide is false, so Gazebo lets it
+         pass. Past about 136 deg the model is not physical, which is why the
+         door demo stops at 135 deg. Fixing it means moving the hinge outward. -->
     <limit>
       <lower>0.0</lower>
       <upper>3.14159</upper>
@@ -292,7 +308,7 @@
       </inertial>
       <visual name="bar_v">
         <pose>0 0 0 0 0 1.095</pose>
-        <geometry><box><size>0.040 0.016 0.120</size></box></geometry>
+        <geometry><box><size>0.040 0.016 0.100</size></box></geometry>
         <material><ambient>0.55 0.80 1.0 1</ambient><diffuse>0.55 0.80 1.0 1</diffuse></material>
       </visual>
       <collision name="bar_c">

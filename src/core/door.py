@@ -16,6 +16,8 @@
 
 theta is the door angle: 0 closed, 180 deg fully open. The SDF joint is
 q = pi - theta (closed = pi, open = 0); that convention lives only here.
+Past about 136 deg the model's pane runs into the frame's right wall
+(UNRESOLVED, see the door_hinge note in models/printer/3d_printer.sdf).
 Door-frame points are in door_link's frame at q = pi (door closed): x = 0 at
 the hinge, x < 0 toward the free edge, y out of the printer's front, z up.
 Printer-frame points are in the printer's base_link frame.
@@ -31,22 +33,30 @@ HINGE_IN_PRINTER: Vec = (0.174, 0.205, 0.279)
 # Hinge joint limits, radians.
 Q_LOWER = 0.0
 Q_UPPER = 3.14159
-# The D handle (models/printer/3d_printer.sdf): two arms in the door's plane run
+# The D handle (models/printer/3d_printer.sdf): two arms parallel to the pane run
 # from the pane's free edge out to rounded corners HANDLE_STANDOFF_M beyond it;
 # the straight vertical bar between the corners (the link crank_handle) turns
 # freely about its own axis on the joint crank_pivot. The door hinge is the
 # fixed axis: the arms swing the bar on a circle about it, and because the bar
 # turns, the gripper holding it never has to twist. Being beyond the free edge,
-# the bar is never behind the pane, whatever the door angle.
+# the bar is not behind the pane, seen from the robot's base, at any door angle
+# (tested for the door-test layout).
 PANE_EDGE_X = -0.354  # the pane's free edge, door frame
-HANDLE_STANDOFF_M = 0.10  # bar axis beyond the free edge
+# Bar axis beyond the free edge. The open gripper has little room around it
+# (offline box-separation check, real finger boxes and the gripper body's
+# bounding box, +-92 mm wide and +-40.7 mm tall; level radial approach,
+# door-test layout d 0.80): 7.5 mm to col_left_wall at the grasp, 8.1 mm to
+# the pane at 135 deg and 2.3 mm at 145 deg. A 7 mm sideways grasp error
+# leaves 0.5 mm at the grasp on one side and overlaps the pane by 4.7 mm at
+# 145 deg on the other. 0.08 m overlapped col_left_wall by 8.8 mm.
+HANDLE_STANDOFF_M = 0.10
 HANDLE_PLANE_Y = 0.016  # the D's plane, in front of the pane's outer face
 HANDLE_GRIP_Z = 0.175  # bar centre height; the top arm stays inside the mesh
 HANDLE_BAR_LENGTH_M = 0.100  # free bar length between the corners
 # The bar is a rectangular prism: its 0.040 m side lies along the approach at
-# the closed door (yaw about the bar axis, door frame; the door-test layout's
-# approach azimuth is about -26 deg in the world), so the fingers close across
-# the 0.016 m thickness.
+# the closed door, within 1 deg (yaw about the bar axis, door frame; the
+# approach is KNOB_APPROACH_AZ_DEG), so the fingers close across the 0.016 m
+# thickness.
 HANDLE_BAR_LONG_M = 0.040
 HANDLE_BAR_THIN_M = 0.016
 HANDLE_BAR_YAW_RAD = 1.095
@@ -69,21 +79,23 @@ GRIP_DEPTH_M = 0.015
 # Fixed tool orientation: level, azimuth in the world frame, the fingers
 # closing horizontally across the bar. The behavior tree's generate_arc_frames
 # skill points the tool from the robot's base at the grip point instead (the
-# bar turns, so the wrist need not).
-KNOB_APPROACH_AZ_DEG = -28.2
+# bar turns, so the wrist need not). The value is that radial azimuth at the
+# closed door in the door-test layout (printer at x 0.80, y -0.0064, yaw +90
+# deg; configs/rebot/printer_door_test.updates.pbtxt).
+KNOB_APPROACH_AZ_DEG = -26.3
 KNOB_APPROACH_PITCH_DEG = 0.0
 # Faces of the pane in the door frame (outer faces the robot).
 OUTER_FACE_Y = 0.0075
 # ArUco marker side (black square), meters: one big marker.
 MARKER_SIZE_M = 0.080
 
-# Marker frames in the door frame: origin on the face, OpenCV convention
+# The marker frame in the door frame: origin on the face, OpenCV convention
 # (x right and y down in the image, z into the marker) seen from the viewer.
 _OUTER_ROT: Mat = ((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, -1.0, 0.0))
-# id -> (position in the door frame, rotation, columns = marker axes). One
-# marker, big, top-left seen from the robot, clear of the hinge knuckles and the
-# pane's top edge (a 107 mm tile with its quiet zone). It identifies the printer
-# and gives the printer's pose as a whole.
+# id -> (position in the door frame, rotation, columns = marker axes). The
+# marker sits top-left seen from the robot, on the pane, clear of its top edge
+# (a 107 mm tile with its quiet zone). It identifies the printer and gives the
+# printer's pose as a whole.
 MARKERS: dict[int, tuple[Vec, Mat]] = {
   1: ((-0.090, OUTER_FACE_Y, 0.180), _OUTER_ROT),
 }

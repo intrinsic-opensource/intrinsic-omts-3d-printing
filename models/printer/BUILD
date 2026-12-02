@@ -4,10 +4,16 @@ load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/scene_objects/build_defs:s
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["3d_printer.sdf"])
+exports_files([
+    "3d_printer.sdf",
+    "aruco_1.glb",
+    "door.obj",
+])
 
 # layout=default: the printer where the committed cell has it. layout=door_test:
 # the printer 21 cm further from the robot (d 0.80), for the door tests.
+# layout and door only select world updates of //:rebot_solution; they have no
+# effect in //:omts_solution.
 string_flag(
     name = "layout",
     build_setting_default = "default",
@@ -41,11 +47,15 @@ config_setting(
     flag_values = {":door": "open"},
 )
 
-# hinge=held (default): Gazebo's position controller holds the door joint at
-# the angle the belief world gives it. hinge=passive: a Gazebo
-# JointStatePublisher plugin in the model replaces the default controller
-# (core world_object_plugin.cc), so the door turns freely under contact; belief
-# joint writes then no longer move it in Gazebo.
+# hinge=held (default): Core gives every revolute joint of a model without a
+# Gazebo joint plugin a position controller (world_object_plugin.cc), so
+# Gazebo holds both door_hinge and crank_pivot at their belief values: the
+# handle's bar does not turn freely. hinge=passive: the genrule below adds a
+# JointStatePublisher plugin (door_hinge only), so Core adds no controller to
+# any joint of the printer; the door and the bar turn freely under contact,
+# belief joint writes no longer move them in Gazebo, and crank_pivot's state
+# is not published. The printer asset is shared, so hinge=passive changes the
+# omts cell (//:omts_solution) too.
 string_flag(
     name = "hinge",
     build_setting_default = "held",
