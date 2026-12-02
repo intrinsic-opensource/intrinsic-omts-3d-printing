@@ -155,17 +155,16 @@ class WaitForJobModel(_ModelSkill):
     with common.connection(context) as (stub, metadata):
       while True:
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
-          if result is None:
-            raise skill_interface.SkillError(
-              common.SERVICE_FAILURE, "No observation before deadline"
-            )
+        if result is not None and remaining <= 0:
           result.outcome = pb.JobModelReadiness.TIMED_OUT
           return result
+        # The first observation gets the whole rpc_timeout: the wait's own
+        # deadline must not cut it short, or a short wait (or a slow first
+        # request) would fail with SERVICE_FAILURE instead of timing out.
         result = _observe(
           stub,
           metadata,
-          min(rpc_timeout, remaining),
+          rpc_timeout if result is None else min(rpc_timeout, remaining),
           context,
           expected,
           after,

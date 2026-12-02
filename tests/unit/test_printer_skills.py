@@ -17,6 +17,7 @@
 import threading
 import time
 from concurrent import futures
+from unittest import mock as unittest_mock
 
 from absl.testing import absltest, parameterized
 from intrinsic.resources.proto import resource_handle_pb2
@@ -137,6 +138,21 @@ class PrinterSkillsTest(parameterized.TestCase):
 
   def test_wait_timeout_is_explicit_not_ready(self):
     result = self.wait(timeout_seconds=0.1)
+    self.assertEqual(result.outcome, pb.PrinterReadiness.TIMED_OUT)
+    self.assertFalse(result.ready_for_unload)
+
+  def test_wait_times_out_when_the_first_observation_is_slower_than_it(self):
+    # A short wait must end as TIMED_OUT even if the first status request takes
+    # longer than the wait itself (a cold channel, or a loaded machine): the
+    # wait's own deadline is not the request's.
+    real = client.PrusaLinkClient.get_status
+
+    def slow(printer_client):
+      time.sleep(0.3)
+      return real(printer_client)
+
+    with unittest_mock.patch.object(client.PrusaLinkClient, "get_status", slow):
+      result = self.wait(timeout_seconds=0.1)
     self.assertEqual(result.outcome, pb.PrinterReadiness.TIMED_OUT)
     self.assertFalse(result.ready_for_unload)
 

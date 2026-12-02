@@ -19,6 +19,7 @@ import threading
 import time
 from concurrent import futures
 from pathlib import Path
+from unittest import mock as unittest_mock
 
 from absl.testing import absltest
 from intrinsic.resources.proto import resource_handle_pb2
@@ -174,6 +175,21 @@ class JobModelSkillsTest(absltest.TestCase):
 
   def test_wait_timeout_is_explicit_not_ready(self):
     result = self.wait(timeout_seconds=0.1)
+    self.assertEqual(result.outcome, pb.JobModelReadiness.TIMED_OUT)
+    self.assertFalse(result.model_ready)
+
+  def test_wait_times_out_when_the_first_observation_is_slower_than_it(self):
+    # A short wait must end as TIMED_OUT even if the first status request takes
+    # longer than the wait itself (a cold channel, or a loaded machine): the
+    # wait's own deadline is not the request's.
+    real = jobwatch.JobWatcher.status
+
+    def slow(watcher, *args, **kwargs):
+      time.sleep(0.3)
+      return real(watcher, *args, **kwargs)
+
+    with unittest_mock.patch.object(jobwatch.JobWatcher, "status", slow):
+      result = self.wait(timeout_seconds=0.1)
     self.assertEqual(result.outcome, pb.JobModelReadiness.TIMED_OUT)
     self.assertFalse(result.model_ready)
 
