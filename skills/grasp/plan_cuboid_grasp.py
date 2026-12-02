@@ -25,6 +25,7 @@ following motions needs.
 """
 
 import logging
+import math
 
 from intrinsic.math.python import data_types
 from intrinsic.math.python import proto_conversion as math_proto_conversion
@@ -115,9 +116,16 @@ class PlanCuboidGrasp(skill_interface.Skill):
       raise skill_interface.SkillError(
         INVALID_INPUT, "yaw_symmetry_degrees must be 90 or 180"
       )
-    if params.approach_offset_z < 0.0:
+    # NaN passes any `<` or `>` check, so reject non-finite numbers first.
+    if not math.isfinite(params.approach_offset_z) or (
+      params.approach_offset_z < 0.0
+    ):
       raise skill_interface.SkillError(
-        INVALID_INPUT, "approach_offset_z must not be negative"
+        INVALID_INPUT, "approach_offset_z must be a number, not negative"
+      )
+    if not math.isfinite(params.min_safe_z):
+      raise skill_interface.SkillError(
+        INVALID_INPUT, "min_safe_z must be a number"
       )
 
     world = context.object_world
@@ -127,15 +135,24 @@ class PlanCuboidGrasp(skill_interface.Skill):
 
     # The estimate is in the camera's frame; the world gives where that is.
     parent_t_camera = world.get_transform(parent, sensor)
-    camera_t_target = math_proto_conversion.pose_from_proto(
-      params.camera_t_target
-    )
+    try:
+      camera_t_target = math_proto_conversion.pose_from_proto(
+        params.camera_t_target
+      )
+    except ValueError as exc:  # for example a NaN position
+      raise skill_interface.SkillError(
+        INVALID_INPUT, f"camera_t_target is not a valid pose: {exc}"
+      ) from exc
     parent_t_target = (
       parent_t_camera * camera_t_target
       if parent_t_camera is not None
       else camera_t_target
     )
     position = tuple(float(v) for v in parent_t_target.translation)
+    if not all(math.isfinite(v) for v in (*position, *_quat(parent_t_target))):
+      raise skill_interface.SkillError(
+        INVALID_INPUT, "camera_t_target (or the camera's pose) is not finite"
+      )
     if position[2] < params.min_safe_z:
       raise skill_interface.SkillError(
         TARGET_TOO_LOW,

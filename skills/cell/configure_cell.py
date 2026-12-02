@@ -50,7 +50,10 @@ INVALID_INPUT = 2201
 MISSING_WORLD_ENTITY = 2202
 
 # Bounds that catch a value in the wrong unit (millimetres for metres).
-_MAX_PRINTER_DISTANCE_M = 3.0
+# The printer's distance from the robot base. The offline check passes up to
+# 0.76 m, cycles up to 0.78 m, and from 0.80 m the arm cannot reach the bed
+# (research/HANDOFF.md section 5d).
+_MAX_PRINTER_DISTANCE_M = 0.76
 _MAX_CAMERA_OFFSET_M = 0.5
 _MAX_DROP_OFF_RADIUS_M = 2.0
 _MAX_PART_HALF_HEIGHT_M = 0.25
@@ -235,7 +238,11 @@ class ConfigureCell(skill_interface.Skill):
     if params.HasField("camera_offset_m"):
       offset = params.camera_offset_m
       new_offset = (offset.x, offset.y, offset.z)
-      if any(abs(v) > _MAX_CAMERA_OFFSET_M for v in new_offset):
+      # NaN passes any `>` check, so test that the numbers are finite first.
+      if any(
+        not math.isfinite(v) or abs(v) > _MAX_CAMERA_OFFSET_M
+        for v in new_offset
+      ):
         raise skill_interface.SkillError(
           INVALID_INPUT,
           f"camera_offset_m {new_offset} has a component over "
@@ -249,7 +256,16 @@ class ConfigureCell(skill_interface.Skill):
     if line is not None:
       self._check_outfeed(line)
     target = params.target if params.HasField("target") else None
-    self._check_placements(target, params.parked)
+    # The scene's own objects: moving one as "the part" or a parked object
+    # would reparent and move it out of the cell.
+    scene_objects = {
+      parent_name,
+      printer_name,
+      camera_name,
+      robot_name,
+      tool_name,
+    }
+    self._check_placements(target, params.parked, scene_objects)
 
     world = context.object_world
     parent = _node(world, parent_name, "Parent object")
@@ -409,7 +425,7 @@ class ConfigureCell(skill_interface.Skill):
     return result
 
   @staticmethod
-  def _check_placements(target, parked) -> None:
+  def _check_placements(target, parked, scene_objects=frozenset()) -> None:
     names = [p.object_name for p in parked]
     if target is not None:
       names.append(target.object_name)
@@ -446,6 +462,13 @@ class ConfigureCell(skill_interface.Skill):
         INVALID_INPUT,
         "target and parked objects need different, non-empty names",
       )
+    clashing = sorted(set(names) & set(scene_objects))
+    if clashing:
+      raise skill_interface.SkillError(
+        INVALID_INPUT,
+        f"{clashing} are the cell's own objects (parent, printer, camera, "
+        "robot or tool), not a part to place or park",
+      )
 
   @staticmethod
   def _check_drop_off(drop) -> None:
@@ -470,7 +493,7 @@ class ConfigureCell(skill_interface.Skill):
         f"(0, {_MAX_PART_HALF_HEIGHT_M}] m (half the part's height)",
       )
     depth = _optional(drop, "grasp_depth_m", 0.0)
-    if abs(depth) > _MAX_GRASP_DEPTH_M:
+    if not math.isfinite(depth) or abs(depth) > _MAX_GRASP_DEPTH_M:
       raise skill_interface.SkillError(
         INVALID_INPUT,
         f"drop_off.grasp_depth_m {depth} is over {_MAX_GRASP_DEPTH_M} m",

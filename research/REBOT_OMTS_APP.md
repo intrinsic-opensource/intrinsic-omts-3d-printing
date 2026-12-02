@@ -15,6 +15,14 @@ random offset, so the next cycle has to find it again. Simulation only.
 
 **Before you start:**
 
+* **Printer API and skills (no motion).** The reBot deployment includes the
+  PrusaLink service (it reads each print job's G-code and builds its STL) and
+  four skills (printer status and readiness, job model ready). Follow the
+  [step by step](../tools/printer/README.md#step-by-step): a separate mock
+  printer, one `curl` upload, and a live skills monitor. That exercise needs
+  no perception models.
+  Do not launch `omts_app` for it: the app below is not yet gated on these
+  skills, and the Executive runs only one operation at a time.
 * **GPU memory.** The pose estimator needs at least 16 GB of dedicated GPU
   memory: it peaks at about 15.3 GB with the reBot's config, which lowers the
   FoundationPose batch, and with nothing else on the GPU. Intrinsic's default
@@ -164,8 +172,11 @@ repeats until stopped. Each cycle:
 Watch it in the Gazebo GUI (see "Look through the camera" below for how to
 open it against the cluster).
 
-Further runs continue from wherever the last one left the part. The app does
-not reset the world, though: if a run fails while the part is in the gripper,
+Further runs continue from wherever the last one left the part. `--reset_sim`
+starts the run from the belief world instead, which first resets Gazebo to it
+(about 2 s; ignored on a cluster that is not simulated); it is off by default,
+so a run does not wipe a simulation state you want to keep. The app does not
+reset the world otherwise, though: if a run fails while the part is in the gripper,
 the part stays attached to the arm in the planner's world, and the next run
 fails with collisions or "could not find a path". Put the part back in the
 middle of the bed, which also reattaches it to the world and folds the arm:
@@ -272,7 +283,7 @@ bazel run -c opt //:omts_solution -- --address=localhost:17080
 | Gazebo shows no camera, or the gripper doesn't move | Gazebo still has the old world; run the reset in quick start step 3. |
 | `rs-nvidia-pose-estimator-service-0` keeps restarting | The models are missing: deploy with `--//:perception_models` and `--repo_env` (quick start step 3). |
 | Every call fails with "failed to get workcell status ... dial tcp 10.43.0.1:443: connect: no route to host" | The cluster's own address changed (a new DHCP lease on Wi-Fi) while k3s kept advertising the old one for its API. A restart of k3s fixes it once; to stop it recurring, pin k3s to an address that does not depend on the network: a dummy interface holding a private address (for example `10.99.0.1/32`, via NetworkManager) and `node-ip`, `advertise-address` and `tls-san` set to it in `/etc/rancher/k3s/config.yaml`, with a systemd drop-in that makes k3s wait for the interface. |
-| Pose estimation fails with "0 detections" (SAM 3's best score is far under the threshold) right after a deploy | A deploy that did not restart the simulator leaves Gazebo as the last run left it, while the belief world is reset, so the camera does not see the part. Run `apply_scene_updates --files --reset_sim` (quick start step 3) and wait for the arm to be enabled again. |
+| Pose estimation fails with "0 detections" (SAM 3's best score is far under the threshold) right after a deploy | A deploy that did not restart the simulator leaves Gazebo as the last run left it, while the belief world is reset, so the camera does not see the part. Run `apply_scene_updates --files --reset_sim` (quick start step 3) and wait for the arm to be enabled again, or start the run with `omts_app --reset_sim`, which resets Gazebo to the belief world first. |
 | Pose estimation fails because the estimator is not found | A deploy removed the registration. `omts_app` registers it itself when the cell config has `vision.registration`; otherwise register by hand (quick start step 4). |
 | `omts_app` fails with a collision between `rebot_printed_part` and the printer, or "could not find a path" | A failed run left the part attached to the arm; put it back on the bed (end of quick start step 5). |
 | Pose estimation fails with "Failed to create TensorRT execution context" | The GPU ran out of memory. The reBot's service config already uses a smaller FoundationPose batch for a 16 GB GPU; close other GPU programs, or lower `batch_size` further in `configs/rebot/nvidia_pose_estimator_config.textproto`. |
@@ -299,9 +310,10 @@ bazel run //src:omts_app -- --address=localhost:17080 \
 With `--apply`, the whole change is made on the running cell by the
 `ai.omts.configure_cell` skill (`skills/cell/`), in one update: the printer, the
 camera mount, the view (so the camera sees the bed as before), A's frames, the
-part on the bed and the parked parts. In simulation it also brings Gazebo to
-that world. Nothing is written but `app_config.yaml`, and there is no
-`apply_scene_updates` or `register.sh` step:
+part on the bed and the parked parts. It also brings Gazebo to that world, and
+refuses a cluster that is not simulated, since it rewrites the belief world.
+Nothing is written but `app_config.yaml`, and there is no `apply_scene_updates`
+or `register.sh` step:
 
 ```bash
 bazel run //research/tools:configure_cell -- --out /tmp/cell --apply \

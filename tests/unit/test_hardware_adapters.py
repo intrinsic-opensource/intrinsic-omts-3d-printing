@@ -675,10 +675,12 @@ class HardwareAdaptersTest(absltest.TestCase):
       tool_object_name="gripper",
       tool_frame_name="tool_frame",
     )
-    # The registration runs once, ahead of the retried perception.
-    self.assertIsInstance(node, bt.Sequence)
-    self.assertEqual(node.children[0].name, "0. Register Pose Estimator")
-    self.assertIsInstance(node.children[1], bt.Retry)
+    # The perception step does not register: the tree does that once, before
+    # the arm moves (`build_registration_task`).
+    self.assertIsInstance(node, bt.Retry)
+    register.assert_not_called()
+    registration = vision.build_registration_task()
+    self.assertEqual(registration.name, "0. Register Pose Estimator")
     kwargs = register.call_args.kwargs
     self.assertEqual(kwargs["scene_object"].package, "ai.intrinsic")
     self.assertEqual(kwargs["scene_object"].name, "part")
@@ -688,11 +690,12 @@ class HardwareAdaptersTest(absltest.TestCase):
     self.assertEqual(kwargs["confidence_threshold"], 0.3)
     self.assertEqual(kwargs["text_prompt"], "object on a table")
 
-    # Without registration the node is the retried pipeline, as before.
+    # Without registration there is no task, and the node is the same pipeline.
     plain = OrbbecVision(
       solution=mock_solution,
       config=VisionConfig(**{**config.__dict__, "registration": None}),
     )
+    self.assertIsNone(plain.build_registration_task())
     self.assertIsInstance(
       plain.build_perception_and_spawn_task(
         approach_offset_z=0.06,

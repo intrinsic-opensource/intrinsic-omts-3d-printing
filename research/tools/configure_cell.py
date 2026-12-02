@@ -29,9 +29,10 @@ It checks the values first (research/tools/cell_checks.py), and refuses to write
 if they fail, unless --force. Then it prints the commands to apply them.
 
 With --apply, everything in cell.updates.pbtxt is set on the running cell by
-the `ai.omts.configure_cell` skill (skills/cell/) instead, in one update, and in
-simulation Gazebo is brought to it: no file is written but app_config.yaml, and
-no apply_scene_updates is needed. The checks run first, on the host.
+the `ai.omts.configure_cell` skill (skills/cell/) instead, in one update, and
+Gazebo is brought to it: no file is written but app_config.yaml, and no
+apply_scene_updates is needed. The checks run first, on the host. It refuses a
+cluster that is not simulated, because the skill rewrites the belief world.
 
   bazel run //research/tools:configure_cell -- --out /tmp/cell
   bazel run //research/tools:configure_cell -- --out /tmp/cell \\
@@ -190,8 +191,9 @@ def _apply(
 ) -> None:
   """Sets the printer, the camera mount, the view, A's frames, the outfeed spots'
   frames, the part on the bed and the parked parts with the cluster's
-  `configure_cell` skill, in one world update, and in simulation brings Gazebo
-  to that world."""
+  `configure_cell` skill, in one world update, and brings Gazebo to that world.
+  It refuses a cluster that is not simulated: the skill rewrites the belief
+  world."""
   from intrinsic.math.proto import point_pb2
   from intrinsic.solutions import behavior_tree as bt
   from intrinsic.solutions import deployments, worlds
@@ -202,6 +204,12 @@ def _apply(
     return point_pb2.Point(x=v[0], y=v[1], z=v[2])
 
   solution = deployments.connect(address=address)
+  if not solution.is_simulated:
+    raise SystemExit(
+      f"{address} is not a simulation. --apply rewrites the belief world with "
+      "the simulated cell's parts and frames, so it only runs on a simulated "
+      "cluster."
+    )
   action = solution.skills.ai.omts.configure_cell(
     printer_distance_m=distance,
     camera_offset_m=point(offset),
@@ -225,17 +233,16 @@ def _apply(
   )
   solution.executive.run(bt.Task(action=action, name="Configure the cell"))
   print(f"Applied the cell on {address}")
-  if solution.is_simulated:
-    # Gazebo changes only when the simulation is brought to the belief world,
-    # which starting an operation from it does.
-    solution.executive.run(
-      bt.BehaviorTree(
-        name="Bring the simulation to the belief world",
-        root=bt.Sequence(children=[]),
-      ),
-      start_from_world_state=worlds.EditWorldId.BELIEF,
-    )
-    print("The simulation now matches")
+  # Gazebo changes only when the simulation is brought to the belief world,
+  # which starting an operation from it does.
+  solution.executive.run(
+    bt.BehaviorTree(
+      name="Bring the simulation to the belief world",
+      root=bt.Sequence(children=[]),
+    ),
+    start_from_world_state=worlds.EditWorldId.BELIEF,
+  )
+  print("The simulation now matches")
 
 
 def _turned(pose: np.ndarray, degrees: float) -> np.ndarray:
@@ -343,7 +350,8 @@ def main(argv: list[str] | None = None) -> None:
     "--apply",
     action="store_true",
     help="set the cell with the configure_cell skill on the running cell "
-    "instead of writing cell.updates.pbtxt, and sync the simulation",
+    "instead of writing cell.updates.pbtxt, and sync the simulation. Refused "
+    "on a cluster that is not simulated",
   )
   parser.add_argument("--address", default="localhost:17080")
   parser.add_argument(
