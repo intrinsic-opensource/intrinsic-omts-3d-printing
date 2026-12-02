@@ -86,6 +86,16 @@ class VisionInterface(abc.ABC):
     """Builds a task to trigger camera image acquisition."""
     raise NotImplementedError
 
+  def build_registration_task(self) -> bt.Node | None:
+    """Builds the task that registers the pose estimator, or None if the cell
+    leaves registration to the operator.
+
+    It is built apart from the perception step so the tree can run it once,
+    before the arm moves: a failed registration should not leave the arm at
+    `view`, and registering is not part of any one cycle.
+    """
+    return None
+
   @abc.abstractmethod
   def build_perception_and_spawn_task(
     self,
@@ -139,6 +149,11 @@ class OrbbecVision(VisionInterface):
     self._perception_resource = _get_perception_resource(
       solution, config.perception_service_name
     )
+
+  def build_registration_task(self) -> bt.Node | None:
+    if self._registration is None:
+      return None
+    return self._build_registration_task()
 
   def _build_registration_task(self) -> bt.Node:
     """Registers the pose estimator for the scene object; a no-op if it is.
@@ -295,13 +310,7 @@ class OrbbecVision(VisionInterface):
         recovery=recovery_task,
         name=task_name,
       )
-    if self._registration is None:
-      return pipeline
-    # Outside the retry: a failed training is not worth retrying blindly.
-    return bt.Sequence(
-      name=f"Register Estimator, then {task_name}",
-      children=[self._build_registration_task(), pipeline],
-    )
+    return pipeline
 
   def _frame_task_name(self, publish_grasp_frames: bool) -> str:
     return (

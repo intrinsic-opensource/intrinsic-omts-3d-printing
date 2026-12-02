@@ -39,9 +39,9 @@ vision:
   # The grasp frames come from the ai.omts.plan_cuboid_grasp skill rather than
   # a PythonScript in the executive (`script`); both give the same frames.
   frame_calculator: "skill"
-  # The perception step first registers the estimator with the
-  # ai.omts.register_pose_estimator skill, which does nothing if it is already
-  # registered. A deploy removes the registration (about a minute to redo), so
+  # The tree first registers the estimator, once, before the cycles and before
+  # the arm moves, with the ai.omts.register_pose_estimator skill, which does
+  # nothing if it is already registered. A deploy removes the registration (about a minute to redo), so
   # this replaces registering by hand after every deploy. Registering again
   # under an existing id keeps the old settings (research/REBOT_OMTS_APP.md):
   # to change one of these, change pose_estimator_id too.

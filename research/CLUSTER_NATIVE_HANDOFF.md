@@ -367,18 +367,17 @@ Revisited on 2026-11-19, after C1, C2 and C4.
    `PythonScript`, and the rule exists twice (script and `grasp_math`, kept equal
    by a test). Switching them means running those cells in simulation, which
    needs their own deploy.
-9. **Should `omts_app` reset the simulator when a run starts, and the tool's reset
-   become opt-in?** After a deploy that did not restart Gazebo, the first run
-   fails with "0 detections" until the simulator is reset. `configure_cell
-   --apply` avoids it by starting an operation with
-   `start_from_world_state=BELIEF`; `omts_app` could do the same on its first
-   operation. If both reset, a configure followed by a run resets twice, and the
-   second does nothing the first did not, so the proposal is one reset per run, in
-   `omts_app`, with the tool's own reset behind `--sync`. Measured on 2026-11-23:
-   such an operation takes 1.7 s, against 0.7 s without the reset, and the same
-   three times in a row, so the repeat is cheap, only redundant. Not checked: that
-   start on the full cell tree, and whether a reset at each run moves the arm in
-   Gazebo to the belief pose.
+9. **Should `omts_app` reset the simulator when a run starts?** *Settled:*
+   `omts_app --reset_sim` (off by default) starts the run from the belief world,
+   which first resets Gazebo to it, as `configure_cell --apply` does with an empty
+   operation; it is ignored on a cluster that is not simulated. Off by default so
+   a run does not wipe a simulation state someone wants to keep (a run otherwise
+   continues from where the last one left Gazebo). The tool's own reset stays:
+   with the flag off, a configure followed by a run already resets once.
+   Measured on 2026-11-23: such an operation takes 1.7 s, against 0.7 s without
+   the reset. Checked with the default mode, `REALITY`, `PREVIEW` and
+   `FAST_PREVIEW` on an empty tree; not checked: the flag on the full cell tree,
+   and whether a reset at each run moves the arm in Gazebo to the belief pose.
 10. **Per-target thresholds are not carried into `vision.registration`.**
     `targets.yaml` has one per target, the config block has one. All are 0.25, so
     nothing differs yet; `configure_cell` should write the target's value, or the

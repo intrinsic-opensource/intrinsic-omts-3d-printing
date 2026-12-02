@@ -173,10 +173,10 @@ class VisionConfig:
       min_num_instances: Minimum detected part instances required per capture.
       infeed_mode: Infeed localization strategy (`'perception'` or `'grid'`).
       min_safe_z: Minimum allowable Z coordinate in `root` frame (meters).
-      registration: Optional. When set, the perception step first registers
-        `pose_estimator_id` for `scene_object_id` with the
-        `ai.omts.register_pose_estimator` skill, which does nothing if it is
-        registered. A deploy removes the registration, so without this the
+      registration: Optional. When set, the tree first registers
+        `pose_estimator_id` for `scene_object_id`, once before the cycles and
+        before the arm moves, with the `ai.omts.register_pose_estimator` skill,
+        which does nothing if it is registered. A deploy removes the registration, so without this the
         estimator is registered by hand after every deploy. `None` leaves
         registration to the operator.
       frame_calculator: What turns the estimate into the part's pose and the

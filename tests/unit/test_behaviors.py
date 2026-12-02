@@ -152,6 +152,9 @@ class BehaviorsTest(absltest.TestCase):
     self.vision.build_perception_and_spawn_task.side_effect = (
       _make_mock_node_builder("Perception Pipeline")
     )
+    # Only the reBot cell registers its pose estimator; a test that wants it
+    # sets it.
+    self.vision.build_registration_task.return_value = None
 
     self.infeed_strategy = PerceptionInfeedStrategy(
       config=self.config.vision,
@@ -729,6 +732,25 @@ class BehaviorsTest(absltest.TestCase):
           num_cycles_override=1,
           outfeed_spot=spot,
         )
+
+  def test_registration_runs_once_before_the_cycles_and_any_motion(self):
+    self.vision.build_registration_task.return_value = bt.Sequence(
+      name="0. Register Pose Estimator", children=[]
+    )
+    for num_cycles in (1, 4, 0):
+      tree = self._build_master_tree(num_cycles=num_cycles)
+      self.assertIsInstance(tree.root, bt.Sequence, num_cycles)
+      self.assertEqual(
+        [child.name for child in tree.root.children][0],
+        "0. Register Pose Estimator",
+        num_cycles,
+      )
+      self.assertLen(tree.root.children, 2)
+      # What follows is the cycle, or the loop over it, not a second copy.
+      expected = bt.Sequence if num_cycles == 1 else bt.Loop
+      self.assertIsInstance(tree.root.children[1], expected, num_cycles)
+    # Once per tree, however many cycles it loops.
+    self.assertEqual(self.vision.build_registration_task.call_count, 3)
 
   def test_all_subtrees_have_unique_child_names_and_no_legacy_prefixes(self):
     tree = self._build_master_tree(num_cycles=1)
