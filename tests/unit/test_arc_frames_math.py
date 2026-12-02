@@ -172,7 +172,7 @@ class DoorEquivalenceTest(absltest.TestCase):
 class ArcMathTest(absltest.TestCase):
   def test_frame_names_and_angles(self):
     frames = arc_math.arc_frames(
-      ROOT_T_PIVOT, GRIP_START, 90.0, 3, prefix="door"
+      ROOT_T_PIVOT, GRIP_START, 30.0, 3, prefix="door"
     )
     self.assertEqual(
       [f.name for f in frames],
@@ -186,7 +186,7 @@ class ArcMathTest(absltest.TestCase):
       ],
     )
     self.assertEqual(
-      [f.angle_deg for f in frames], [0.0, 0.0, 30.0, 60.0, 90.0, 90.0]
+      [f.angle_deg for f in frames], [0.0, 0.0, 10.0, 20.0, 30.0, 30.0]
     )
 
   def test_one_waypoint_is_the_final_angle(self):
@@ -209,12 +209,12 @@ class ArcMathTest(absltest.TestCase):
       pivot,
       np.array([1.0, 0.0, 0.5]),
       90.0,
-      1,
+      9,
       grip_depth_m=0.01,
       approach_offset_m=0.1,
       radial_origin=origin,
     )
-    pre, grasp, wp, retreat = (f.root_t_tool for f in frames)
+    pre, grasp, wp, retreat = (frames[i].root_t_tool for i in (0, 1, -2, -1))
     # Start grip (1, 0, 0.5) seen from (0, -1): azimuth 45 deg.
     z = grasp[:3, 2]
     np.testing.assert_allclose(
@@ -240,15 +240,108 @@ class ArcMathTest(absltest.TestCase):
       arc_math.arc_frames(ROOT_T_PIVOT, ROOT_T_PIVOT[:3, 3] + [0, 0, 0.2], 9, 3)
     with self.assertRaises(arc_math.UndefinedAzimuthError):
       arc_math.arc_frames(
-        np.eye(4), np.array([1.0, 0, 0]), 90, 2, radial_origin=[1.0, 0, -1]
+        np.eye(4), np.array([1.0, 0, 0]), 90, 9, radial_origin=[1.0, 0, -1]
       )
     for n in (0, -1, arc_math.MAX_WAYPOINTS + 1):
       with self.assertRaises(ValueError):
         arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, 90, n)
     with self.assertRaises(ValueError):
-      arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, 90, 3, pitch_deg=90.0)
+      arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, 90, 9, pitch_deg=90.0)
     with self.assertRaises(ValueError):
       arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, math.nan, 3)
+
+  def test_waypoint_count_and_step_limits(self):
+    n = arc_math.MAX_WAYPOINTS
+    self.assertEqual(n, 100)
+    frames = arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, -360.0, n)
+    self.assertLen(frames, n + 3)
+    self.assertEqual(frames[-2].name, "arc_wp_99")
+    self.assertEqual(arc_math.MAX_STEP_DEG, 10.0)
+    # Exactly 10 deg per step passes, either sign; a hair more does not.
+    for total in (100.0, -100.0):
+      arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, total, 10)
+      with self.assertRaisesRegex(ValueError, "step"):
+        arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, total * 1.0001, 10)
+    with self.assertRaisesRegex(ValueError, "step"):
+      arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, -135.0, 1)
+
+  def test_non_finite_poses(self):
+    nan_pivot = ROOT_T_PIVOT.copy()
+    nan_pivot[0, 3] = math.nan
+    nan_axis = ROOT_T_PIVOT.copy()
+    nan_axis[2, 2] = math.nan
+    cases = [
+      (nan_pivot, GRIP_START, None),
+      (nan_axis, GRIP_START, None),
+      (ROOT_T_PIVOT, GRIP_START + [math.nan, 0, 0], None),
+      (ROOT_T_PIVOT, GRIP_START, np.array([0.0, math.inf, 0.0])),
+    ]
+    for pivot, grip, origin in cases:
+      with self.assertRaisesRegex(ValueError, "not finite"):
+        arc_math.arc_frames(pivot, grip, 30.0, 3, radial_origin=origin)
+
+  def test_small_radius_is_still_an_arc(self):
+    # 0.5 mm from the axis: tiny, but defined (EPS_M only catches zero).
+    frames = arc_math.arc_frames(
+      np.eye(4),
+      np.array([0.0005, 0.0, 0.3]),
+      90.0,
+      9,
+      mode=arc_math.Mode.FIXED_AZIMUTH,
+    )
+    np.testing.assert_allclose(
+      frames[-2].root_t_tool[:3, 3], [0, 0.0005, 0.3], atol=ATOL
+    )
+
+  def test_radial_azimuth_jump_near_the_origin_vertical(self):
+    # The arc passes 0.5 mm from the origin's vertical at its 180 deg point:
+    # neighbouring waypoints 10 deg apart see ~95 deg of azimuth change.
+    pivot = np.eye(4)
+    pivot[:3, 3] = [1.0, 0.0, 0.0]
+    r = 1.0005
+    start = math.radians(200.0)
+    grip = np.array([1.0 + r * math.cos(start), r * math.sin(start), 0.2])
+    with self.assertRaisesRegex(arc_math.UndefinedAzimuthError, "changes by"):
+      arc_math.arc_frames(pivot, grip, -40.0, 4)
+    # FIXED_AZIMUTH has no such limit.
+    arc_math.arc_frames(pivot, grip, -40.0, 4, mode=arc_math.Mode.FIXED_AZIMUTH)
+    # The door arc stays well inside the limit (8.3 deg per 3 deg step).
+    az = [
+      math.degrees(math.atan2(f.root_t_tool[1, 2], f.root_t_tool[0, 2]))
+      for f in door_arc()
+    ]
+    steps = [
+      abs((b - a + 180.0) % 360.0 - 180.0)
+      for a, b in zip(az[:-1], az[1:], strict=True)
+    ]
+    self.assertLess(max(steps), 10.0)
+    self.assertGreater(max(steps), 5.0)
+
+  def _near_origin_arc(self, start_deg, total_deg, n):
+    # Pivot at (1, 0); the circle passes 0.5 mm from the origin's vertical at
+    # polar angle 180 deg about the pivot. The grip starts at start_deg.
+    pivot = np.eye(4)
+    pivot[:3, 3] = [1.0, 0.0, 0.0]
+    r = 1.0005
+    s = math.radians(start_deg)
+    grip = np.array([1.0 + r * math.cos(s), r * math.sin(s), 0.2])
+    return arc_math.arc_frames(pivot, grip, total_deg, n)
+
+  def test_azimuth_guard_covers_the_first_and_the_last_step(self):
+    # Each arc has one azimuth flip (~170 deg) and 10 deg waypoint steps; the
+    # flip is in the step grasp -> wp_00 (frames 1 and 2) or wp_02 -> wp_03,
+    # the last waypoint step (frames 4 and 5), and nowhere else.
+    with self.assertRaisesRegex(
+      arc_math.UndefinedAzimuthError, "frames 1 and 2"
+    ):
+      self._near_origin_arc(185.0, -40.0, 4)
+    with self.assertRaisesRegex(
+      arc_math.UndefinedAzimuthError, "frames 4 and 5"
+    ):
+      self._near_origin_arc(145.0, 40.0, 4)
+    # Control: the same circle, with the flip outside the swept arc.
+    self._near_origin_arc(165.0, -40.0, 4)
+    self._near_origin_arc(125.0, 40.0, 4)
 
 
 if __name__ == "__main__":

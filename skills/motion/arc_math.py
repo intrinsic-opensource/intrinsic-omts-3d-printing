@@ -23,6 +23,13 @@ direction; the tool sits at G + (grip_depth_m - back_off) * z. The rotation is
 that of src/core/door.py knob_tool_rotation_world, and RADIAL mode is the
 azimuth rule of the retired scripted tool (knob_matrix, kept as the reference
 in tests/unit/test_arc_frames_math.py).
+
+The tool's orientation depends only on the mode and the pitch: it does not turn
+with the pivot and has no roll about the approach axis (the tool's y axis stays
+horizontal). Relative to the swinging part the grip therefore turns through the
+swing (by -total in FIXED_AZIMUTH; in RADIAL, by the azimuth change minus the
+total), so the grip must be free to turn on the part, like a free-spinning bar,
+knob or crank. A rigid handle cannot be held through the swing.
 """
 
 import dataclasses
@@ -34,6 +41,21 @@ import numpy as np
 # Below this, a length counts as zero (meters).
 EPS_M = 1e-6
 MAX_WAYPOINTS = 100
+# Largest angle between neighbouring waypoints. A held grip moves along the
+# chord between frames, which leaves the arc by r (1 - cos(step / 2)): at
+# r = 0.454 m, 1.7 mm for 10 deg steps (0.2 mm for 3 deg, 280 mm for one 135
+# deg step), small enough not to fight the pivot.
+MAX_STEP_DEG = 10.0
+# RADIAL: largest tool azimuth change between neighbouring frames. Near the
+# radial origin's vertical the azimuth swings fast (a wrist flip, up to 180
+# deg). The 135 deg door arc in 3 deg steps (r = 0.454 m, printer at d 0.80
+# m, origin the robot base) peaks at 8.3 deg per step (19.3 at d 0.70, 26.0 in
+# 9.6 deg steps at d 0.80), so 45 deg leaves margin and still catches flips.
+# The bound is per step, not per degree of swing: the same geometry passes with
+# more waypoints (smaller steps), and fails with fewer. Check it against the
+# waypoint count you use, e.g. a door arc that fits at d 0.80 can fail at d 0.70
+# with 14 waypoints (52 deg in the worst step).
+MAX_AZIMUTH_STEP_DEG = 45.0
 
 
 class Mode(enum.IntEnum):
@@ -48,7 +70,11 @@ class GripOnAxisError(ValueError):
 
 
 class UndefinedAzimuthError(ValueError):
-  """RADIAL: the grip point is straight above or below the radial origin."""
+  """RADIAL: the grip point is (nearly) straight above or below the origin.
+
+  Raised when it is exactly there, or when the tool azimuth would change by
+  more than MAX_AZIMUTH_STEP_DEG between neighbouring frames.
+  """
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,6 +133,17 @@ def arc_radius(root_t_pivot: np.ndarray, grip_start: np.ndarray) -> float:
   return float(np.linalg.norm(d - (d @ k) * k))
 
 
+def radial_azimuth(grip: np.ndarray, radial_origin: np.ndarray) -> float:
+  """Azimuth (degrees, root frame) of the grip point seen from radial_origin."""
+  dx = grip[0] - radial_origin[0]
+  dy = grip[1] - radial_origin[1]
+  if math.hypot(dx, dy) < EPS_M:
+    raise UndefinedAzimuthError(
+      "the grip point is straight above or below the radial origin"
+    )
+  return math.degrees(math.atan2(dy, dx))
+
+
 def tool_pose(
   grip: np.ndarray,
   mode: Mode,
@@ -124,13 +161,7 @@ def tool_pose(
   """
   grip = np.asarray(grip, dtype=np.float64)
   if mode == Mode.RADIAL:
-    dx = grip[0] - radial_origin[0]
-    dy = grip[1] - radial_origin[1]
-    if math.hypot(dx, dy) < EPS_M:
-      raise UndefinedAzimuthError(
-        "the grip point is straight above or below the radial origin"
-      )
-    az = math.degrees(math.atan2(dy, dx))
+    az = radial_azimuth(grip, radial_origin)
   else:
     az = azimuth_deg
   m = np.eye(4)
@@ -170,12 +201,17 @@ def arc_frames(
 ) -> list[ArcFrame]:
   """All frames of the arc, in the order of frame_names().
 
+  The tool does not turn with the pivot (see the module docstring): the grip
+  must be free to turn on the swinging part.
+
   Raises:
-    ValueError: num_waypoints is outside 1..MAX_WAYPOINTS, a value is not
-      finite, or the pitch is not in (-90, 90).
+    ValueError: num_waypoints is outside 1..MAX_WAYPOINTS, the step
+      |total_angle_deg| / num_waypoints exceeds MAX_STEP_DEG, a value or pose
+      is not finite, or the pitch is not in (-90, 90).
     GripOnAxisError: the grip point lies on the pivot axis.
     UndefinedAzimuthError: RADIAL, and a grip point is straight above or below
-      radial_origin.
+      radial_origin, or the tool azimuth changes by more than
+      MAX_AZIMUTH_STEP_DEG between neighbouring frames.
   """
   if not 1 <= num_waypoints <= MAX_WAYPOINTS:
     raise ValueError(f"num_waypoints {num_waypoints} not in 1..{MAX_WAYPOINTS}")
@@ -188,6 +224,12 @@ def arc_frames(
   )
   if not all(math.isfinite(v) for v in values):
     raise ValueError("angles and distances must be finite")
+  step = abs(total_angle_deg) / num_waypoints
+  if step > MAX_STEP_DEG:
+    raise ValueError(
+      f"the waypoint step |total_angle_deg| / num_waypoints is {step:g} deg;"
+      f" it must be at most {MAX_STEP_DEG:g} (use more waypoints)"
+    )
   root_t_pivot = np.asarray(root_t_pivot, dtype=np.float64)
   grip_start = np.asarray(grip_start, dtype=np.float64)
   origin = (
@@ -195,6 +237,14 @@ def arc_frames(
     if radial_origin is None
     else np.asarray(radial_origin, dtype=np.float64)
   )
+  poses = {
+    "pivot pose": root_t_pivot,
+    "grip point": grip_start,
+    "radial origin": origin,
+  }
+  for what, value in poses.items():
+    if not np.all(np.isfinite(value)):
+      raise ValueError(f"the {what} is not finite: {value.tolist()}")
   if arc_radius(root_t_pivot, grip_start) < EPS_M:
     raise GripOnAxisError("the grip point lies on the pivot axis")
 
@@ -210,6 +260,22 @@ def arc_frames(
     + [total_angle_deg]
   )
   backs = [approach_offset_m, 0.0] + [0.0] * num_waypoints + [approach_offset_m]
+  if mode == Mode.RADIAL:
+    azimuths = [
+      radial_azimuth(grip_point(root_t_pivot, grip_start, a), origin)
+      for a in angles
+    ]
+    for i in range(1, len(azimuths)):
+      # The % 360 wraps the azimuth difference into -180..180: a grip point
+      # passing behind the origin (azimuth crossing +-180) is a small step, not
+      # a 358 deg jump.
+      change = abs((azimuths[i] - azimuths[i - 1] + 180.0) % 360.0 - 180.0)
+      if change > MAX_AZIMUTH_STEP_DEG:
+        raise UndefinedAzimuthError(
+          f"the tool azimuth changes by {change:.1f} deg between frames"
+          f" {i - 1} and {i} (at most {MAX_AZIMUTH_STEP_DEG:g}): the arc passes"
+          " close to the radial origin's vertical"
+        )
   names = frame_names(prefix, num_waypoints)
   return [
     ArcFrame(name=n, angle_deg=a, root_t_tool=pose(a, b))

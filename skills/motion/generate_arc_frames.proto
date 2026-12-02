@@ -22,11 +22,20 @@ import "intrinsic/world/proto/object_world_refs.proto";
 // approach direction, its y axis is always horizontal (z x up, normalised) and
 // x = y x z. The approach is level unless pitch_deg is set; in the root frame
 //   z = (cos(pitch) cos(az), cos(pitch) sin(az), -sin(pitch)).
+// The orientation does not turn with the pivot and has no roll about the
+// approach axis, in either mode. Relative to the swinging part the grip turns
+// through the swing (by -total_angle_deg in FIXED_AZIMUTH; in RADIAL, by the
+// azimuth change minus total_angle_deg), so the grip must be FREE TO TURN on
+// the part: a free-spinning bar, knob or crank. A rigid handle cannot be held
+// through the swing.
 message ToolOrientation {
   enum Mode {
     // The approach points away from radial_origin_frame: az is the azimuth of
     // the grip point seen from the radial origin, recomputed at every frame
-    // (atan2(G.y - O.y, G.x - O.x), root frame).
+    // (atan2(G.y - O.y, G.x - O.x), root frame). Fails (2105) if the grip
+    // point is straight above or below the origin, or if az changes by more
+    // than 45 deg between neighbouring frames (arc_math.MAX_AZIMUTH_STEP_DEG:
+    // the arc passes close to the origin's vertical, a wrist flip).
     RADIAL = 0;
     // The approach has azimuth azimuth_deg at every frame.
     FIXED_AZIMUTH = 1;
@@ -52,33 +61,49 @@ message ToolOrientation {
 // The grip point at angle phi is G = P + Rot(axis, phi) (G0 - P), and the tool
 // sits at G + (grip_depth_m - back_off) * z. Existing frames of the same names
 // are moved, not duplicated, so the skill can rerun (waypoint frames left by an
-// earlier run with more waypoints are not removed). All frames are written in
-// one world update.
+// earlier run with more waypoints are not removed: stale <prefix>_wp_NN frames
+// beyond N-1 keep their old poses, and frames of another prefix are never
+// removed: after a change of prefix the old frames stay in the world). All
+// frames are written in one world update. The grip must be free to turn on the
+// swinging part (see ToolOrientation). The skill's footprint locks the
+// universe, so it must run in a bt.Sequence, never in a bt.Parallel (executive
+// error 18201).
 message GenerateArcFramesParams {
   // Required. The rotation axis: this node's origin lies on it and its +z is
-  // the axis direction. Any world frame or object.
+  // the axis direction. Any world frame or object, except a root frame named
+  // <prefix>_* (the call would move the frame it reads; 2101).
   intrinsic_proto.world.TransformNodeReference pivot_frame = 1;
   // Required. The grip point at the start of the arc is this node's origin
-  // (its orientation is not used). Must not lie on the pivot axis.
+  // (its orientation is not used). Must not lie on the pivot axis, nor be a
+  // root frame named <prefix>_* (2101).
   intrinsic_proto.world.TransformNodeReference grip_frame = 2;
   // Optional. RADIAL mode: the tool points away from this node's origin,
   // typically the robot's base (e.g. the robot object). Default: the root
-  // origin. Ignored in FIXED_AZIMUTH mode.
+  // origin. Ignored in FIXED_AZIMUTH mode. Must not be a root frame named
+  // <prefix>_* (2101).
   intrinsic_proto.world.TransformNodeReference radial_origin_frame = 3;
-  // The signed sweep, degrees: a right-hand rotation about the pivot's +z. The
-  // arc runs from 0 to total_angle_deg. Its magnitude must be at most 360.
+  // Required, non-zero (0 fails with 2101). The signed sweep, degrees: a
+  // right-hand rotation about the pivot's +z. The arc runs from 0 to
+  // total_angle_deg. Its magnitude must be at most 360.
   double total_angle_deg = 4;
   // Required, 1..100. Waypoint i (0-based) is at
   // total_angle_deg * (i + 1) / num_waypoints, so the last one is at
-  // total_angle_deg.
+  // total_angle_deg. The step |total_angle_deg| / num_waypoints must be at
+  // most 10 deg (arc_math.MAX_STEP_DEG; 2101): a held grip moves along the
+  // chord between waypoints, which must stay close to the arc. In RADIAL mode
+  // the tool azimuth may change at most 45 deg between neighbouring frames
+  // (2105); that bound is per step, so more waypoints (smaller steps) let an
+  // arc pass close to the radial origin's vertical that fewer would reject.
   int32 num_waypoints = 5;
   // Default: RADIAL from the root origin, level.
   ToolOrientation orientation = 6;
   // The tool goes this far past the grip point along its approach axis,
-  // meters (so the grip sits on the fingers' pads, not their tips).
+  // meters (so the grip sits on the fingers' pads, not their tips). Must be
+  // >= 0 (2101).
   double grip_depth_m = 7;
   // The pre-grasp and retreat back-off along the approach axis, meters;
-  // positive moves the tool away from the grip point (back along -z).
+  // positive moves the tool away from the grip point (back along -z). Must be
+  // >= 0 (2101).
   double approach_offset_m = 8;
   // Prefix of the frame names. Default "arc". Letters, digits and '_',
   // starting with a letter (so SBL's world.root.<name> works).

@@ -18,9 +18,15 @@ Stateless. It reads the pivot, grip and radial-origin poses from the world,
 computes the frames (skills/motion/arc_math.py) and writes them as children of
 the root object in one world update. It never moves a robot; move_robot
 targets the frames afterwards.
+
+The tool does not turn with the pivot and has no roll (skills/motion/
+arc_math.py), so the grip must be free to turn on the swinging part (a
+free-spinning bar, knob or crank). The footprint locks the universe: run it in
+a bt.Sequence, never in a bt.Parallel (executive error 18201).
 """
 
 import re
+from collections.abc import Collection
 
 import grpc
 import numpy as np
@@ -92,6 +98,11 @@ def validate(params: pb.GenerateArcFramesParams) -> str:
   for name, value in values.items():
     if not np.isfinite(value):
       raise _error(INVALID_PARAMS, f"{name} is {value}; it must be finite")
+  # A negative offset puts the pre-grasp inside the grip, which callers
+  # usually approach with gripper collisions off.
+  for name in ("grip_depth_m", "approach_offset_m"):
+    if values[name] < 0.0:
+      raise _error(INVALID_PARAMS, f"{name} is {values[name]}; it must be >= 0")
   if params.total_angle_deg == 0.0:
     raise _error(INVALID_PARAMS, "total_angle_deg is 0; the arc is empty")
   if abs(params.total_angle_deg) > 360.0:
@@ -117,6 +128,39 @@ def validate(params: pb.GenerateArcFramesParams) -> str:
   return prefix
 
 
+def _reject_own_frames(
+  params: pb.GenerateArcFramesParams, prefix: str, root_frames: dict[str, str]
+) -> None:
+  """Rejects input refs to root frames named <prefix>_*.
+
+  The skill would read such a frame and then move it, so the same call would
+  give a different result each time. root_frames maps frame name to id.
+  """
+  ids = {
+    frame_id: name
+    for name, frame_id in root_frames.items()
+    if name.startswith(f"{prefix}_")
+  }
+  for field in ("pivot_frame", "grip_frame", "radial_origin_frame"):
+    ref = getattr(params, field)
+    name = None
+    if ref.HasField("by_name") and ref.by_name.HasField("frame"):
+      frame = ref.by_name.frame
+      if frame.object_name == ROOT and frame.frame_name.startswith(
+        f"{prefix}_"
+      ):
+        name = frame.frame_name
+    elif ref.HasField("id"):
+      name = ids.get(ref.id)
+    if name is not None:
+      raise _error(
+        INVALID_PARAMS,
+        f"{field} is root frame {name!r}, which this call overwrites"
+        f" (prefix {prefix!r}); reference another frame or change"
+        " frame_prefix",
+      )
+
+
 def _root_t(world, field: str, ref) -> np.ndarray:
   """The 4x4 pose of a referenced node in the root frame."""
   try:
@@ -128,6 +172,11 @@ def _root_t(world, field: str, ref) -> np.ndarray:
       ) from exc
     raise _error(
       WORLD_FAILED, f"reading {field} from the world: {_grpc_text(exc)}"
+    ) from exc
+  except ValueError as exc:
+    # The SDK rejects a non-finite pose; arc_math would too (same code).
+    raise _error(
+      INVALID_PARAMS, f"{field} ({_describe(ref)}) is not finite: {exc}"
     ) from exc
 
 
@@ -141,10 +190,14 @@ def _describe(ref: object_world_refs_pb2.TransformNodeReference) -> str:
 
 
 def compute_frames(
-  world, params: pb.GenerateArcFramesParams
+  world, params: pb.GenerateArcFramesParams, root_frames: dict[str, str]
 ) -> list[arc_math.ArcFrame]:
-  """Validates the parameters, reads the world, returns the arc's frames."""
+  """Validates the parameters, reads the world, returns the arc's frames.
+
+  root_frames maps the root object's frame names to their ids.
+  """
   prefix = validate(params)
+  _reject_own_frames(params, prefix, root_frames)
   root_t_pivot = _root_t(world, "pivot_frame", params.pivot_frame)
   grip_start = _root_t(world, "grip_frame", params.grip_frame)[:3, 3]
   origin = np.zeros(3)
@@ -176,24 +229,26 @@ def compute_frames(
   except arc_math.UndefinedAzimuthError as exc:
     raise _error(
       UNDEFINED_AZIMUTH,
-      f"RADIAL: {exc}; use FIXED_AZIMUTH or another radial_origin_frame",
+      f"RADIAL: {exc}; use more waypoints (smaller steps), FIXED_AZIMUTH or"
+      " another radial_origin_frame",
     ) from exc
   except ValueError as exc:
     raise _error(INVALID_PARAMS, str(exc)) from exc
 
 
-def _existing_root_frames(world) -> set[str]:
+def _existing_root_frames(world) -> dict[str, str]:
+  """The root object's frames, name -> id."""
   try:
     root = world.get_object(object_world_refs_pb2.ObjectReference(id=ROOT))
   except grpc.RpcError as exc:
     raise _error(
       WORLD_FAILED, f"reading the root object: {_grpc_text(exc)}"
     ) from exc
-  return set(root.frame_names)
+  return {str(frame.name): str(frame.id) for frame in root.frames}
 
 
 def world_updates(
-  frames: list[arc_math.ArcFrame], existing: set[str]
+  frames: list[arc_math.ArcFrame], existing: Collection[str]
 ) -> object_world_updates_pb2.ObjectWorldUpdates:
   """Creates each frame under the root object, or moves it if it exists."""
   updates = object_world_updates_pb2.ObjectWorldUpdates()
@@ -228,8 +283,12 @@ def plan(
   pb.GenerateArcFramesResult, object_world_updates_pb2.ObjectWorldUpdates
 ]:
   """The skill's result and the world update that writes its frames."""
-  frames = compute_frames(world, params)
-  updates = world_updates(frames, _existing_root_frames(world))
+  # Parameter errors first: they need no world access, so they must not turn
+  # into a world error (2106) or cost an RPC when the world is down.
+  validate(params)
+  root_frames = _existing_root_frames(world)
+  frames = compute_frames(world, params, root_frames)
+  updates = world_updates(frames, root_frames)
   result = pb.GenerateArcFramesResult(
     frame_names=[f.name for f in frames],
     final_angle_deg=params.total_angle_deg,

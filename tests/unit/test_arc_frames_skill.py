@@ -73,6 +73,7 @@ class FakeWorldStub:
     self.update_requests = []
     self.fail_writes_with = None
     self.fail_reads_with = None
+    self.fail_get_object_with = None
 
   def _lookup(self, ref: refs.TransformNodeReference) -> np.ndarray:
     if self.fail_reads_with is not None:
@@ -80,6 +81,10 @@ class FakeWorldStub:
     if ref.HasField("id"):
       if ref.id in self.objects:
         return self.objects[ref.id]
+      # Root frames have the id GetObject reports for them.
+      for (owner, name), pose in self.frames.items():
+        if owner == "root" and ref.id == f"id_{name}":
+          return pose
     elif ref.by_name.HasField("object"):
       name = ref.by_name.object.object_name
       if name in self.objects:
@@ -97,6 +102,8 @@ class FakeWorldStub:
 
   def GetObject(self, request):  # pylint: disable=invalid-name
     assert request.object.id == "root", request
+    if self.fail_get_object_with is not None:
+      raise FakeRpcError(self.fail_get_object_with, "no objects today")
     obj = service.Object(id="root", name="root", type=service.ROOT)
     for owner, name in self.frames:
       if owner == "root":
@@ -165,7 +172,7 @@ class _SkillTestBase(absltest.TestCase):
       pivot_frame=frame_ref("printer", "hinge"),
       grip_frame=frame_ref("printer", "grip"),
       total_angle_deg=-90.0,
-      num_waypoints=3,
+      num_waypoints=9,
       grip_depth_m=0.015,
       approach_offset_m=0.06,
     )
@@ -214,14 +221,11 @@ class ArcFramesSkillTest(_SkillTestBase):
   def test_creates_frames_with_exact_names(self):
     params = self.params()
     result = self.execute(params)
-    names = [
-      "arc_pregrasp",
-      "arc_grasp",
-      "arc_wp_00",
-      "arc_wp_01",
-      "arc_wp_02",
-      "arc_retreat",
-    ]
+    names = (
+      ["arc_pregrasp", "arc_grasp"]
+      + [f"arc_wp_{i:02d}" for i in range(9)]
+      + ["arc_retreat"]
+    )
     self.assertEqual(list(result.frame_names), names)
     self.assertEqual(result.final_angle_deg, -90.0)
     self.assertEqual(
@@ -235,7 +239,7 @@ class ArcFramesSkillTest(_SkillTestBase):
     self.assertEqual(kinds, {"create_frame"})
     self.assert_frames_written(params)
     # -90 deg about the hinge's +z takes the grip from (0.5, 0.2) to (0.8, 0.5).
-    last = self.stub.frames[("root", "arc_wp_02")]
+    last = self.stub.frames[("root", "arc_wp_08")]
     np.testing.assert_allclose(
       last[:3, 3] - 0.015 * last[:3, 2], [0.8, 0.5, 0.3], atol=ATOL
     )
@@ -253,10 +257,41 @@ class ArcFramesSkillTest(_SkillTestBase):
     self.assertEqual(kinds, {"update_transform"})
     self.assert_frames_written(params)
 
-  def test_partial_rerun_creates_only_new_frames(self):
-    self.execute(self.params(num_waypoints=1))
+  def test_shrinking_rerun_leaves_stale_waypoints(self):
+    self.execute(self.params())  # 9 waypoints to -90 deg
+    before = {k: v.copy() for k, v in self.stub.frames.items()}
     self.stub.update_requests.clear()
-    params = self.params(num_waypoints=2)
+    params = self.params(total_angle_deg=-27.0, num_waypoints=3)
+    result = self.execute(params)
+    self.assertEqual(
+      list(result.frame_names),
+      ["arc_pregrasp", "arc_grasp"]
+      + [f"arc_wp_{i:02d}" for i in range(3)]
+      + ["arc_retreat"],
+    )
+    updates = self.stub.update_requests[0].world_updates.updates
+    self.assertEqual(
+      {u.WhichOneof("update") for u in updates}, {"update_transform"}
+    )
+    self.assertLen(updates, 6)
+    self.assert_frames_written(params)
+    # wp_03 .. wp_08 are documented as stale: still there, poses unchanged.
+    for i in range(3, 9):
+      key = ("root", f"arc_wp_{i:02d}")
+      np.testing.assert_array_equal(self.stub.frames[key], before[key])
+    # The new last waypoint, by hand: -27 deg about the hinge (0.8, 0.2) from
+    # the grip (0.5, 0.2), the tool 15 mm past it.
+    a = math.radians(-27.0)
+    want = [0.8 - 0.3 * math.cos(a), 0.2 - 0.3 * math.sin(a), 0.3]
+    last = self.stub.frames[("root", "arc_wp_02")]
+    np.testing.assert_allclose(
+      last[:3, 3] - 0.015 * last[:3, 2], want, atol=ATOL
+    )
+
+  def test_partial_rerun_creates_only_new_frames(self):
+    self.execute(self.params(total_angle_deg=-9.0, num_waypoints=1))
+    self.stub.update_requests.clear()
+    params = self.params(total_angle_deg=-9.0, num_waypoints=2)
     self.execute(params)
     by_frame = {}
     for u in self.stub.update_requests[0].world_updates.updates:
@@ -293,7 +328,7 @@ class ArcFramesSkillTest(_SkillTestBase):
     )
     self.execute(params)
     self.assert_frames_written(params)
-    for name in ("arc_grasp", "arc_wp_02"):
+    for name in ("arc_grasp", "arc_wp_08"):
       z = self.stub.frames[("root", name)][:3, 2]
       self.assertAlmostEqual(math.degrees(math.atan2(z[1], z[0])), -30.0)
       self.assertAlmostEqual(z[2], -math.sin(math.radians(10.0)))
@@ -307,8 +342,8 @@ class ArcFramesSkillTest(_SkillTestBase):
     result = self.skill.preview(
       stu.make_test_preview_request(self.params()), context
     )
-    self.assertLen(result.frame_names, 6)
-    self.assertLen(recorded, 6)
+    self.assertLen(result.frame_names, 12)
+    self.assertLen(recorded, 12)
     self.assertEqual(recorded[1].create_frame.new_frame_name, "arc_grasp")
     self.assertEmpty(self.stub.update_requests)
 
@@ -347,18 +382,109 @@ class ArcFramesSkillErrorTest(_SkillTestBase):
       {"num_waypoints": arc_math.MAX_WAYPOINTS + 1},
       {"total_angle_deg": math.nan},
       {"total_angle_deg": 361.0},
+      {"total_angle_deg": -361.0, "num_waypoints": 100},
       {"total_angle_deg": 0.0},
+      {"total_angle_deg": -90.0, "num_waypoints": 8},  # 11.25 deg steps
       {"grip_depth_m": math.inf},
+      {"grip_depth_m": -0.001},
+      {"approach_offset_m": -0.001},
       {"orientation": pb.ToolOrientation(pitch_deg=90.0)},
       {"orientation": pb.ToolOrientation(pitch_deg=-95.0)},
       {"orientation": pb.ToolOrientation(mode=7)},
       {"frame_prefix": "1arc"},
       {"frame_prefix": "door arc"},
       {"frame_prefix": "door.arc"},
+      {"frame_prefix": "door-arc"},
     ]
     for kwargs in bad:
       with self.subTest(**{k: str(v) for k, v in kwargs.items()}):
         self.assert_code(arc_frames_skill.INVALID_PARAMS, self.params(**kwargs))
+    self.assertEmpty(self.stub.update_requests)
+
+  def test_limits_are_inclusive(self):
+    # 100 waypoints, a full turn (3.6 deg steps), zero depth and offset.
+    params = self.params(
+      total_angle_deg=-360.0,
+      num_waypoints=arc_math.MAX_WAYPOINTS,
+      grip_depth_m=0.0,
+      approach_offset_m=0.0,
+    )
+    result = self.execute(params)
+    self.assertLen(result.frame_names, arc_math.MAX_WAYPOINTS + 3)
+    self.assertEqual(result.frame_names[-2], "arc_wp_99")
+    # A full turn ends where it started.
+    np.testing.assert_allclose(
+      self.stub.frames[("root", "arc_wp_99")],
+      self.stub.frames[("root", "arc_grasp")],
+      atol=ATOL,
+    )
+    # Exactly MAX_STEP_DEG per waypoint.
+    self.execute(self.params(total_angle_deg=90.0, num_waypoints=9))
+
+  def test_rejects_its_own_output_frames_as_inputs(self):
+    self.execute(self.params())
+    bad = [
+      {"grip_frame": frame_ref("root", "arc_wp_00")},
+      {"pivot_frame": frame_ref("root", "arc_grasp")},
+      {"radial_origin_frame": frame_ref("root", "arc_retreat")},
+      # By id, as the world names it.
+      {"grip_frame": refs.TransformNodeReference(id="id_arc_wp_03")},
+    ]
+    for kwargs in bad:
+      with self.subTest(**{k: str(v) for k, v in kwargs.items()}):
+        err = self.assert_code(
+          arc_frames_skill.INVALID_PARAMS, self.params(**kwargs)
+        )
+        self.assertIn(next(iter(kwargs)), str(err))
+    # Another prefix may read them: it writes door_* frames only.
+    grasp = self.stub.frames[("root", "arc_grasp")].copy()
+    result = self.execute(
+      self.params(
+        frame_prefix="door", grip_frame=frame_ref("root", "arc_grasp")
+      )
+    )
+    self.assertEqual(result.frame_names[0], "door_pregrasp")
+    np.testing.assert_array_equal(
+      self.stub.frames[("root", "arc_grasp")], grasp
+    )
+
+  def test_only_root_frames_of_the_prefix_count_as_own(self):
+    # A frame on another object with a <prefix>_ name is not overwritten.
+    self.stub.frames[("printer", "arc_x")] = translation(0.5, 0.2, 0.3)
+    self.execute(self.params(grip_frame=frame_ref("printer", "arc_x")))
+    # A root frame that only starts with the prefix (no '_') is not either,
+    # whether named or referenced by id.
+    self.stub.frames[("root", "arcfoo")] = translation(0.5, 0.2, 0.3)
+    self.execute(self.params(grip_frame=frame_ref("root", "arcfoo")))
+    self.execute(
+      self.params(grip_frame=refs.TransformNodeReference(id="id_arcfoo"))
+    )
+
+  def test_parameter_errors_come_before_world_access(self):
+    # With the world service down, invalid parameters still report 2101/2102.
+    self.stub.fail_get_object_with = grpc.StatusCode.UNAVAILABLE
+    self.stub.fail_reads_with = grpc.StatusCode.UNAVAILABLE
+    self.assert_code(
+      arc_frames_skill.INVALID_PARAMS, self.params(num_waypoints=0)
+    )
+    p = self.params()
+    p.ClearField("pivot_frame")
+    self.assert_code(arc_frames_skill.MISSING_REFERENCE, p)
+    # A valid call does reach the world and fails there.
+    self.assert_code(arc_frames_skill.WORLD_FAILED, self.params())
+
+  def test_non_finite_world_pose(self):
+    real = self.stub.GetTransform
+
+    def nan_grip(request):
+      response = real(request)
+      if request.node_b.by_name.frame.frame_name == "grip":
+        response.a_t_b.position.y = math.nan
+      return response
+
+    self.stub.GetTransform = nan_grip
+    err = self.assert_code(arc_frames_skill.INVALID_PARAMS, self.params())
+    self.assertIn("not finite", str(err))
     self.assertEmpty(self.stub.update_requests)
 
   def test_frame_not_found(self):
@@ -384,12 +510,31 @@ class ArcFramesSkillErrorTest(_SkillTestBase):
     p = self.params(radial_origin_frame=object_ref("robot"))
     self.assert_code(arc_frames_skill.UNDEFINED_AZIMUTH, p)
 
+  def test_radial_azimuth_jumps(self):
+    # The robot 0.5 mm off the grip's path (outward, at -50 deg): the tool
+    # azimuth flips between neighbouring waypoints.
+    hinge = self.stub.frames[("printer", "hinge")]
+    grip = self.stub.frames[("printer", "grip")][:3, 3]
+    near = arc_math.grip_point(hinge, grip, -50.0)
+    outward = (near - hinge[:3, 3]) / np.linalg.norm(near - hinge[:3, 3])
+    self.stub.objects["robot"] = translation(*(near + 0.0005 * outward))
+    p = self.params(radial_origin_frame=object_ref("robot"))
+    err = self.assert_code(arc_frames_skill.UNDEFINED_AZIMUTH, p)
+    self.assertIn("changes by", str(err))
+    self.assertIn("more waypoints", str(err))
+    self.assertEmpty(self.stub.update_requests)
+
   def test_world_failures(self):
     self.stub.fail_writes_with = grpc.StatusCode.INTERNAL
     self.assert_code(arc_frames_skill.WORLD_FAILED, self.params())
     self.stub.fail_writes_with = None
     self.stub.fail_reads_with = grpc.StatusCode.INTERNAL
     self.assert_code(arc_frames_skill.WORLD_FAILED, self.params())
+    self.stub.fail_reads_with = None
+    self.stub.fail_get_object_with = grpc.StatusCode.UNAVAILABLE
+    err = self.assert_code(arc_frames_skill.WORLD_FAILED, self.params())
+    self.assertIn("root object", str(err))
+    self.assertEmpty(self.stub.frames.keys() & {("root", "arc_grasp")})
 
 
 if __name__ == "__main__":
