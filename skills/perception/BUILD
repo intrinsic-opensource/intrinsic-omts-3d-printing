@@ -17,7 +17,11 @@ py_library(
 proto_library(
     name = "detect_aruco_markers_proto",
     srcs = ["detect_aruco_markers.proto"],
-    deps = ["@intrinsic_apis//intrinsic/math/proto:pose_proto"],
+    deps = [
+        "@intrinsic_apis//intrinsic/assets/proto:field_metadata_proto",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_proto",
+        "@intrinsic_apis//intrinsic/math/proto:pose_proto",
+    ],
 )
 
 py_proto_library(
@@ -43,12 +47,11 @@ py_library(
 skill_manifest(
     name = "detect_aruco_markers_manifest",
     src = "detect_aruco_markers.manifest.textproto",
-    incompatible_disallow_manifest_dependencies = False,
     deps = [":detect_aruco_markers_proto"],
 )
 
 py_skill(
-    name = "detect_aruco_markers",
+    name = "detect_aruco_markers_skill",
     base_image = "@distroless_python3",
     manifest = ":detect_aruco_markers_manifest",
     deps = [":aruco_skills"],

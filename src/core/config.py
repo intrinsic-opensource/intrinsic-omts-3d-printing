@@ -15,6 +15,7 @@
 """Cell configuration dataclasses and strict YAML loader for OMTS workcells."""
 
 import dataclasses
+import math
 import pathlib
 from typing import Any, TypeVar
 
@@ -398,6 +399,21 @@ class DoorMarkerConfig:
   quaternion: tuple[float, float, float, float]
 
   def __post_init__(self) -> None:
+    if not _is_int(self.id):
+      raise ValueError(f"Marker id must be an integer, got {self.id!r}.")
+    for key, value in (
+      ("position", self.position),
+      ("quaternion", self.quaternion),
+    ):
+      if not _is_number_tuple(value):
+        raise ValueError(
+          f"Marker {self.id}: {key} must be a tuple of numbers, got {value!r}."
+        )
+      # NaN passes every comparison below (the unit-norm check included).
+      if not _is_finite_tuple(value):
+        raise ValueError(
+          f"Marker {self.id}: {key} must be finite, got {value!r}."
+        )
     if len(self.position) != 3:
       raise ValueError(
         f"Marker {self.id}: position needs 3 values, got {self.position}."
@@ -418,6 +434,31 @@ _DOOR_ORIENTATION_MODES = ("RADIAL", "FIXED_AZIMUTH")
 _FRAME_PREFIX_CHARS = frozenset(
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 )
+# Largest arc step (target_deg / num_waypoints), degrees. Mirrors
+# ai.omts.generate_arc_frames' MAX_STEP_DEG, which rejects coarser arcs, so a
+# config it would refuse fails at load time instead of mid-tree.
+DOOR_MAX_STEP_DEG = 10.0
+# The SDF's closed door joint is pi rounded to 3.14159; a 180 deg target must
+# still fit.
+_HINGE_Q_TOLERANCE_RAD = 1e-5
+
+
+def _is_int(value: Any) -> bool:
+  """True for an int that is not a bool (YAML's 45.0 or true are rejected)."""
+  return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value: Any) -> bool:
+  return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_number_tuple(value: Any) -> bool:
+  return isinstance(value, tuple) and all(_is_number(v) for v in value)
+
+
+def _is_finite_tuple(value: tuple[Any, ...]) -> bool:
+  """True when every number of `value` is finite (YAML has .nan and .inf)."""
+  return all(math.isfinite(v) for v in value)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -437,20 +478,30 @@ class DoorConfig:
         `RADIAL` orientation mode (the robot's base, or `'root'`).
       hinge_joint_name: The printer's door joint.
       hinge_closed_q: The door joint's position with the door closed, rad.
-        Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`
-        (clamped at 0, fully open).
+        Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`,
+        so it must be at least `radians(target_deg)`.
       look_joints: Arm joint positions from which the wrist camera sees the
         door's marker(s), rad.
+      look_joints_fallbacks: More look poses (rad, each as long as
+        `look_joints`), tried in order when the marker cannot be located
+        from the previous one (marker not found, ambiguous or outside the
+        detector's viewing rule, or the look move fails). If none locates
+        it, the tree fails before the arm approaches the door. Unused when
+        `detect` is False.
       camera_name: Camera resource for the marker detection.
       rgb_sensor: The camera's RGB sensor name.
       marker_size_m: Side of the markers' black square, meters.
       markers: The markers on the printer and their poses in it.
       target_deg: How far to open the door, degrees.
-      fallback_deg: Shorter swings to try, in order, when the full one cannot
-        be planned, degrees. Each snaps to the nearest waypoint of the full
-        arc; angles at or beyond `target_deg` are skipped.
+      fallback_deg: Shorter swings, degrees, tried longest first (whatever
+        their order here), each only when every longer swing cannot be
+        planned. A swing that starts and then fails is not followed by a
+        shorter one: the tree releases the handle and fails. Each snaps to
+        the nearest waypoint of the full arc; angles at or beyond
+        `target_deg` are skipped.
       num_waypoints: Waypoints of the full arc (1..100); waypoint i is at
-        `target_deg * (i + 1) / num_waypoints`.
+        `target_deg * (i + 1) / num_waypoints`. A step
+        `target_deg / num_waypoints` above `DOOR_MAX_STEP_DEG` is rejected.
       grip_depth_m: How far past the grip point the tool goes along its
         approach axis, meters.
       approach_offset_m: Pre-grasp and retreat back-off along the approach
@@ -458,7 +509,8 @@ class DoorConfig:
       detect: Whether to measure the printer's pose from its marker(s) before
         opening. False keeps the configured pose.
       handle_entity_name: The printer's entity the gripper holds; its contact
-        with the gripper is excluded from collision checking.
+        with the gripper is excluded from collision checking on the moves
+        that touch it. The Robot adapter checks it exists in the world.
       orientation_mode: `'RADIAL'` (point away from the radial origin) or
         `'FIXED_AZIMUTH'` (`azimuth_deg` for the whole arc).
       azimuth_deg: `FIXED_AZIMUTH` only: the approach azimuth, degrees.
@@ -484,6 +536,7 @@ class DoorConfig:
   grip_depth_m: float
   approach_offset_m: float
   detect: bool = True
+  look_joints_fallbacks: tuple[tuple[float, ...], ...] = ()
   handle_entity_name: str = "crank_handle"
   orientation_mode: str = "RADIAL"
   azimuth_deg: float = 0.0
@@ -492,8 +545,22 @@ class DoorConfig:
   frame_prefix: str = "arc"
 
   def __post_init__(self) -> None:
+    self._check_types()
     if not self.look_joints:
       raise ValueError("door.look_joints must not be empty.")
+    for index, pose in enumerate(self.look_joints_fallbacks):
+      if len(pose) != len(self.look_joints):
+        raise ValueError(
+          f"door.look_joints_fallbacks[{index}] needs "
+          f"{len(self.look_joints)} joints, as door.look_joints, got "
+          f"{len(pose)}."
+        )
+    poses = (self.look_joints, *self.look_joints_fallbacks)
+    if len(set(poses)) != len(poses):
+      raise ValueError(
+        "door.look_joints_fallbacks must differ from each other and from "
+        f"door.look_joints, got {[list(p) for p in poses]}."
+      )
     if not 0.0 < self.target_deg <= 180.0:
       raise ValueError(
         f"door.target_deg must be in (0, 180], got {self.target_deg}."
@@ -506,6 +573,21 @@ class DoorConfig:
     if not 1 <= self.num_waypoints <= 100:
       raise ValueError(
         f"door.num_waypoints must be in 1..100, got {self.num_waypoints}."
+      )
+    step = self.target_deg / self.num_waypoints
+    if step > DOOR_MAX_STEP_DEG:
+      raise ValueError(
+        f"door.target_deg / door.num_waypoints must be at most "
+        f"{DOOR_MAX_STEP_DEG} deg, got {step:g} deg."
+      )
+    if (
+      self.hinge_closed_q
+      < math.radians(self.target_deg) - _HINGE_Q_TOLERANCE_RAD
+    ):
+      raise ValueError(
+        f"door.hinge_closed_q ({self.hinge_closed_q}) must be at least "
+        f"radians(door.target_deg) ({math.radians(self.target_deg):.5f}): "
+        "the opened door joint would go below 0."
       )
     if self.grip_depth_m < 0.0:
       raise ValueError(
@@ -548,6 +630,79 @@ class DoorConfig:
         "door.frame_prefix must be letters, digits and '_', starting with a "
         f"letter, got '{self.frame_prefix}'."
       )
+
+  def _check_types(self) -> None:
+    """Rejects YAML values of the wrong type (e.g. "false", 45.0, 0.5)."""
+    for name in (
+      "printer_object_name",
+      "hinge_frame_name",
+      "grip_frame_name",
+      "radial_origin_object_name",
+      "hinge_joint_name",
+      "camera_name",
+      "rgb_sensor",
+      "handle_entity_name",
+      "orientation_mode",
+      "frame_prefix",
+    ):
+      value = getattr(self, name)
+      if not isinstance(value, str) or not value:
+        raise ValueError(
+          f"door.{name} must be a non-empty string, got {value!r}."
+        )
+    # Joined as "object:entity" in a collision rule.
+    for name in ("printer_object_name", "handle_entity_name"):
+      if ":" in getattr(self, name):
+        raise ValueError(f"door.{name} must not contain ':'.")
+    for name in (
+      "hinge_closed_q",
+      "marker_size_m",
+      "target_deg",
+      "grip_depth_m",
+      "approach_offset_m",
+      "azimuth_deg",
+      "pitch_deg",
+      "joint_tightness_rad",
+    ):
+      value = getattr(self, name)
+      if not _is_number(value):
+        raise ValueError(f"door.{name} must be a number, got {value!r}.")
+      # NaN fails no range check below (e.g. a NaN hinge_closed_q would
+      # write the belief door fully open), and inf passes the sign checks.
+      if not math.isfinite(value):
+        raise ValueError(f"door.{name} must be finite, got {value!r}.")
+    for name in ("look_joints", "fallback_deg"):
+      value = getattr(self, name)
+      if not _is_number_tuple(value):
+        raise ValueError(
+          f"door.{name} must be a list of numbers, got {value!r}."
+        )
+      if not _is_finite_tuple(value):
+        raise ValueError(f"door.{name} must be finite, got {value!r}.")
+    poses = self.look_joints_fallbacks
+    if not isinstance(poses, tuple) or not all(
+      _is_number_tuple(pose) for pose in poses
+    ):
+      raise ValueError(
+        "door.look_joints_fallbacks must be a list of lists of numbers, got "
+        f"{poses!r}."
+      )
+    if not all(_is_finite_tuple(pose) for pose in poses):
+      raise ValueError(
+        f"door.look_joints_fallbacks must be finite, got {poses!r}."
+      )
+    if not _is_int(self.num_waypoints):
+      raise ValueError(
+        f"door.num_waypoints must be an integer, got {self.num_waypoints!r}."
+      )
+    if not isinstance(self.detect, bool):
+      raise ValueError(
+        f"door.detect must be true or false, got {self.detect!r}."
+      )
+    if not isinstance(self.markers, tuple) or not all(
+      isinstance(m, DoorMarkerConfig) for m in self.markers
+    ):
+      raise ValueError("door.markers must be a tuple of DoorMarkerConfig.")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -750,7 +905,14 @@ def _construct_section(
   elif section_name == "door":
     for key in ("look_joints", "fallback_deg"):
       if isinstance(section_dict.get(key), list):
-        section_dict[key] = tuple(float(x) for x in section_dict[key])
+        section_dict[key] = _number_list_to_tuple(section_dict[key])
+    # A list of poses; anything else is kept for the type checks.
+    poses = section_dict.get("look_joints_fallbacks")
+    if isinstance(poses, list):
+      section_dict["look_joints_fallbacks"] = tuple(
+        _number_list_to_tuple(pose) if isinstance(pose, list) else pose
+        for pose in poses
+      )
     section_dict["markers"] = _construct_door_markers(
       section_dict["markers"], file_path
     )
@@ -781,14 +943,35 @@ def _construct_door_markers(
         f"Missing required configuration field(s) {sorted(missing)} in "
         f"section 'door.markers[{index}]' of {file_path}"
       )
+    # As in the other sections, an unknown (e.g. misspelled) key is an error.
+    unknown = set(raw) - required
+    if unknown:
+      raise ValueError(
+        f"Unknown field(s) {sorted(unknown)} in section "
+        f"'door.markers[{index}]' of {file_path}"
+      )
+    position, quaternion = raw["position"], raw["quaternion"]
     markers.append(
       DoorMarkerConfig(
-        id=int(raw["id"]),
-        position=tuple(float(v) for v in raw["position"]),
-        quaternion=tuple(float(v) for v in raw["quaternion"]),
+        id=raw["id"],
+        position=(
+          _number_list_to_tuple(position)
+          if isinstance(position, list)
+          else position
+        ),
+        quaternion=(
+          _number_list_to_tuple(quaternion)
+          if isinstance(quaternion, list)
+          else quaternion
+        ),
       )
     )
   return tuple(markers)
+
+
+def _number_list_to_tuple(values: list[Any]) -> tuple[Any, ...]:
+  """Numbers become floats; anything else is kept for the type checks."""
+  return tuple(float(v) if _is_number(v) else v for v in values)
 
 
 def _load_outfeed(

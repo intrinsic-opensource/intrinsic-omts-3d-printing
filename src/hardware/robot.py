@@ -261,14 +261,37 @@ class Robot:
     """Builds scoped CollisionSettings for valid world object pairs.
 
     Each name is an object, or "object:entity" to name one of its entities
-    (links), for example "printer:crank_handle".
+    (links), for example "printer:crank_handle". Pairs whose objects are not
+    in the world are skipped; a named entity must exist in its object, since
+    a misspelled one would exclude nothing and hide a needed exclusion.
+
+    Raises:
+        ValueError: A malformed name, or an entity its object does not have.
     """
     if not excluded_collision_pairs:
       return None
 
     def split(name: str) -> tuple[str, str | None]:
-      obj, _, entity = name.partition(":")
+      obj, sep, entity = name.partition(":")
+      # "printer:" would silently widen the rule to the whole printer.
+      if not obj or (sep and not entity) or ":" in entity:
+        raise ValueError(
+          f"Collision name '{name}' must be 'object' or 'object:entity'."
+        )
       return obj, entity or None
+
+    def check_entity(name: str) -> None:
+      obj, entity = split(name)
+      if entity is None:
+        return
+      # A world read, as object_exists_in_world; no skill runs here.
+      entities = self._solution.world.get_object(obj).proto.entities
+      names = {e.name for e in entities.values()}
+      if entity not in names:
+        raise ValueError(
+          f"Collision name '{name}': object '{obj}' has no entity "
+          f"'{entity}' (it has {sorted(names)})."
+        )
 
     def reference(name: str) -> collision_settings_pb2.ObjectOrEntityReference:
       obj, entity = split(name)
@@ -294,6 +317,9 @@ class Robot:
     ]
     if not valid_pairs:
       return None
+    for pair in valid_pairs:
+      for name in pair:
+        check_entity(name)
     collision_rules = [
       collision_settings_pb2.CollisionSettings.CollisionRule(
         left=[reference(left)],
@@ -393,6 +419,48 @@ class Robot:
       skill_kwargs["curve_parameters"] = params
     skill_action = self._move_robot_skill(**skill_kwargs)
     return bt.Task(action=skill_action, name=task_name)
+
+  def build_preplan_task(
+    self, move_task: bt.Node, name: str | None = None
+  ) -> bt.Node:
+    """Builds an `ai.intrinsic.preplan_motion` task for a move_robot task.
+
+    It plans `move_task`'s motion with the same parameters and moves
+    nothing. move_robot itself plans and executes in one call, so its
+    failure cannot tell the two apart. The preplan is a close proxy for
+    move_robot's own plan, not an exact one: it plans in a copy of the
+    belief world from the arm's belief joint positions, while move_robot
+    plans from ICON's last commanded position with the limits it reloads
+    from ICON, so the two can disagree. As a Branch condition, any failure
+    of the preplan (an unreachable planner, a failed world copy) counts as
+    "cannot be planned", not only a motion without a plan.
+
+    Args:
+        move_task: A task built by this adapter's move builders.
+        name: Task name.
+
+    Raises:
+        ValueError: `move_task` is not a move_robot call with plain
+          parameters (blackboard assignments would be lost).
+    """
+    call = move_task.proto.task.call_behavior
+    if call.skill_id != "ai.intrinsic.move_robot" or call.assignments:
+      raise ValueError(
+        "build_preplan_task needs a move_robot task without blackboard "
+        f"assignments, got '{call.skill_id}'."
+      )
+    preplan = self._solution.skills.ai.intrinsic.preplan_motion
+    skills_ns = preplan.intrinsic_proto.skills
+    # The SBL wrapper's proto class, as in preplan_motion's descriptors.
+    params = skills_ns.MoveRobotParams.wrapped_type()
+    if not call.parameters.Unpack(params):
+      raise ValueError(
+        f"Cannot read move_robot parameters of type {call.parameters.TypeName()}."
+      )
+    action = preplan(
+      skills=[skills_ns.PreplanMotionSkillCall(move_robot=params)]
+    )
+    return bt.Task(action=action, name=name or f"Plan {move_task.name}")
 
   def build_move_relative_cartesian_task(
     self,

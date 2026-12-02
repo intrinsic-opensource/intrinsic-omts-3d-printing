@@ -16,21 +16,36 @@ syntax = "proto3";
 
 package omts.perception;
 
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
 import "intrinsic/math/proto/pose.proto";
 
 message DetectArucoMarkersParams {
+  // Required. The camera to capture from (a camera instance, by name).
+  intrinsic_proto.assets.v1.ResolvedDependency camera = 10
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.perception.v1.CameraService",
+        requires: "grpc://intrinsic_proto.perception.v1.CameraConfigService",
+        requires_object: {}
+      }];
   // Sensor name of the camera's RGB image. Default "rgb".
   string rgb_sensor = 1;
   // Required. Every id must be found and pass the viewing rule.
   repeated int32 marker_ids = 2;
   // Required. Black square side, meters.
   double marker_size_m = 3;
-  // Viewing rule. 0 selects the default (60 deg, 50 px, 1 px, ratio 1).
+  // Viewing rule. 0 selects the default: incidence 10 to 60 deg, side at
+  // least 50 px, reprojection at most 1 px, IPPE error ratio at least 3. The
+  // minimum incidence and the ratio reject near face-on views, where one
+  // marker's pose can flip (see aruco_pose.ViewingRule). A negative or
+  // non-finite value, or a minimum incidence at or above the maximum, is
+  // invalid (2001).
   double max_incidence_deg = 4;
   double min_side_px = 5;
   double max_reprojection_px = 6;
   double min_ippe_ratio = 7;
-  // Optional, one per marker_ids entry, same order: where each marker sits in
+  double min_incidence_deg = 9;
+  // Optional, one per marker_ids entry, same order: where the marker sits in
   // the printer's frame. With it the result also holds the printer's pose.
   repeated intrinsic_proto.Pose printer_t_marker = 8;
 }
@@ -48,7 +63,11 @@ message MarkerPose {
 message DetectArucoMarkersResult {
   repeated MarkerPose markers = 1;
   // Set when printer_t_marker is given: the printer's pose in the root frame,
-  // upright (roll and pitch zero), from one joint solve of all markers.
+  // upright (roll and pitch zero). It takes the marker's position and only
+  // its yaw, so the marker's tilt error does not move the printer's origin.
+  // The yaw error still moves points away from the marker, such as the
+  // door handle 0.36 m to its side (6.4 mm per degree).
   intrinsic_proto.Pose root_t_printer = 2;
+  // The marker's reprojection error, px.
   double joint_reprojection_px = 3;
 }

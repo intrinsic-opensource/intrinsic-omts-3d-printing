@@ -67,6 +67,7 @@ py_library(
     name = "open_door_bt_lib",
     srcs = ["open_door_bt.py"],
     deps = [
+        ":sync_door_lib",
         "//src/behaviors:open_door",
         "//src/core:config",
         "//src/hardware:gripper",
@@ -94,6 +95,7 @@ py_library(
     srcs = ["sync_door.py"],
     deps = [
         "//src/core:door",
+        "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )

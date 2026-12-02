@@ -12,10 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Opens, closes or reads the printer door's hinge in a running solution.
+"""Reads, or in simulation sets, the printer door's hinge in a solution.
 
-Writes the door joint in the belief world. In simulation it then resets the
-simulation so Gazebo picks the new position up, the same way
+The default action, status, only reads: it prints the belief door joint and
+its angle in degrees (a belief value; a real printer has no door sensor).
+open, close and set write the door joint in the belief world and are refused
+on a non-simulated deployment, as //tools/world:apply_scene_updates skips
+joint writes on real cells: there the belief would no longer match the door.
+The angle must be finite and within the hinge limits. After a write it resets
+the simulation so Gazebo picks the new position up, the same way
 //tools/world:apply_scene_updates --reset_sim does: a reset clones the belief
 world into Gazebo's sim_world, which the belief world update alone does not
 change. With --//models/printer:hinge=passive the belief write does not move
@@ -23,6 +28,7 @@ the door by itself; the reset puts Gazebo at the new angle.
 """
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 
@@ -50,16 +56,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
     "--action",
     choices=["open", "close", "set", "status"],
-    default="open",
+    default="status",
     help=(
-      f"open: {DOOR_OPEN_ANGLE} rad. close: {DOOR_CLOSED_ANGLE} rad."
-      " set: --angle. status: print the joint position only."
+      "status (default): print the joint position only. Simulation only:"
+      f" open: {DOOR_OPEN_ANGLE} rad. close: {DOOR_CLOSED_ANGLE} rad."
+      " set: --angle or --theta_deg."
     ),
   )
   parser.add_argument(
     "--angle",
     type=float,
-    default=1.57,
+    default=None,
     help=(
       "Target angle in radians for --action=set (e.g. 1.57 is about halfway;"
       f" {DOOR_OPEN_ANGLE} is open, {DOOR_CLOSED_ANGLE} is closed)."
@@ -87,9 +94,42 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-  """Reads or sets the printer door joint."""
+def target_angle(args: argparse.Namespace) -> float | None:
+  """The hinge position (rad) the action asks for; None for status.
+
+  Raises ValueError for a NaN, infinite or out-of-limit angle.
+  """
+  if args.action == "status":
+    return None
+  if args.action == "open":
+    return DOOR_OPEN_ANGLE
+  if args.action == "close":
+    return DOOR_CLOSED_ANGLE
+  # No default angle: a forgotten one would silently move the belief door and
+  # reset the simulation.
+  if (args.angle is None) == (args.theta_deg is None):
+    raise ValueError("--action=set needs exactly one of --angle, --theta_deg.")
+  if args.theta_deg is not None:
+    # theta_to_q checks the range but lets NaN through.
+    if not math.isfinite(args.theta_deg):
+      raise ValueError(f"--theta_deg must be finite, got {args.theta_deg}.")
+    return door.theta_to_q(args.theta_deg)
+  if not door.Q_LOWER <= args.angle <= door.Q_UPPER:  # False for NaN
+    raise ValueError(
+      f"--angle must be in [{door.Q_LOWER}, {door.Q_UPPER}] rad, got"
+      f" {args.angle}."
+    )
+  return args.angle
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+  """Reads or sets the printer door joint; returns the exit code."""
   args = parse_args(argv)
+  try:
+    target = target_angle(args)
+  except ValueError as e:
+    print(f"ERROR: {e}")
+    return 2
   print(f"Connecting to Intrinsic solution at {args.address}...")
   solution = deployments.connect(address=args.address)
   world = solution.world
@@ -100,32 +140,32 @@ def main(argv: Sequence[str] | None = None) -> None:
       f"ERROR: '{PRINTER_OBJECT_NAME}' not found in the belief world."
       f" Available objects: {sorted(object_names)}"
     )
-    sys.exit(1)
+    return 1
 
   printer = world.get_kinematic_object(PRINTER_OBJECT_NAME)
-  print(f"Registered joints: {list(printer.joint_entity_names)}")
+  names = list(printer.joint_entity_names)
+  print(f"Registered joints: {names}")
   print(f"Current positions: {list(printer.joint_positions)}")
+  q = float(printer.joint_positions[names.index(DOOR_JOINT_NAME)])
+  print(f"Belief door angle: {door.q_to_theta(q):.1f} deg ({q:.4f} rad)")
 
-  if args.action == "status":
-    return
-
-  if args.action == "open":
-    target_angle = DOOR_OPEN_ANGLE
-  elif args.action == "close":
-    target_angle = DOOR_CLOSED_ANGLE
-  elif args.theta_deg is not None:
-    target_angle = door.theta_to_q(args.theta_deg)
-  else:
-    target_angle = args.angle
+  if target is None:
+    return 0
+  if not solution.is_simulated:
+    print(
+      "ERROR: not a simulated deployment; refusing to write the belief door"
+      " joint (a real printer's door is not measured, so the belief would"
+      " no longer match it)."
+    )
+    return 1
 
   # The printer may have other joints (crank_pivot): change only the door's.
-  names = list(printer.joint_entity_names)
   positions = [float(v) for v in printer.joint_positions]
-  positions[names.index(DOOR_JOINT_NAME)] = target_angle
+  positions[names.index(DOOR_JOINT_NAME)] = target
   world.update_joint_positions(printer, positions)
-  print(f"[✓] Set belief world door position to {target_angle:.3f} rad.")
+  print(f"[✓] Set belief world door position to {target:.3f} rad.")
 
-  if args.reset_sim and solution.is_simulated:
+  if args.reset_sim:
     if solution.simulator is None:
       print("[-] Warning: no simulator to reset; Gazebo is not updated.")
     else:
@@ -142,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         float(printer.joint_positions[names.index(DOOR_JOINT_NAME)])
       ),
     )
+  return 0
 
 
 def check_frames(world, theta_deg: float) -> None:
@@ -163,4 +204,4 @@ def check_frames(world, theta_deg: float) -> None:
 
 
 if __name__ == "__main__":
-  main()
+  sys.exit(main())

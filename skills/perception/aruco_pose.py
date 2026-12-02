@@ -56,13 +56,24 @@ class ViewingRule:
   """One rule for a usable detection (plan section 4)."""
 
   max_incidence_deg: float = 60.0
+  # Near face-on one marker's two IPPE poses are nearly equally good and noise
+  # picks the flipped one (2 to 5 cm printer error). A synthetic sweep (80 mm
+  # marker, 0.32 and 0.42 m, 0.1 to 0.3 px corner noise) found no pose more
+  # than 2 cm off with ratio >= 3 and incidence >= 10 deg, and rejected none
+  # of the views at 14 deg or more (the look pose is about 16 deg). A ratio
+  # of 5 also rejected some valid 16 to 25 deg views at 0.3 px.
+  min_incidence_deg: float = 10.0
   min_side_px: float = 50.0
   max_reprojection_px: float = 1.0
-  min_ippe_ratio: float = 1.0  # tuned on synthetic images, see the tests
+  min_ippe_ratio: float = 3.0
 
 
-def detect_corners(image: np.ndarray) -> dict[int, np.ndarray]:
-  """Finds DICT_4X4_50 markers; id -> corners (4, 2) in pixels."""
+def detect_markers(image: np.ndarray) -> list[tuple[int, np.ndarray]]:
+  """Finds DICT_4X4_50 markers; (id, corners (4, 2) in pixels) per detection.
+
+  An id can appear more than once (a second marker, a reflection); the
+  caller decides what that means. Corners are refined to sub-pixel.
+  """
   if image.ndim == 3:
     image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
   params = cv2.aruco.DetectorParameters()
@@ -72,11 +83,16 @@ def detect_corners(image: np.ndarray) -> dict[int, np.ndarray]:
   )
   corners, ids, _ = detector.detectMarkers(image)
   if ids is None:
-    return {}
-  return {
-    int(i): c.reshape(4, 2).astype(np.float64)
+    return []
+  return [
+    (int(i), c.reshape(4, 2).astype(np.float64))
     for i, c in zip(ids.flatten(), corners, strict=True)
-  }
+  ]
+
+
+def detect_corners(image: np.ndarray) -> dict[int, np.ndarray]:
+  """id -> corners (4, 2) in pixels; of an id seen twice, the last one."""
+  return dict(detect_markers(image))
 
 
 def _reproj_error(obj, img, rvec, tvec, k, dist) -> float:
@@ -99,9 +115,12 @@ def solve_marker(
   """
   dist = np.zeros(5) if dist is None else dist
   obj = marker_object_points(size_m)
-  n, rvecs, tvecs, errs = cv2.solvePnPGeneric(
-    obj, corners, k, dist, flags=cv2.SOLVEPNP_IPPE
-  )
+  try:
+    n, rvecs, tvecs, errs = cv2.solvePnPGeneric(
+      obj, corners, k, dist, flags=cv2.SOLVEPNP_IPPE
+    )
+  except cv2.error as exc:
+    raise ValueError(f"marker {marker_id}: no pose ({exc})") from exc
   if n < 1:
     raise ValueError(f"marker {marker_id}: no pose")
   errs = [
@@ -134,8 +153,19 @@ def solve_marker(
 
 def check_viewing_rule(det: Detection, rule: ViewingRule) -> str | None:
   """None if the detection counts, else the reason it does not."""
+  # IPPE can return NaN poses, and NaN passes every comparison below. The
+  # ratio may be inf (only one solution), which is fine.
+  values = (det.reprojection_px, det.incidence_deg, det.side_px)
+  if not (
+    np.all(np.isfinite(det.rotation))
+    and np.all(np.isfinite(det.translation))
+    and all(math.isfinite(v) for v in values)
+  ):
+    return "non-finite pose"
   if det.incidence_deg > rule.max_incidence_deg:
     return f"incidence {det.incidence_deg:.1f} deg"
+  if det.incidence_deg < rule.min_incidence_deg:
+    return f"incidence {det.incidence_deg:.1f} deg (too face-on)"
   if det.side_px < rule.min_side_px:
     return f"side {det.side_px:.0f} px"
   if det.reprojection_px > rule.max_reprojection_px:

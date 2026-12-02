@@ -15,9 +15,12 @@
 """Unit tests for stateless hardware adapters (Robot, Grippers, DioCncMachine, OrbbecVision)."""
 
 import inspect
+import types
 from unittest import mock
 
 from absl.testing import absltest
+from google.protobuf import struct_pb2
+from intrinsic.executive.proto import behavior_call_pb2
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
 from intrinsic.solutions import behavior_tree as bt
 
@@ -878,6 +881,122 @@ class HardwareAdaptersTest(absltest.TestCase):
       fake_adio_handle,
     )
     self.assertIsNone(resolve_adio_resource(mock_solution, "missing_device"))
+
+  def _door_robot(self, *entities: str) -> tuple[Robot, mock.MagicMock]:
+    """A reBot-like Robot whose world has a printer with `entities`."""
+    mock_solution = mock.MagicMock()
+    mock_solution.world.list_object_names.return_value = ["gripper", "printer"]
+    mock_solution.world.get_object.return_value.proto.entities = {
+      f"e{i}": types.SimpleNamespace(name=name)
+      for i, name in enumerate(entities)
+    }
+    move_robot = mock.MagicMock()
+    move_robot.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.intrinsic.move_robot = move_robot
+    robot = Robot(
+      solution=mock_solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+    return robot, move_robot
+
+  def test_joint_move_carries_its_collision_exclusions(self):
+    robot, move_robot = self._door_robot("crank_handle")
+    robot.build_move_joint_task(
+      [0.0] * 6, excluded_collision_pairs=[("gripper", "printer:crank_handle")]
+    )
+    kwargs = move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs
+    (rule,) = kwargs["collision_settings"].collision_rules
+    self.assertEqual(rule.left[0].object.by_name.object_name, "gripper")
+    self.assertEqual(
+      list(rule.right[0].object_with_filter.entity_filter.entity_names),
+      ["crank_handle"],
+    )
+    move_robot.intrinsic_proto.skills.MotionSegment.reset_mock()
+    robot.build_move_joint_task([0.0] * 6)
+    self.assertNotIn(
+      "collision_settings",
+      move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs,
+    )
+
+  def test_entity_exclusion_names_only_that_entity(self):
+    robot, move_robot = self._door_robot("door_link", "crank_handle")
+    robot.build_move_blended_cartesian_task(
+      [("root", "a"), ("root", "b")],
+      motion_type="JOINT",
+      excluded_collision_pairs=[("gripper", "printer:crank_handle")],
+    )
+    calls = move_robot.intrinsic_proto.skills.MotionSegment.call_args_list
+    self.assertLen(calls, 2)
+    for call in calls:
+      (rule,) = call.kwargs["collision_settings"].collision_rules
+      (right,) = rule.right
+      self.assertFalse(right.HasField("object"))
+      self.assertEqual(
+        right.object_with_filter.reference.by_name.object_name, "printer"
+      )
+      self.assertEqual(
+        list(right.object_with_filter.entity_filter.entity_names),
+        ["crank_handle"],
+      )
+      self.assertEqual(
+        call.kwargs["motion_type"],
+        move_robot.intrinsic_proto.skills.MotionSegment.MotionType.JOINT,
+      )
+
+  def test_malformed_or_unknown_entity_names_are_rejected(self):
+    robot, _ = self._door_robot("door_link", "crank_handle")
+    for name, pattern in (
+      ("printer:crank_handel", "no entity 'crank_handel'"),
+      # would widen the rule to the whole printer
+      ("printer:", "must be 'object' or 'object:entity'"),
+      ("printer:a:b", "must be 'object' or 'object:entity'"),
+      (":crank_handle", "must be 'object' or 'object:entity'"),
+    ):
+      with self.subTest(name=name):
+        with self.assertRaisesRegex(ValueError, pattern):
+          robot.build_move_relative_cartesian_task(
+            (0.0, 0.0, -0.06), excluded_collision_pairs=[("gripper", name)]
+          )
+
+  def test_preplan_needs_a_move_robot_task(self):
+    robot, _ = self._door_robot("crank_handle")
+    not_a_move = bt.Task(
+      action=bt.PythonScript(function_body="pass"), name="script"
+    )
+    with self.assertRaisesRegex(ValueError, "needs a move_robot task"):
+      robot.build_preplan_task(not_a_move)
+
+  def test_preplan_rejects_a_move_with_blackboard_assignments(self):
+    # preplan_motion takes the move's parameters as a plain proto: a value
+    # the move reads from the blackboard would be planned as its default.
+    robot, _ = self._door_robot("crank_handle")
+    preplan = robot._solution.skills.ai.intrinsic.preplan_motion
+    # Without the guard, these parameters would unpack fine.
+    preplan.intrinsic_proto.skills.MoveRobotParams.wrapped_type = (
+      struct_pb2.Struct
+    )
+    preplan.return_value = bt.PythonScript(function_body="pass")
+    call = behavior_call_pb2.BehaviorCall(skill_id="ai.intrinsic.move_robot")
+    call.parameters.Pack(struct_pb2.Struct())
+    call.assignments.add(
+      parameter_path="motion_segments[0].joint_position",
+      cel_expression="look.joints",
+    )
+    action = mock.MagicMock(spec=bt.ActionBase)
+    action.proto = call
+    move = bt.Task(action=action, name="move")
+    self.assertLen(move.proto.task.call_behavior.assignments, 1)
+    with self.assertRaisesRegex(ValueError, "without blackboard assignments"):
+      robot.build_preplan_task(move)
+    preplan.assert_not_called()
+    # The same move without the assignment is accepted.
+    del call.assignments[:]
+    robot.build_preplan_task(bt.Task(action=action, name="move"))
+    preplan.assert_called_once()
 
   def test_ur_robot_rotation_cone_and_blended_validation(self):
     mock_solution = mock.MagicMock()

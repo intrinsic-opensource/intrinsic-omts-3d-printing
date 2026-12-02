@@ -26,7 +26,7 @@ from unittest import mock
 
 import yaml
 from absl.testing import absltest
-from google.protobuf import text_format
+from google.protobuf import struct_pb2, text_format
 from intrinsic.assets.build_defs import asset_pb2
 from intrinsic.assets.proto import id_pb2
 from intrinsic.executive.proto import behavior_call_pb2, behavior_tree_pb2
@@ -45,6 +45,7 @@ from intrinsic.world.proto import (
 from intrinsic.world.python import object_world_resources
 
 from src.behaviors import open_door
+from src.core import config as config_lib
 from src.core import door
 from src.core.config import DoorConfig, RobotConfig, load_app_config
 from src.hardware.gripper import GripperInterface
@@ -54,29 +55,39 @@ from tools.printer import open_door_bt
 
 _REBOT_CONFIG = "configs/rebot/app_config.yaml"
 _CONTACT = [("gripper", "printer:crank_handle")]
+# Test-only fallback look poses (not the cell's).
+_LOOK_B = (-0.7, -0.6, -0.9, 0.3, -0.8, -1.5708)
+_LOOK_C = (-1.0, -0.5, -0.8, 0.2, -0.9, -1.5708)
+
+# The one equipment slot of move_robot and preplan_motion, as their manifests
+# declare it (move_robot_manifest.textproto, preplan_motion_manifest.textproto
+# in @intrinsic-core). arm_part and motion_planner_service are parameters
+# (an ObjectReference and a ResolvedDependency), not slots.
+_ROBOT_SLOT = {
+  "robot": ["intrinsic_proto.icon.v1.IconApi", "Icon2PositionPart"]
+}
 
 # skill id -> (parameter message, result message or None, resource slots).
 _REAL_SKILLS = {
   "ai.intrinsic.move_robot": (
     "intrinsic_proto.skills.MoveRobotParams",
     None,
-    {
-      "arm_part": ["Icon2PositionPart"],
-      "motion_planner_service": [
-        "intrinsic_proto.motion_planning.MotionPlannerService"
-      ],
-      "world_service": ["intrinsic_proto.world.ObjectWorldService"],
-    },
+    _ROBOT_SLOT,
   ),
   "ai.intrinsic.update_world": (
     "intrinsic_proto.skills.UpdateWorldParams",
     None,
     {},
   ),
+  "ai.intrinsic.preplan_motion": (
+    "intrinsic_proto.skills.PreplanMotionParams",
+    None,
+    _ROBOT_SLOT,
+  ),
   "ai.omts.detect_aruco_markers": (
     "omts.perception.DetectArucoMarkersParams",
     "omts.perception.DetectArucoMarkersResult",
-    {"camera": ["CameraConfig"]},
+    {},  # the camera is a ResolvedDependency parameter
   ),
   "ai.omts.generate_arc_frames": (
     "omts.motion.GenerateArcFramesParams",
@@ -85,7 +96,7 @@ _REAL_SKILLS = {
   ),
 }
 _RESOURCES = {
-  "icon": ("Icon2PositionPart",),
+  "icon": ("Icon2PositionPart", "intrinsic_proto.icon.v1.IconApi"),
   "motion_planner_service": (
     "intrinsic_proto.motion_planning.MotionPlannerService",
   ),
@@ -98,14 +109,33 @@ def _fake_action(skill_id: str) -> mock.MagicMock:
   """A skill call bt.Task accepts, with a blackboard-like `result`."""
   action = mock.MagicMock(spec=bt.ActionBase)
   action.proto = behavior_call_pb2.BehaviorCall(skill_id=skill_id)
+  if skill_id == "ai.intrinsic.move_robot":
+    # Stands in for MoveRobotParams (see _fake_solution's preplan_motion).
+    action.proto.parameters.Pack(struct_pb2.Struct())
   action.result = mock.MagicMock(name=f"{skill_id}.result")
   return action
+
+
+def _printer_object(*entity_names: str) -> mock.NonCallableMock:
+  """A world object whose FULL-view proto has the given entities."""
+  world_object = mock.NonCallableMock(spec=["proto"])
+  world_object.proto = object_world_service_pb2.Object(
+    name="printer",
+    entities={
+      f"e{i}": object_world_service_pb2.Entity(name=name)
+      for i, name in enumerate(entity_names)
+    },
+  )
+  return world_object
 
 
 def _fake_solution() -> mock.MagicMock:
   """A solution whose skills return fake actions, recording the calls."""
   solution = mock.MagicMock()
   solution.world.list_object_names.return_value = ["gripper", "printer"]
+  solution.world.get_object.return_value = _printer_object(
+    "base_link", "door_link", "crank_handle"
+  )
   skills = {
     "ai.omts.detect_aruco_markers": (
       solution.skills.ai.omts.detect_aruco_markers
@@ -113,6 +143,9 @@ def _fake_solution() -> mock.MagicMock:
     "ai.omts.generate_arc_frames": solution.skills.ai.omts.generate_arc_frames,
     "ai.intrinsic.update_world": solution.skills.ai.intrinsic.update_world,
     "ai.intrinsic.move_robot": solution.skills.ai.intrinsic.move_robot,
+    "ai.intrinsic.preplan_motion": (
+      solution.skills.ai.intrinsic.preplan_motion
+    ),
     "ai.intrinsic.control_pinch_gripper": (
       solution.skills.ai.intrinsic.control_pinch_gripper
     ),
@@ -130,6 +163,11 @@ def _fake_solution() -> mock.MagicMock:
 
   for skill_id, skill in skills.items():
     skill.side_effect = make(skill_id)
+  # Robot.build_preplan_task reads the move's parameters into this type.
+  preplan = solution.skills.ai.intrinsic.preplan_motion
+  preplan.intrinsic_proto.skills.MoveRobotParams.wrapped_type = (
+    struct_pb2.Struct
+  )
   return solution
 
 
@@ -145,6 +183,7 @@ def _mock_robot() -> mock.MagicMock:
     robot.build_move_cartesian_task,
     robot.build_move_blended_cartesian_task,
     robot.build_move_relative_cartesian_task,
+    robot.build_preplan_task,
   ):
     builder.side_effect = _named_node
   return robot
@@ -157,15 +196,27 @@ def _mock_gripper() -> mock.MagicMock:
   return gripper
 
 
+def _child_nodes(
+  node: behavior_tree_pb2.BehaviorTree.Node,
+) -> list[behavior_tree_pb2.BehaviorTree.Node]:
+  """Children in execution order, a Branch's condition tree first."""
+  children = list(node.sequence.children) + [
+    t.node for t in node.fallback.tries
+  ]
+  if node.HasField("branch"):
+    branch = node.branch
+    if getattr(branch, "if").HasField("behavior_tree"):
+      children.append(getattr(branch, "if").behavior_tree.root)
+    children += [branch.then, getattr(branch, "else")]
+  return children
+
+
 def _skill_ids(node: behavior_tree_pb2.BehaviorTree.Node) -> list[str]:
   """Skill ids of all task nodes under `node`, depth first."""
   ids = []
   if node.HasField("task") and node.task.HasField("call_behavior"):
     ids.append(node.task.call_behavior.skill_id)
-  children = list(node.sequence.children) + [
-    t.node for t in node.fallback.tries
-  ]
-  for child in children:
+  for child in _child_nodes(node):
     ids += _skill_ids(child)
   return ids
 
@@ -173,7 +224,11 @@ def _skill_ids(node: behavior_tree_pb2.BehaviorTree.Node) -> list[str]:
 class OpenDoorTreeTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
-    self.door_cfg = load_app_config(_REBOT_CONFIG).door
+    # One look pose: these tests are about the swing, grasp and release; the
+    # look-pose fallbacks of the committed config have their own tests.
+    self.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+    )
     self.solution = _fake_solution()
     self.robot = _mock_robot()
     self.gripper = _mock_gripper()
@@ -193,19 +248,21 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertEqual(
       [child.name for child in root.children],
       [
-        "Door: look at the marker",
-        "Door: locate the printer",
-        "Door: generate the arc frames (135 deg, 45 waypoints)",
+        # Open first: a handle held since an earlier failed run is let go
+        # before the arm moves.
         "Door: open the gripper",
+        "Door: look at the marker and locate the printer",
+        "Door: generate the arc frames (135 deg, 45 waypoints)",
         "Door: move to the pre-grasp (ANY)",
         "Door: move to the grasp (LINEAR)",
         "Door: close on the handle",
-        "Door: swing",
+        "Door: swing to 135 deg if it can be planned",
         "Door: release the handle",
         "Door: retreat 6.0 cm (-Z tool)",
       ],
     )
-    self.assertIsInstance(root.children[7], bt.Fallback)
+    self.assertIsInstance(root.children[1], bt.Fallback)
+    self.assertIsInstance(root.children[6], bt.Branch)
 
   def test_look_moves_to_the_configured_joints(self):
     self._build()
@@ -215,11 +272,13 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(
       list(target.joints), [-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708]
     )
-    self.assertEqual(call.kwargs["excluded_collision_pairs"], _CONTACT)
+    # Fully collision checked: an arm left touching the handle fails here.
+    self.assertIsNone(call.kwargs.get("excluded_collision_pairs"))
 
   def test_locate_writes_the_detected_pose_through_the_blackboard(self):
     root = self._build()
-    locate = root.children[1]
+    look, locate = root.children[1].tries[0].node.children
+    self.assertEqual(look.name, "Door: look at the marker")
     self.assertEqual(
       [child.name for child in locate.children],
       [
@@ -248,11 +307,22 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertIs(request["a_t_b"], detect.result.root_t_printer)
 
   def test_detect_false_omits_the_locate_step(self):
-    root = self._build(dataclasses.replace(self.door_cfg, detect=False))
+    cfg = dataclasses.replace(
+      self.door_cfg,
+      detect=False,
+      look_joints_fallbacks=(_LOOK_B, _LOOK_C),
+    )
+    root = self._build(cfg)
     names = [child.name for child in root.children]
-    self.assertNotIn("Door: locate the printer", names)
+    self.assertNotIn("Door: look at the marker and locate the printer", names)
+    self.assertEqual(names[1], "Door: look at the marker")
     self.assertLen(names, 9)
     self.solution.skills.ai.omts.detect_aruco_markers.assert_not_called()
+    # One look move, to look_joints: the fallbacks are only for detection.
+    (call,) = self.robot.build_move_joint_task.call_args_list
+    self.assertSequenceAlmostEqual(
+      list(call.args[0].joints), list(self.door_cfg.look_joints)
+    )
 
   def test_arc_frames_come_from_generate_arc_frames(self):
     self._build()
@@ -290,12 +360,13 @@ class OpenDoorTreeTest(absltest.TestCase):
           c.kwargs["target_frame_name"],
           c.kwargs["target_object_name"],
           c.kwargs["motion_type"],
-          c.kwargs["excluded_collision_pairs"],
+          c.kwargs.get("excluded_collision_pairs"),
         )
         for c in calls
       ],
       [
-        ("door_arc_pregrasp", "root", "ANY", _CONTACT),
+        # The pre-grasp does not touch the handle: fully checked.
+        ("door_arc_pregrasp", "root", "ANY", None),
         ("door_arc_grasp", "root", "LINEAR", _CONTACT),
       ],
     )
@@ -304,22 +375,28 @@ class OpenDoorTreeTest(absltest.TestCase):
       ["Door: close on the handle"],
     )
 
+  def _swing_branches(self, root: bt.Sequence) -> tuple[list[bt.Branch], Any]:
+    """The swing Branch chain under `root` and its final else child."""
+    branches = []
+    node = root.children[6]
+    while isinstance(node, bt.Branch):
+      branches.append(node)
+      node = node.else_child
+    return branches, node
+
   def test_swing_alternatives_longest_first_each_setting_the_belief_door(
     self,
   ):
     root = self._build()
-    fallback = root.children[7]
-    tries = [t.node for t in fallback.tries]
+    branches, give_up = self._swing_branches(root)
     self.assertEqual(
-      [node.name for node in tries],
+      [branch.name for branch in branches],
       [
-        "Door: swing to 135 deg",
-        "Door: swing to 114 deg",
-        "Door: swing to 90 deg",
-        "Door: swing to 60 deg",
-        "Door: no swing plannable",
+        f"Door: swing to {angle} deg if it can be planned"
+        for angle in (135, 114, 90, 60)
       ],
     )
+    self.assertEqual(give_up.name, "Door: no swing plannable")
     blended = self.robot.build_move_blended_cartesian_task.call_args_list
     self.assertEqual([len(c.args[0]) for c in blended], [45, 38, 30, 20])
     for call in blended:
@@ -332,11 +409,15 @@ class OpenDoorTreeTest(absltest.TestCase):
       self.assertEqual(call.kwargs["joint_tightness_rad"], 0.05)
       self.assertEqual(call.kwargs["excluded_collision_pairs"], _CONTACT)
 
-    for node in tries[:4]:
-      self.assertLen(node.children, 2)
+    for branch in branches:
+      run = branch.then_child
+      self.assertIsInstance(run, bt.Fallback)
+      self.assertLen(run.tries, 2)
+      swing_and_record = run.tries[0].node
+      self.assertLen(swing_and_record.children, 2)
       # the belief write is best effort: a Fallback ending in a no-op success,
-      # so its failure cannot trigger the next alternative's swing
-      record = node.children[1]
+      # so its failure cannot trigger the release-and-fail child
+      record = swing_and_record.children[1]
       self.assertIsInstance(record, bt.Fallback)
       self.assertIsInstance(record.tries[0].node, bt.Task)
       self.assertIsInstance(record.tries[1].node, bt.Sequence)
@@ -357,15 +438,53 @@ class OpenDoorTreeTest(absltest.TestCase):
         joint.joint_position, 3.14159 - math.radians(angle), places=9
       )
 
-  def test_no_swing_releases_backs_off_and_fails(self):
+  def test_each_swing_runs_only_if_a_preplan_of_it_succeeds(self):
+    # Only a planning failure (no motion, the arm still at the grasp) may hand
+    # over to a shorter swing; a Fallback would also do so after a swing
+    # stopped half way, restarting at wp_00 with the door partly open.
     root = self._build()
-    give_up = root.children[7].tries[-1].node
+    branches, _ = self._swing_branches(root)
+    swings = [
+      c.kwargs["name"]
+      for c in self.robot.build_move_blended_cartesian_task.call_args_list
+    ]
+    preplans = self.robot.build_preplan_task.call_args_list
+    self.assertLen(preplans, 4)
+    for branch, preplan, swing_name in zip(
+      branches, preplans, swings, strict=True
+    ):
+      self.assertIsInstance(branch.if_condition, bt.SubTreeCondition)
+      plan_task = branch.if_condition.tree.root
+      self.assertEqual(plan_task.name, preplan.kwargs["name"])
+      # The preplan is of exactly the swing the branch then runs.
+      swing = branch.then_child.tries[0].node.children[0]
+      self.assertIs(preplan.args[0], swing)
+      self.assertEqual(swing.name, swing_name)
+
+  def test_a_swing_failing_while_executing_releases_backs_off_and_fails(self):
+    root = self._build()
+    branches, _ = self._swing_branches(root)
+    for branch, angle in zip(branches, (135, 114, 90, 60), strict=True):
+      give_up = branch.then_child.tries[1].node
+      why = f"swing to {angle} deg failed"
+      self.assertEqual(
+        [child.name for child in give_up.children],
+        [
+          f"Door: release the handle ({why})",
+          f"Door: back off the handle ({why})",
+          f"Door: not opened ({why})",
+        ],
+      )
+      self.assertIsInstance(give_up.children[2], bt.Fail)
+
+  def test_no_swing_releases_backs_off_and_fails(self):
+    _, give_up = self._swing_branches(self._build())
     self.assertEqual(
       [child.name for child in give_up.children],
       [
-        "Door: release the handle (no swing)",
-        "Door: back off the handle (no swing)",
-        "Door: not opened",
+        "Door: release the handle (no swing plannable)",
+        "Door: back off the handle (no swing plannable)",
+        "Door: not opened (no swing plannable)",
       ],
     )
     self.assertIsInstance(give_up.children[2], bt.Fail)
@@ -373,16 +492,21 @@ class OpenDoorTreeTest(absltest.TestCase):
   def test_retreats_back_along_the_tool_after_release(self):
     self._build()
     retreats = self.robot.build_move_relative_cartesian_task.call_args_list
-    self.assertLen(retreats, 2)  # the no-swing branch and the main path
+    # one per failed swing, the no-swing branch and the main path
+    self.assertLen(retreats, 6)
     for call in retreats:
       self.assertEqual(call.kwargs["translation"], (0.0, 0.0, -0.06))
       self.assertEqual(call.kwargs["motion_type"], "LINEAR")
       self.assertEqual(call.kwargs["excluded_collision_pairs"], _CONTACT)
     self.assertEqual(
       [c.kwargs["name"] for c in self.gripper.build_open_task.call_args_list],
-      [
-        "Door: open the gripper",
-        "Door: release the handle (no swing)",
+      ["Door: open the gripper"]
+      + [
+        f"Door: release the handle (swing to {angle} deg failed)"
+        for angle in (135, 114, 90, 60)
+      ]
+      + [
+        "Door: release the handle (no swing plannable)",
         "Door: release the handle",
       ],
     )
@@ -402,6 +526,115 @@ class OpenDoorTreeTest(absltest.TestCase):
         "ai.intrinsic.update_world",
       ],
     )
+
+
+class LookPosesTest(absltest.TestCase):
+  """The look-and-locate step: one try per look pose, then a failure."""
+
+  def setUp(self):
+    super().setUp()
+    self.door_cfg = load_app_config(_REBOT_CONFIG).door
+    self.solution = _fake_solution()
+    self.robot = _mock_robot()
+    self.gripper = _mock_gripper()
+
+  def _look_step(self, *fallbacks) -> bt.Fallback:
+    cfg = dataclasses.replace(self.door_cfg, look_joints_fallbacks=fallbacks)
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, cfg
+    )
+    # Right after the gripper opens and before anything approaches the door.
+    self.assertEqual(root.children[0].name, "Door: open the gripper")
+    self.assertEqual(
+      root.children[2].name,
+      "Door: generate the arc frames (135 deg, 45 waypoints)",
+    )
+    look = root.children[1]
+    self.assertIsInstance(look, bt.Fallback)
+    return look
+
+  def _look_targets(self) -> list[list[float]]:
+    return [
+      list(c.args[0].joints)
+      for c in self.robot.build_move_joint_task.call_args_list
+    ]
+
+  def test_one_pose_keeps_the_single_look_nodes(self):
+    look = self._look_step()
+    self.assertLen(look.tries, 2)
+    attempt = look.tries[0].node
+    self.assertIsInstance(attempt, bt.Sequence)
+    move, locate = attempt.children
+    self.assertEqual(move.name, "Door: look at the marker")
+    self.assertEqual(locate.name, "Door: locate the printer")
+    self.assertEqual(
+      [child.name for child in locate.children],
+      [
+        "Door: detect the printer's marker",
+        "Door: write the measured printer pose",
+      ],
+    )
+    self.assertEqual(self._look_targets(), [list(self.door_cfg.look_joints)])
+    fail = look.tries[1].node
+    self.assertIsInstance(fail, bt.Fail)
+    self.assertIn("(door.look_joints)", fail.failure_message)
+
+  def test_fallback_poses_are_tried_in_order_after_look_joints(self):
+    for fallbacks in ((_LOOK_B,), (_LOOK_B, _LOOK_C), (_LOOK_C, _LOOK_B)):
+      with self.subTest(fallbacks=fallbacks):
+        self.setUp()
+        look = self._look_step(*fallbacks)
+        n = 1 + len(fallbacks)
+        self.assertLen(look.tries, n + 1)
+        self.assertEqual(
+          self._look_targets(),
+          [list(self.door_cfg.look_joints)] + [list(p) for p in fallbacks],
+        )
+        detects = self.solution.actions["ai.omts.detect_aruco_markers"]
+        self.assertLen(detects, n)
+        requests = self.solution.skills.ai.intrinsic.update_world
+        writes = requests.intrinsic_proto.world.UpdateTransformRequest
+        self.assertLen(writes.call_args_list, n)
+        for i in range(n):
+          attempt = look.tries[i].node
+          suffix = f" (pose {i + 1}/{n})"
+          self.assertEqual(attempt.name, f"Door: look and locate{suffix}")
+          move, locate = attempt.children
+          self.assertEqual(move.name, f"Door: look at the marker{suffix}")
+          # The marker is detected and the pose written in each try, the
+          # write last and from that try's own detection.
+          detect, write = locate.children
+          self.assertEqual(
+            detect.name, f"Door: detect the printer's marker{suffix}"
+          )
+          self.assertEqual(
+            write.name, f"Door: write the measured printer pose{suffix}"
+          )
+          self.assertIs(
+            writes.call_args_list[i].kwargs["a_t_b"],
+            detects[i].result.root_t_printer,
+          )
+        fail = look.tries[n].node
+        self.assertIsInstance(fail, bt.Fail)
+        labels = ["door.look_joints"] + [
+          f"door.look_joints_fallbacks[{i}]" for i in range(len(fallbacks))
+        ]
+        self.assertIn(f"({', '.join(labels)})", fail.failure_message)
+        self.assertIn("did not approach the door", fail.failure_message)
+
+  def test_no_pose_locating_the_printer_fails_before_any_approach(self):
+    look = self._look_step(_LOOK_B, _LOOK_C)
+    # The last try always fails, so the step (and the tree) fails when every
+    # look pose did; the only moves before it are the fully checked looks.
+    self.assertIsInstance(look.tries[-1].node, bt.Fail)
+    for call in self.robot.build_move_joint_task.call_args_list:
+      self.assertIsNone(call.kwargs.get("excluded_collision_pairs"))
+    proto = look.proto
+    self.assertLen(proto.fallback.tries, 4)
+    self.assertTrue(proto.fallback.tries[-1].node.HasField("fail"))
+    for attempt in proto.fallback.tries[:-1]:
+      self.assertFalse(attempt.HasField("condition"))
+      self.assertTrue(attempt.node.HasField("sequence"))
 
 
 class SwingAlternativesTest(absltest.TestCase):
@@ -537,6 +770,20 @@ class DoorConfigTest(absltest.TestCase):
     self.assertEqual(cfg.joint_tightness_rad, 0.05)
     self.assertEqual(cfg.frame_prefix, "arc")
 
+  def test_fallback_look_poses_load_as_tuples_and_default_to_none(self):
+    raw = yaml.safe_load(yaml.safe_dump(self.raw))
+    raw["door"].pop("look_joints_fallbacks", None)
+    self.assertEqual(self._load(raw).door.look_joints_fallbacks, ())
+    self.raw["door"]["look_joints_fallbacks"] = [
+      list(_LOOK_B),
+      [-1, 0, 0, 0, 0, 0],
+    ]
+    cfg = self._load(self.raw).door
+    self.assertEqual(
+      cfg.look_joints_fallbacks, (_LOOK_B, (-1.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+    )
+    self.assertIsInstance(cfg.look_joints_fallbacks[1][0], float)
+
   def test_null_door_section_is_none(self):
     self.raw["door"] = None
     self.assertIsNone(self._load(self.raw).door)
@@ -557,12 +804,96 @@ class DoorConfigTest(absltest.TestCase):
       {"markers": ()},
       {"markers": cfg.markers * 2},
       {"look_joints": ()},
+      # The opened door joint would go below 0 (180 deg written as q=0).
+      {"hinge_closed_q": 1.5708},
+      # Arc steps above DOOR_MAX_STEP_DEG (10 deg): 135 / 13 = 10.4.
+      {"num_waypoints": 13},
+      {"target_deg": 180.0, "num_waypoints": 17},
+      # Types YAML lets through.
+      {"look_joints": 0.5},
+      {"look_joints": ("a",) * 6},
+      {"fallback_deg": 90.0},
+      {"num_waypoints": 45.0},
+      {"num_waypoints": True},
+      {"detect": "false"},
+      {"target_deg": "135"},
+      {"hinge_closed_q": None},
+      {"handle_entity_name": ""},
+      {"handle_entity_name": "printer:crank_handle"},
+      {"printer_object_name": "printer:"},
+      {"camera_name": 3},
+      # NaN passes every range check, inf the sign checks.
+      {"hinge_closed_q": math.nan},
+      {"hinge_closed_q": math.inf},
+      {"joint_tightness_rad": math.nan},
+      {"approach_offset_m": math.inf},
+      {"grip_depth_m": math.nan},
+      {"marker_size_m": math.inf},
+      {"target_deg": math.nan},
+      {"azimuth_deg": math.inf},
+      {"pitch_deg": math.nan},
+      {"look_joints": (math.nan,) * 6},
+      {"fallback_deg": (90.0, math.inf)},
+      # Fallback look poses: as long as look_joints, finite, all different.
+      {"look_joints_fallbacks": (_LOOK_B[:5],)},
+      {"look_joints_fallbacks": (_LOOK_B + (0.0,),)},
+      {"look_joints_fallbacks": (cfg.look_joints,)},
+      {"look_joints_fallbacks": (_LOOK_B, _LOOK_C, _LOOK_B)},
+      {"look_joints_fallbacks": (_LOOK_B[:5] + (math.nan,),)},
+      {"look_joints_fallbacks": _LOOK_B},
+      {"look_joints_fallbacks": (("a",) * 6,)},
+      {"look_joints_fallbacks": None},
     ):
       with self.subTest(changes=changes):
         with self.assertRaises(ValueError):
           dataclasses.replace(cfg, **changes)
     # Without detection, no marker is needed.
     dataclasses.replace(cfg, detect=False, markers=())
+    dataclasses.replace(cfg, look_joints_fallbacks=(_LOOK_B, _LOOK_C))
+    # The limits themselves are valid: a 10 deg step, a 180 deg door with
+    # the SDF's rounded pi.
+    dataclasses.replace(cfg, target_deg=130.0, num_waypoints=13)
+    dataclasses.replace(cfg, target_deg=180.0, num_waypoints=18)
+    self.assertEqual(config_lib.DOOR_MAX_STEP_DEG, 10.0)
+    self.assertLessEqual(
+      cfg.target_deg / cfg.num_waypoints, config_lib.DOOR_MAX_STEP_DEG
+    )
+
+  def test_wrong_yaml_types_are_rejected_at_load(self):
+    for key, value in (
+      ("num_waypoints", 45.0),
+      ("detect", "false"),
+      ("look_joints", 0.5),
+      ("look_joints", [0.1, "x", 0.0, 0.0, 0.0, 0.0]),
+      ("hinge_closed_q", 1.5708),
+      ("hinge_closed_q", math.nan),
+      ("approach_offset_m", math.inf),
+      ("look_joints_fallbacks", [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]),
+      ("look_joints_fallbacks", [[0.1, 0.2, 0.3]]),
+      ("look_joints_fallbacks", [[0.1, 0.2, 0.3, 0.4, 0.5, math.nan]]),
+    ):
+      with self.subTest(key=key, value=value):
+        raw = yaml.safe_load(yaml.safe_dump(self.raw))
+        raw["door"][key] = value
+        with self.assertRaises(ValueError):
+          self._load(raw)
+
+  def test_bad_markers_are_rejected_at_load(self):
+    for change in (
+      {"size": 0.08},  # unknown key, as the other sections reject
+      {"id": "1"},
+      {"id": 1.0},
+      {"position": 0.5},
+      {"quaternion": [0.0, 0.7071067811865476, "y", 0.0]},
+      {"position": [0.084, math.nan, 0.459]},
+      # A NaN component passes the unit-norm check.
+      {"quaternion": [0.0, 0.7071067811865476, -0.7071067811865476, math.nan]},
+    ):
+      with self.subTest(change=change):
+        raw = yaml.safe_load(yaml.safe_dump(self.raw))
+        raw["door"]["markers"][0].update(change)
+        with self.assertRaises(ValueError):
+          self._load(raw)
 
   def test_is_immutable(self):
     cfg = load_app_config(_REBOT_CONFIG).door
@@ -581,12 +912,30 @@ class OpenDoorRunnerTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
     self.solution = _fake_solution()
-    self.solution.world.get_kinematic_object.return_value = _FakePrinter(114.0)
+    # Closed before the run (the runner checks it), 114 deg after it.
+    printer = _FakePrinter(0.0)
+    self.solution.world.get_kinematic_object.return_value = printer
+
+    def run(tree):
+      del tree
+      printer.joint_positions = _FakePrinter(114.0).joint_positions
+
+    self.solution.executive.run.side_effect = run
     patcher = mock.patch.object(
       open_door_bt.deployments, "connect", return_value=self.solution
     )
     self.connect = patcher.start()
     self.addCleanup(patcher.stop)
+    # Gazebo (the simulation oracle) shows the same door as the belief.
+    gazebo = mock.patch.object(
+      open_door_bt.sync_door,
+      "gazebo_door_deg",
+      side_effect=lambda *args, **kwargs: math.degrees(
+        3.14159 - printer.joint_positions[0]
+      ),
+    )
+    gazebo.start()
+    self.addCleanup(gazebo.stop)
 
   def _main(self, *argv: str) -> tuple[int, str]:
     out = io.StringIO()
@@ -625,11 +974,14 @@ class OpenDoorRunnerTest(absltest.TestCase):
     self.solution.executive.run.assert_not_called()
     self.assertEqual(tree.name, "Open the printer door")
     ids = _skill_ids(tree.root)
-    self.assertEqual(ids[0], "ai.intrinsic.move_robot")
+    # The gripper opens before the first move.
+    self.assertEqual(ids[0], "ai.intrinsic.control_pinch_gripper")
+    self.assertEqual(ids[1], "ai.intrinsic.move_robot")
     self.assertEqual(
       set(ids),
       {
         "ai.intrinsic.move_robot",
+        "ai.intrinsic.preplan_motion",
         "ai.omts.detect_aruco_markers",
         "ai.intrinsic.update_world",
         "ai.omts.generate_arc_frames",
@@ -652,18 +1004,23 @@ class OpenDoorRunnerTest(absltest.TestCase):
     code, out = self._main("--no_run")
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_not_called()
-    self.assertIn("Door: swing [fallback]", out)
+    self.assertIn("Door: swing to 135 deg if it can be planned [branch]", out)
     self.assertIn("[task ai.omts.generate_arc_frames]", out)
 
   def test_run_executes_one_tree_and_reports_the_belief_door(self):
-    code, out = self._main("--target_deg", "120")
+    code, out = self._main("--target_deg", "114")
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_called_once()
     (tree,) = self.solution.executive.run.call_args.args
     self.assertIsInstance(tree, bt.BehaviorTree)
     arc = self.solution.skills.ai.omts.generate_arc_frames.call_args.kwargs
-    self.assertEqual(arc["total_angle_deg"], -120.0)
+    self.assertEqual(arc["total_angle_deg"], -114.0)
     self.solution.world.get_kinematic_object.assert_called_with("printer")
+    self.assertIn("Belief door angle: 114.0 deg (target 114)", out)
+
+  def test_a_shorter_arc_exits_below_target(self):
+    code, out = self._main("--target_deg", "120")
+    self.assertEqual(code, open_door_bt.EXIT_BELOW_TARGET)
     self.assertIn("Belief door angle: 114.0 deg (target 120)", out)
 
   def test_a_failed_run_still_reports_the_door_and_exits_non_zero(self):
@@ -673,7 +1030,7 @@ class OpenDoorRunnerTest(absltest.TestCase):
     code, out = self._main()
     self.assertEqual(code, 1)
     self.assertIn("The tree failed", out)
-    self.assertIn("Belief door angle: 114.0 deg", out)
+    self.assertIn("Belief door angle: 0.0 deg", out)
 
 
 def _asset_infos() -> dict[str, asset_pb2.AssetInfo]:
@@ -716,6 +1073,9 @@ class _RealSkillSolution:
     self.resources = handles
     self.world = mock.NonCallableMock()
     self.world.list_object_names.return_value = ["rebot", "gripper", "printer"]
+    self.world.get_object.return_value = _printer_object(
+      "base_link", "door_link", "crank_handle"
+    )
     self.world.rebot = object_world_resources.KinematicObject(
       object_world_service_pb2.Object(
         id="rebot_id",
@@ -776,7 +1136,9 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
   def setUpClass(cls):
     super().setUpClass()
     cls.solution = _RealSkillSolution(_asset_infos())
-    cls.door_cfg = load_app_config(_REBOT_CONFIG).door
+    cls.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+    )
     robot = Robot(
       solution=cls.solution,
       config=RobotConfig(
@@ -814,10 +1176,51 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
         .fields_by_name
       )
       self._params(call)
+      # Only the manifests' slots: move_robot and preplan_motion get the
+      # arm's ICON resource in `robot`; the others have none.
+      slots = _REAL_SKILLS[call.skill_id][2]
+      self.assertEqual(set(call.resources), set(slots))
+      for resource in call.resources.values():
+        self.assertEqual(resource.handle, "icon")
       for assignment in call.assignments:
         self.assertIn(
           assignment.parameter_path.split("[")[0].split(".")[0], fields
         )
+
+  def _moves(self) -> list[Any]:
+    return [
+      self._params(c)
+      for c in self.calls
+      if c.skill_id == "ai.intrinsic.move_robot"
+    ]
+
+  def _assert_only_the_handle_contact_is_excluded(self, move) -> None:
+    for segment in move.motion_segments:
+      settings = segment.collision_settings
+      self.assertFalse(settings.disable_collision_checking)
+      (rule,) = settings.collision_rules
+      self.assertTrue(rule.collision_action.is_excluded)
+      (left,) = rule.left
+      self.assertEqual(left.object.by_name.object_name, "gripper")
+      (right,) = rule.right
+      # The handle entity only, never the whole printer.
+      self.assertTrue(right.HasField("object_with_filter"))
+      self.assertEqual(
+        right.object_with_filter.reference.by_name.object_name, "printer"
+      )
+      self.assertEqual(
+        list(right.object_with_filter.entity_filter.entity_names),
+        ["crank_handle"],
+      )
+
+  def test_the_gripper_opens_before_the_first_move(self):
+    root = self.tree.proto.root
+    self.assertEqual(root.sequence.children[0].name, "Door: open the gripper")
+    self.assertEqual(
+      root.sequence.children[1].name,
+      "Door: look at the marker and locate the printer",
+    )
+    self.assertEqual(self.calls[0].skill_id, "ai.intrinsic.move_robot")
 
   def test_look_is_a_joint_move_to_the_configured_joints(self):
     look = self._params(self.calls[0])
@@ -825,11 +1228,28 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(
       list(segment.joint_position.joints), list(self.door_cfg.look_joints)
     )
+    self.assertEqual(segment.motion_type, segment.JOINT)
+    # Fully checked: an arm left touching the handle fails here.
+    self.assertFalse(segment.HasField("collision_settings"))
+
+  def test_collision_exclusions_only_on_the_moves_touching_the_handle(self):
+    look, pregrasp, *touching = self._moves()
+    for move in (look, pregrasp):
+      for segment in move.motion_segments:
+        self.assertFalse(segment.HasField("collision_settings"))
+    # grasp, 4 x (swing, back-off after a failed swing), the no-swing
+    # back-off, the retreat
+    self.assertLen(touching, 11)
+    for move in touching:
+      self._assert_only_the_handle_contact_is_excluded(move)
 
   def test_printer_pose_comes_from_the_detection_on_the_blackboard(self):
     detect, write = self.calls[1], self.calls[2]
     self.assertEqual(detect.skill_id, "ai.omts.detect_aruco_markers")
     params = self._params(detect)
+    # The SBL turns the camera's resource handle into the dependency's name.
+    self.assertEqual(params.camera.name, "orbbec_camera")
+    self.assertEmpty(detect.resources)
     self.assertEqual(list(params.marker_ids), [1])
     self.assertAlmostEqual(params.printer_t_marker[0].position.z, 0.459)
     self.assertEqual(write.skill_id, "ai.intrinsic.update_world")
@@ -856,19 +1276,28 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertEqual(params.frame_prefix, "door_arc")
 
   def test_swings_and_belief_door_updates(self):
-    moves = [c for c in self.calls if c.skill_id == "ai.intrinsic.move_robot"]
-    # look, pre-grasp, grasp, 4 swings, 2 back-offs (no swing, main path).
-    self.assertLen(moves, 9)
-    swings = [self._params(c) for c in moves[3:7]]
+    moves = self._moves()
+    # look, pre-grasp, grasp, 4 x (swing, back-off after a failed swing),
+    # the no-swing back-off, the retreat.
+    self.assertLen(moves, 13)
+    swings = moves[3:11:2]
     self.assertEqual([len(p.motion_segments) for p in swings], [45, 38, 30, 20])
     for swing in swings:
-      last = swing.motion_segments[-1]
-      self.assertEqual(
-        last.cartesian_pose.target_frame.by_name.frame.frame_name,
-        f"door_arc_wp_{len(swing.motion_segments) - 1:02d}",
-      )
+      # JOINT, not LINEAR: a LINEAR swing stalls at about 48-63 deg.
+      for i, segment in enumerate(swing.motion_segments):
+        self.assertEqual(segment.motion_type, segment.JOINT)
+        self.assertEqual(
+          segment.cartesian_pose.target_frame.by_name.frame.frame_name,
+          f"door_arc_wp_{i:02d}",
+        )
       self.assertGreater(
         swing.curve_parameters.joint_blending.desired_tightness_rad, 0.0
+      )
+      self._assert_only_the_handle_contact_is_excluded(swing)
+    for back_off in moves[4:12:2]:
+      (segment,) = back_off.motion_segments
+      self.assertAlmostEqual(
+        segment.relative_cartesian_pose.relative_pose.position.z, -0.06
       )
     joints = [
       self._params(c).update.update_object_joint
@@ -882,14 +1311,95 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
         joint.joint_position, 3.14159 - math.radians(angle), places=9
       )
 
+  def test_each_swing_is_preplanned_with_its_exact_parameters(self):
+    # In each Branch the condition (preplan) precedes its swing.
+    preplans = [
+      i
+      for i, c in enumerate(self.calls)
+      if c.skill_id == "ai.intrinsic.preplan_motion"
+    ]
+    self.assertLen(preplans, 4)
+    for i in preplans:
+      (step,) = self._params(self.calls[i]).skills
+      swing = self.calls[i + 1]
+      self.assertEqual(swing.skill_id, "ai.intrinsic.move_robot")
+      self.assertEqual(
+        step.move_robot.SerializeToString(deterministic=True),
+        self._params(swing).SerializeToString(deterministic=True),
+      )
+    branches = []
+    node = self.tree.proto.root.sequence.children[6]
+    while node.HasField("branch"):
+      branches.append(node)
+      node = getattr(node.branch, "else")
+    self.assertLen(branches, 4)
+    for branch in branches:
+      condition = getattr(branch.branch, "if")
+      self.assertEqual(
+        condition.behavior_tree.root.task.call_behavior.skill_id,
+        "ai.intrinsic.preplan_motion",
+      )
+
+  def test_each_look_pose_writes_the_pose_its_own_detection_measured(self):
+    robot = Robot(
+      solution=self.solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+    cfg = dataclasses.replace(
+      self.door_cfg, look_joints_fallbacks=(_LOOK_B, _LOOK_C)
+    )
+    tree = bt.BehaviorTree(
+      name="door",
+      root=open_door.build_open_door_tree(
+        self.solution, robot, _mock_gripper(), cfg
+      ),
+    )
+    tree.validate_id_uniqueness()
+    look = tree.proto.root.sequence.children[1]
+    tries = [t.node for t in look.fallback.tries]
+    self.assertLen(tries, 4)
+    self.assertTrue(tries[-1].HasField("fail"))
+    keys = []
+    for attempt, pose in zip(
+      tries[:-1], (cfg.look_joints, _LOOK_B, _LOOK_C), strict=True
+    ):
+      move, locate = attempt.sequence.children
+      (segment,) = self._params(move.task.call_behavior).motion_segments
+      self.assertSequenceAlmostEqual(
+        list(segment.joint_position.joints), list(pose)
+      )
+      detect, write = (c.task.call_behavior for c in locate.sequence.children)
+      self.assertEqual(detect.skill_id, "ai.omts.detect_aruco_markers")
+      self.assertEqual(write.skill_id, "ai.intrinsic.update_world")
+      (assignment,) = write.assignments
+      self.assertIn(detect.return_value_name, assignment.cel_expression)
+      keys.append(detect.return_value_name)
+    # A later try never reads an earlier try's (failed) detection.
+    self.assertLen(set(keys), 3)
+
+  def test_a_misspelled_handle_entity_fails_at_build_time(self):
+    robot = Robot(
+      solution=self.solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+    cfg = dataclasses.replace(self.door_cfg, handle_entity_name="crank_handel")
+    with self.assertRaisesRegex(ValueError, "no entity 'crank_handel'"):
+      open_door.build_open_door_tree(self.solution, robot, _mock_gripper(), cfg)
+
 
 def _all_nodes(
   node: behavior_tree_pb2.BehaviorTree.Node,
 ) -> list[behavior_tree_pb2.BehaviorTree.Node]:
   nodes = [node]
-  for child in list(node.sequence.children) + [
-    t.node for t in node.fallback.tries
-  ]:
+  for child in _child_nodes(node):
     nodes += _all_nodes(child)
   return nodes
 

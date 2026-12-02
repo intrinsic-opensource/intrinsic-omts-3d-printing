@@ -14,6 +14,7 @@
 
 """Tests for the ArUco pose maths on synthetic images."""
 
+import dataclasses
 import math
 
 import numpy as np
@@ -69,6 +70,12 @@ class DetectTest(absltest.TestCase):
     self.assertIn("side", aruco_pose.check_viewing_rule(far, rule))
     _, _, steep = self._pose(70)
     self.assertIn("incidence", aruco_pose.check_viewing_rule(steep, rule))
+    _, _, face_on = self._pose(0)
+    self.assertIn("face-on", aruco_pose.check_viewing_rule(face_on, rule))
+    flat = dataclasses.replace(near, ippe_ratio=2.0)
+    self.assertIn("ambiguous", aruco_pose.check_viewing_rule(flat, rule))
+    nan = dataclasses.replace(near, translation=np.full(3, np.nan))
+    self.assertIn("non-finite", aruco_pose.check_viewing_rule(nan, rule))
 
   def test_face_on_is_flagged_ambiguous(self):
     # Face-on the two IPPE solutions have nearly the same error; an oblique
@@ -79,40 +86,16 @@ class DetectTest(absltest.TestCase):
   def test_missing_marker_is_not_detected(self):
     img = np.full((H, W), 128, np.uint8)
     self.assertEqual(aruco_pose.detect_corners(img), {})
+    self.assertEqual(aruco_pose.detect_markers(img), [])
 
-  def test_two_ids_are_told_apart(self):
+  def test_an_id_seen_twice_is_kept_twice(self):
     rot, t = look_at_marker(20, 0.3)
-    img = aruco_pose.render_marker((W, H), K, rot, t, 1, SIZE)
-    rot2, t2 = look_at_marker(20, 0.3)
-    t2 = t2 + np.array([0.08, 0, 0])
-    img2 = aruco_pose.render_marker((W, H), K, rot2, t2, 2, SIZE, 128)
-    both = np.minimum(img, img2)
-    self.assertCountEqual(aruco_pose.detect_corners(both), [1, 2])
-
-
-class JointTest(absltest.TestCase):
-  def test_two_coplanar_markers_give_one_pose_face_on(self):
-    # Two markers 23 cm apart on a plane facing the camera: single-marker
-    # yaw is poorly conditioned face-on, the joint solve is not.
-    centers = {1: np.array([-0.115, 0, 0]), 2: np.array([0.115, 0, 0])}
-    plane_t = np.array([0.0, 0.0, 0.30])
-    rot = np.eye(3)
-    corners, obj = {}, {}
-    for mid, c in centers.items():
-      img = aruco_pose.render_marker((W, H), K, rot, plane_t + c, mid, SIZE)
-      det = aruco_pose.detect_corners(img)[mid]
-      corners[mid] = det
-      obj[mid] = aruco_pose.marker_object_points(SIZE) + c
-    r, t, rms = aruco_pose.solve_joint(corners, obj, K)
-    self.assertLess(np.linalg.norm(t - plane_t), 0.002)
-    cos = np.clip((np.trace(r) - 1) / 2, -1, 1)
-    self.assertLess(math.degrees(math.acos(cos)), 1.0)
-    self.assertLess(rms, 1.0)
-
-  def test_one_marker_is_not_enough(self):
-    c = {1: np.zeros((4, 2))}
-    with self.assertRaises(ValueError):
-      aruco_pose.solve_joint(c, {1: np.zeros((4, 3))}, K)
+    a = aruco_pose.render_marker((W, H), K, rot, t, 1, SIZE)
+    b = aruco_pose.render_marker((W, H), K, rot, t + [0.1, 0, 0], 1, SIZE)
+    found = aruco_pose.detect_markers(np.minimum(a, b))
+    self.assertEqual([i for i, _ in found], [1, 1])
+    xs = sorted(c[:, 0].mean() for _, c in found)
+    self.assertGreater(xs[1] - xs[0], 100)
 
 
 if __name__ == "__main__":

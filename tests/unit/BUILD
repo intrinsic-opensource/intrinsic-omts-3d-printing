@@ -99,6 +99,19 @@ py_test(
 )
 
 py_test(
+    name = "test_door_tools",
+    srcs = ["test_door_tools.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/core:config",
+        "//src/core:door",
+        "//tools/printer:control_door_lib",
+        "//tools/printer:open_door_bt_lib",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_sync_door",
     srcs = ["test_sync_door.py"],
     deps = [
@@ -114,8 +127,9 @@ solution_manifest_only(
     name = "open_door_skill_asset_infos",
     skills = [
         "//skills/motion:generate_arc_frames",
-        "//skills/perception:detect_aruco_markers",
+        "//skills/perception:detect_aruco_markers_skill",
         "@intrinsic-core//incode/motion_planning/skills:move_robot_skill",
+        "@intrinsic-core//incode/motion_planning/skills:preplan_motion_skill",
         "@intrinsic-core//intrinsic/skills/apps:update_world_skill",
     ],
 )
@@ -179,6 +193,7 @@ py_test(
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
     ],
 )
 
@@ -259,7 +274,9 @@ py_test(
         "//src/hardware:robot",
         "//src/hardware:vision",
         "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_call_py_pb2",
         "@intrinsic_apis//intrinsic/hardware/gripper/eoat:eoat_service_py_pb2",
     ],
 )

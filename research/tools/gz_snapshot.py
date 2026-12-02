@@ -19,12 +19,14 @@
   gz topic -t /orbbec_camera/rgb/trigger -m gz.msgs.Boolean -p 'data: true'
   bazel run //research/tools:gz_snapshot -- rgb.json out.png
 
-Prints each ArUco marker found (id, corner pixels, side in pixels).
+Relative paths are relative to where `bazel run` was started. Prints each ArUco marker found (id, corner pixels, side in pixels).
 """
 
 import argparse
 import base64
 import json
+import os
+import pathlib
 
 import cv2
 import numpy as np
@@ -36,13 +38,22 @@ from src.core import door
 K = np.array([[597.0, 0, 640.0], [0, 593.0, 400.0], [0, 0, 1.0]])
 
 
+def user_path(path: str) -> str:
+  """`path`, relative ones taken from where `bazel run` was started."""
+  # bazel run starts the binary in its runfiles tree, not the caller's cwd.
+  return str(
+    pathlib.Path(os.environ.get("BUILD_WORKING_DIRECTORY", ".")) / path
+  )
+
+
 def main() -> None:
   parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   parser.add_argument("json_file")
   parser.add_argument("png_file")
   parser.add_argument("--theta_deg", type=float, default=0.0)
   args = parser.parse_args()
-  with open(args.json_file) as f:
+  json_file, png_file = user_path(args.json_file), user_path(args.png_file)
+  with open(json_file) as f:
     msg = json.load(f)
   img = np.frombuffer(base64.b64decode(msg["data"]), np.uint8).reshape(
     msg["height"], msg["width"], 3
@@ -86,8 +97,10 @@ def main() -> None:
     )
   if not corners:
     print("no markers found")
-  cv2.imwrite(args.png_file, bgr)
-  print(f"wrote {args.png_file}")
+  # imwrite returns False instead of raising (unknown extension, bad folder).
+  if not cv2.imwrite(png_file, bgr):
+    raise SystemExit(f"could not write {png_file}")
+  print(f"wrote {png_file}")
 
 
 if __name__ == "__main__":

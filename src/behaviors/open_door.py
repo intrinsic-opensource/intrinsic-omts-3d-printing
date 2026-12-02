@@ -16,31 +16,55 @@
 
 The tree, in order (skill ids in brackets):
 
-  1. Look at the marker: joint move to `door.look_joints`
-     [ai.intrinsic.move_robot].
-  2. Locate the printer (omitted when `door.detect` is False): detect the
-     marker(s) [ai.omts.detect_aruco_markers], then write the measured
-     `root_t_printer`, read from the blackboard, as the printer's pose
-     [ai.intrinsic.update_world].
-  3. Generate the arc frames about the hinge [ai.omts.generate_arc_frames]:
+  1. Open the gripper [ai.intrinsic.control_pinch_gripper], so a handle left
+     held by an earlier failed run is let go before the arm moves.
+  2. Look at the marker and locate the printer, one look pose after the
+     other (`door.look_joints`, then `door.look_joints_fallbacks` in order)
+     until one succeeds: a joint move to the pose [ai.intrinsic.move_robot],
+     fully collision checked; detect the marker(s)
+     [ai.omts.detect_aruco_markers]; write the measured `root_t_printer`,
+     read from the blackboard, as the printer's pose
+     [ai.intrinsic.update_world]. A failed look move, a marker not found or
+     ambiguous, or a view the detector rejects hands over to the next pose;
+     the write comes last, so a failed try writes nothing. When no pose
+     locates the printer the tree fails here, before any approach. With
+     `door.detect` False there is only the move to `door.look_joints`.
+     The look moves are fully checked against the belief world: an arm left
+     touching the handle fails them, but only if the belief door matches the
+     real one (see "After a cancelled run" below).
+  4. Generate the arc frames about the hinge [ai.omts.generate_arc_frames]:
      <prefix>_pregrasp, <prefix>_grasp, <prefix>_wp_00..wp_(N-1) and
      <prefix>_retreat, as root-frame tool poses. Every pose in the tree comes
      from these frames; the tree computes none itself.
-  4. Open the gripper, move to <prefix>_pregrasp (ANY) and <prefix>_grasp
-     (LINEAR), close on the handle [ai.intrinsic.control_pinch_gripper,
-     ai.intrinsic.move_robot].
-  5. Swing the door: a Fallback over blended JOINT moves through the first M
-     waypoints, the full arc first, then the configured shorter ones. Each is
-     followed by an update_world that sets the belief door joint to the angle
-     it reached, so later planning sees the open door. When none can be
-     planned, the last alternative releases the handle, backs off and fails.
-  6. Release the handle and back off by `door.approach_offset_m` along the
+  5. Move to <prefix>_pregrasp (ANY, fully checked) and <prefix>_grasp
+     (LINEAR), close on the handle.
+  6. Swing the door: blended JOINT moves through the first M waypoints, the
+     full arc first, then the shorter fallbacks, longest first. Each swing is
+     a Branch whose condition plans it [ai.intrinsic.preplan_motion, which
+     moves nothing]: only a swing whose preplan fails hands over to the next
+     one, while the arm is still at the grasp. The preplan is a close proxy,
+     not an exact test, of whether move_robot can plan the swing (see
+     `Robot.build_preplan_task`): it also fails for other errors (the
+     planner unreachable, say), which then read as "cannot be planned". Once
+     the preplan passed, the swing runs; if move_robot fails (its own plan,
+     or while executing, when the arm may stop anywhere on the arc), the
+     handle is released, the arm backs off and the tree fails; no other
+     swing is tried, as it would start again at <prefix>_wp_00 with the door
+     possibly partly open. After a swing, an update_world sets the belief
+     door joint to the angle it reached (best effort), so later planning
+     sees the open door. When no swing's preplan passes, the handle is
+     released, the arm backs off and the tree fails.
+  7. Release the handle and back off by `door.approach_offset_m` along the
      tool's -Z [ai.intrinsic.move_robot, relative].
 
 Besides the skill calls, the pinch gripper adapter adds a short dwell (a
-PythonScript sleep) after each gripper command; the belief-door write after a
-swing is best effort. The Fallback also fires when a swing fails during motion,
-not only when it cannot be planned.
+PythonScript sleep) after each gripper command.
+
+Only the moves that touch the handle (grasp, swings, back-offs) exclude the
+gripper<->handle contact from collision checking. The pre-grasp keeps full
+checking: there the open gripper's fingertips stop
+`approach_offset_m - grip_depth_m` (45 mm) short of the bar's axis, and the bar
+reaches at most 21.5 mm from it.
 
 Retreat: the arm ends at the last waypoint of whichever swing ran, and every
 waypoint's retreat is that waypoint backed off along the tool's approach axis
@@ -50,6 +74,25 @@ alternative without generating more frames or choosing a frame at run time.
 
 The door is assumed closed when the tree starts (as `grip_frame_name` must be
 read at the start of the arc, and the belief door angles written are absolute).
+
+After a cancelled run: cancelling the executive runs none of the tree's
+release or back-off steps. After a cancel mid-swing the gripper can still be
+closed on a partly open door while the belief door is still closed; the next
+run would open the gripper and plan its look move against the closed belief
+door, so it could sweep through the real handle or pane. Before running the
+tree again, either
+  - in simulation, bring the belief door to the real one with
+    `bazel run //tools/printer:sync_door -- --duration=5` (reads Gazebo's door
+    and writes the belief door joint; needs the GZ_* environment set up as
+    in tools/printer/demo_open_door.sh), check it with
+    `bazel run //tools/printer:control_door` (status), then release the
+    handle with `bazel run //tools/gripper:control_gripper --
+    --gripper_type=pinch --action=open` and jog the arm clear of the door
+    (tools/jogging) before closing it (`control_door --action=close` in
+    simulation); or
+  - on a real printer (no door sensor), release the gripper and move the arm
+    clear by hand or with the jogging tools, and close the door by hand, so
+    the real door matches the closed belief door the tree assumes.
 """
 
 import dataclasses
@@ -109,8 +152,9 @@ def waypoint_frame_name(prefix: str, index: int) -> str:
 def swing_alternatives(door_cfg: DoorConfig) -> list[SwingAlternative]:
   """The swings to try, longest first: the full arc, then the fallbacks.
 
-  A fallback angle snaps to the nearest waypoint of the full arc (at least
-  the first). Angles at or beyond the target, and repeats, are skipped.
+  The fallbacks are sorted longest first whatever their configured order. A
+  fallback angle snaps to the nearest waypoint of the full arc (at least the
+  first). Angles at or beyond the target, and repeats, are skipped.
   """
   n = door_cfg.num_waypoints
   target = door_cfg.target_deg
@@ -128,7 +172,11 @@ def swing_alternatives(door_cfg: DoorConfig) -> list[SwingAlternative]:
 
 
 def hinge_position(door_cfg: DoorConfig, angle_deg: float) -> float:
-  """The door joint's position (rad) with the door open by `angle_deg`."""
+  """The door joint's position (rad) with the door open by `angle_deg`.
+
+  DoorConfig keeps `radians(target_deg)` within `hinge_closed_q`; the clamp
+  only absorbs its rounding tolerance.
+  """
   return max(0.0, door_cfg.hinge_closed_q - math.radians(angle_deg))
 
 
@@ -150,12 +198,14 @@ def _marker_pose(marker: DoorMarkerConfig) -> pose_pb2.Pose:
 
 
 def build_locate_printer_subtree(
-  solution: Any, door_cfg: DoorConfig
+  solution: Any, door_cfg: DoorConfig, *, name_suffix: str = ""
 ) -> bt.Node:
   """Detects the printer's marker(s) and writes the measured printer pose.
 
   The detection's `root_t_printer` goes to update_world through the
-  blackboard, in the same tree.
+  blackboard, in the same tree. The write runs only after a successful
+  detection and is one world update, so a failed attempt leaves the
+  printer's pose as it was.
   """
   skills = solution.skills.ai
   detect = skills.omts.detect_aruco_markers(
@@ -179,11 +229,72 @@ def build_locate_printer_subtree(
     )
   )
   return bt.Sequence(
-    name="Door: locate the printer",
+    name=f"Door: locate the printer{name_suffix}",
     children=[
-      bt.Task(action=detect, name="Door: detect the printer's marker"),
-      bt.Task(action=write_pose, name="Door: write the measured printer pose"),
+      bt.Task(
+        action=detect, name=f"Door: detect the printer's marker{name_suffix}"
+      ),
+      bt.Task(
+        action=write_pose,
+        name=f"Door: write the measured printer pose{name_suffix}",
+      ),
     ],
+  )
+
+
+def look_poses(door_cfg: DoorConfig) -> list[tuple[float, ...]]:
+  """The look poses in the order they are tried: look_joints, fallbacks."""
+  return [door_cfg.look_joints, *door_cfg.look_joints_fallbacks]
+
+
+def _look_pose_label(index: int) -> str:
+  return (
+    "door.look_joints"
+    if index == 0
+    else f"door.look_joints_fallbacks[{index - 1}]"
+  )
+
+
+def build_look_and_locate_subtree(
+  solution: Any, robot: Robot, door_cfg: DoorConfig
+) -> bt.Node:
+  """Looks at the marker from each look pose in turn until it is located.
+
+  Each try is one Sequence: the look move, the detection, the pose write.
+  Any failure in a try (the move, no or an ambiguous marker, a view the
+  detector rejects) hands over to the next look pose; the write is the last
+  step, so a failed try writes nothing. When every pose fails, the tree
+  fails here, with the gripper open and before any approach to the door.
+  """
+  poses = look_poses(door_cfg)
+  tries: list[bt.Node] = []
+  for index, pose in enumerate(poses):
+    # One pose keeps the names of a single look.
+    suffix = "" if len(poses) == 1 else f" (pose {index + 1}/{len(poses)})"
+    tries.append(
+      bt.Sequence(
+        name=f"Door: look and locate{suffix}",
+        children=[
+          robot.build_move_joint_task(
+            joint_space_pb2.JointVec(joints=list(pose)),
+            name=f"Door: look at the marker{suffix}",
+          ),
+          build_locate_printer_subtree(solution, door_cfg, name_suffix=suffix),
+        ],
+      )
+    )
+  tried = ", ".join(_look_pose_label(i) for i in range(len(poses)))
+  tries.append(
+    bt.Fail(
+      failure_message=(
+        f"The printer's marker was not located from any look pose ({tried});"
+        " the arm did not approach the door"
+      ),
+      name="Door: printer not located",
+    )
+  )
+  return bt.Fallback(
+    name="Door: look at the marker and locate the printer", children=tries
   )
 
 
@@ -245,69 +356,116 @@ def build_set_belief_door_task(
   )
 
 
-def build_swing_fallback(
+def _give_up(
+  robot: Robot,
+  gripper: GripperInterface,
+  door_cfg: DoorConfig,
+  contact: Sequence[tuple[str, str]],
+  why: str,
+  message: str,
+) -> bt.Node:
+  """Releases the handle, backs off along tool -Z and fails the tree."""
+  return bt.Sequence(
+    name=f"Door: {why}",
+    children=[
+      gripper.build_open_task(name=f"Door: release the handle ({why})"),
+      create_relative_retract_task(
+        robot,
+        door_cfg.approach_offset_m,
+        excluded_collision_pairs=contact,
+        task_name=f"Door: back off the handle ({why})",
+      ),
+      bt.Fail(failure_message=message, name=f"Door: not opened ({why})"),
+    ],
+  )
+
+
+def build_swing_subtree(
   solution: Any,
   robot: Robot,
   gripper: GripperInterface,
   door_cfg: DoorConfig,
   contact: Sequence[tuple[str, str]],
 ) -> bt.Node:
-  """Tries the swings longest first; each records the angle it reached."""
+  """The swings, longest first, as a chain of Branches.
+
+  Swing k runs only when its condition, a preplan of exactly its motion's
+  parameters, succeeds; otherwise the next shorter swing is considered. A
+  preplan moves nothing, so a shorter swing only ever starts with the arm at
+  the grasp. Once a swing runs, its outcome is final: if move_robot fails
+  (its own plan, which the preplan does not guarantee, or while executing),
+  the handle is released, the arm backs off and the tree fails.
+  (A Fallback would not do: it moves to its next child after any failure,
+  also one in the middle of the motion.)
+  """
   prefix = door_cfg.frame_prefix
-  tries: list[bt.Node] = []
+  branches: list[tuple[str, bt.Node, bt.Node]] = []
   for alternative in swing_alternatives(door_cfg):
     frames = [
       (ROOT_OBJECT, waypoint_frame_name(prefix, i))
       for i in range(alternative.num_waypoints)
     ]
     label = f"{alternative.angle_deg:.0f} deg"
-    tries.append(
-      bt.Sequence(
-        name=f"Door: swing to {label}",
-        children=[
-          robot.build_move_blended_cartesian_task(
-            frames,
-            motion_type="JOINT",
-            excluded_collision_pairs=contact,
-            name=(
-              f"Door: swing to {label}"
-              f" ({alternative.num_waypoints} waypoints, JOINT)"
-            ),
-            joint_tightness_rad=door_cfg.joint_tightness_rad,
-          ),
-          # Best effort: a failed belief write must not count as a failed
-          # swing, or the Fallback would swing the arm again.
-          bt.Fallback(
-            name=f"Door: record the door at {label} (best effort)",
-            children=[
-              build_set_belief_door_task(
-                solution, door_cfg, alternative.angle_deg
-              ),
-              bt.Sequence(name="Door: belief door not updated", children=[]),
-            ],
-          ),
-        ],
-      )
+    swing = robot.build_move_blended_cartesian_task(
+      frames,
+      motion_type="JOINT",
+      excluded_collision_pairs=contact,
+      name=(
+        f"Door: swing to {label} ({alternative.num_waypoints} waypoints, JOINT)"
+      ),
+      joint_tightness_rad=door_cfg.joint_tightness_rad,
     )
-  tries.append(
-    bt.Sequence(
-      name="Door: no swing plannable",
+    plan = robot.build_preplan_task(
+      swing, name=f"Door: plan the swing to {label}"
+    )
+    run = bt.Fallback(
+      name=f"Door: swing to {label}",
       children=[
-        gripper.build_open_task(name="Door: release the handle (no swing)"),
-        create_relative_retract_task(
-          robot,
-          door_cfg.approach_offset_m,
-          excluded_collision_pairs=contact,
-          task_name="Door: back off the handle (no swing)",
+        bt.Sequence(
+          name=f"Door: swing to {label} and record it",
+          children=[
+            swing,
+            # Best effort: a failed belief write is not a failed swing.
+            bt.Fallback(
+              name=f"Door: record the door at {label} (best effort)",
+              children=[
+                build_set_belief_door_task(
+                  solution, door_cfg, alternative.angle_deg
+                ),
+                bt.Sequence(name="Door: belief door not updated", children=[]),
+              ],
+            ),
+          ],
         ),
-        bt.Fail(
-          failure_message="No door swing could be planned or executed",
-          name="Door: not opened",
+        _give_up(
+          robot,
+          gripper,
+          door_cfg,
+          contact,
+          f"swing to {label} failed",
+          f"The swing to {label} passed its preplan but move_robot failed"
+          " (its own plan or while executing); the door may be partly open"
+          " and the belief door is not updated",
         ),
       ],
     )
+    branches.append((label, plan, run))
+  node = _give_up(
+    robot,
+    gripper,
+    door_cfg,
+    contact,
+    "no swing plannable",
+    "No door swing could be planned",
   )
-  return bt.Fallback(children=tries, name="Door: swing")
+  for label, plan, run in reversed(branches):
+    node = bt.Branch(
+      name=f"Door: swing to {label} if it can be planned",
+      if_condition=bt.SubTreeCondition(plan),
+      then_child=run,
+      else_child=node,
+    )
+  return node
 
 
 def build_open_door_tree(
@@ -336,24 +494,25 @@ def build_open_door_tree(
   contact = _contact_pairs(door_cfg, tool_object_name)
   prefix = door_cfg.frame_prefix
   children: list[bt.Node] = [
-    # The arm may be left touching the handle by an earlier run.
-    robot.build_move_joint_task(
-      joint_space_pb2.JointVec(joints=list(door_cfg.look_joints)),
-      name="Door: look at the marker",
-      excluded_collision_pairs=contact,
-    )
+    gripper.build_open_task(name="Door: open the gripper"),
   ]
   if door_cfg.detect:
-    children.append(build_locate_printer_subtree(solution, door_cfg))
+    children.append(build_look_and_locate_subtree(solution, robot, door_cfg))
+  else:
+    # Nothing to locate: one look move (a known start for the pre-grasp).
+    children.append(
+      robot.build_move_joint_task(
+        joint_space_pb2.JointVec(joints=list(door_cfg.look_joints)),
+        name="Door: look at the marker",
+      )
+    )
   children += [
     build_generate_arc_frames_task(solution, door_cfg),
-    gripper.build_open_task(name="Door: open the gripper"),
     create_move_to_frame_task(
       robot,
       pregrasp_frame_name(prefix),
       ROOT_OBJECT,
       motion_type="ANY",
-      excluded_collision_pairs=contact,
       task_name="Door: move to the pre-grasp (ANY)",
     ),
     create_move_to_frame_task(
@@ -365,7 +524,7 @@ def build_open_door_tree(
       task_name="Door: move to the grasp (LINEAR)",
     ),
     gripper.build_close_task(name="Door: close on the handle"),
-    build_swing_fallback(solution, robot, gripper, door_cfg, contact),
+    build_swing_subtree(solution, robot, gripper, door_cfg, contact),
     gripper.build_open_task(name="Door: release the handle"),
     create_relative_retract_task(
       robot,

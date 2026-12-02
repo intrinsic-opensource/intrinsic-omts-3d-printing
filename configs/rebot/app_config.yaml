@@ -149,6 +149,20 @@ door:
   hinge_closed_q: 3.14159
   # The wrist camera sees the marker from here (rad).
   look_joints: [-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708]
+  # More look poses (rad, 6 joints each, all different), tried in order when
+  # the marker is not located from the previous pose (not found, ambiguous, or
+  # seen at too shallow an incidence for the detector, as a misplaced printer
+  # can be). When none locates it, the tree fails before the arm approaches
+  # the door. Unused when detect is false. Computed offline for the door-test
+  # layout (printer at d 0.80): incidence about 28-32 deg at the nominal
+  # printer pose, more than 20 deg with the printer 3 cm and 3 deg off. They
+  # do NOT suit other printer distances (at d 0.5895 their incidence is above
+  # 60 deg). F1: camera below and left of the marker; F2: to the side, toward
+  # the handle; F3: above.
+  look_joints_fallbacks:
+    - [-0.5330, -0.9894, -0.6061, -0.9035, -0.8118, -1.9947]
+    - [-0.6950, -1.2503, -1.1213, -0.6016, -1.1794, -2.1405]
+    - [-0.6459, -1.4674, -1.9744, 1.0257, -1.0215, -0.5448]
   # Measure the printer's pose from its marker before opening; false keeps
   # the configured pose. When true and no marker is found, the tree fails
   # before the arm approaches the door.
@@ -162,9 +176,11 @@ door:
     - id: 1
       position: [0.084, 0.2125, 0.459]
       quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
-  # The arm's reach ends near 145 deg. Waypoints every 3 deg; when the full
-  # swing cannot be planned, the shorter ones are tried in order (115 snaps to
-  # 114, the nearest waypoint).
+  # The arm's reach ends near 145 deg. Waypoints every 3 deg (at most 10 deg,
+  # DOOR_MAX_STEP_DEG). The shorter swings are tried longest first, each only
+  # when no longer swing can be planned (115 snaps to 114, the nearest
+  # waypoint); a swing that starts and then fails releases the handle and
+  # fails the tree instead.
   target_deg: 135.0
   fallback_deg: [115.0, 90.0, 60.0]
   num_waypoints: 45
