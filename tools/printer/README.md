@@ -122,6 +122,54 @@ cancelled run").
 
 Design and results: `research/HANDOFF.md` 5f.
 
+### Real camera: what blocks a real grasp
+
+Everything above runs in simulation only. **The detection code
+(`ai.omts.detect_aruco_markers`) is ready for a real camera with caveats; the
+whole chain is not ready for a real grasp.** Nothing has run on hardware; the
+numbers are offline and from synthetic images, and the only non-synthetic image
+so far is Gazebo's render (incidence 15.7 deg, printer found within 2.5 mm).
+
+What the skill now does with what a real driver can produce: an image that is
+not 8-bit, is empty, or whose size disagrees with the intrinsics fails with a
+coded error (2002) instead of a wrong pose or a raw exception; a marker seen
+twice (2004); a wrong sensor name fails before the capture and lists the names
+(2001); thresholds that are NaN or negative are rejected (2001); "not found"
+(2003) reports the image's brightness and the share of saturated and black
+pixels. Intrinsic's ROS camera service accepts mono8, rgb8 and rgba8 (bgr8
+fails, giving 2002) and undistorts by default; the channel order does not
+matter here (the grey image is the mean of the channels).
+
+**Blockers outside the code.** Each is worth 2-6 mm at the handle, where the
+open gripper has only 7.5 mm of side clearance (computed from boxes):
+
+| # | Blocker | Status | Detail and what to do |
+| --- | --- | --- | --- |
+| 1 | Hand-eye calibration | Not done | The camera mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: a 0.5 deg error is 4.0 mm at the handle. Run the calibration (HANDOFF step 3d); `tools/calibration` is UR-specific by default and accepts up to 20 mm / 5 deg. |
+| 2 | Marker on the real door | Not measured | The marker's pose in the printer frame (`door.markers` in `configs/rebot/app_config.yaml`) must be measured on the real door: 1 deg of yaw is 5.9 mm at the handle, a 79 mm instead of 80 mm tile 5.0 mm, a 2 mm slide along the door 2.1 mm. Print it matte at the exact size. |
+| 3 | Door and handle | Unchecked | The D handle is a simulation invention; the real Core One+ (Gen 2) door and handle are not modelled (the simulation uses the original Core One meshes). |
+| 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config; choose exposure and gain on the real cell. Glare on the marker fails every detection (0 of 120, code 2003): print matte. |
+| 5 | Driver facts | Unverified | The colour sensor's name (simulation: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if they are 0 and nothing undistorts, the error at the handle is 6.9 mm instead of 3.1); how stale a frame can be (settle the arm before capturing; 7 px of motion blur still gives 4.3 mm). |
+
+**Accuracy.** Taking only the yaw of the marker keeps its tilt from rotating
+the printer position: at the printer origin the p95 error at 0.3 px of corner
+noise goes from 19.5 to 6.5 mm, but at the handle's grip point (0.36 m from the
+marker) it is unchanged (10.5 to 10.3 mm), because a yaw error moves the handle
+6.4 mm per degree. Synthetic images, look pose, p95 error at the grip point
+(mm): ideal 2.5, sensor noise 3.1, defocus 6.7, motion blur 4.3, JPEG q60 3.1,
+dark 4.1, low contrast 4.0, over-exposed x2.5 8.6, distortion not removed 6.9;
+with glare on the marker it is not found. Averaging 5 frames gains only 0.2 to
+0.6 mm. Sub-pixel corner refinement is already on.
+
+**Look poses.** The primary pose sees the marker at 15.7 deg incidence (the
+detector needs 10); a printer 3 cm and 3 deg off drops it to 9.8 deg. The
+config therefore has three fallback look poses (`look_joints_fallbacks`),
+computed for the door-test layout (printer at d 0.80): 28 to 32 deg incidence,
+at least 20 deg with the printer 3 cm and 3 deg off. In Gazebo each found the
+marker and opened the door, and a primary pose turned away fell through to the
+first fallback. They do not suit other printer distances (above 60 deg at
+d 0.5895).
+
 ### Door: step by step
 
 The hinge is passive, so right after a deploy Gazebo shows the door **open**
