@@ -13,21 +13,40 @@ receives. Plan and status: `research/PRINTER_SERVICE_HANDOFF.md`.
 
 ## Door (simulation only)
 
-Real-printer behavior is unverified. To run everything directly:
+Real-printer behavior is unverified. Make sure the door is closed when
+starting: the tree plans from the closed door. To run everything directly:
 
 ```bash
-tools/printer/demo_open_door.sh [target_deg]     # default 135
+tools/printer/demo_open_door.sh [target_deg]     # default 135, in (0, 180]
 ```
 
-Environment: `NO_GUI=1` (do not restart the Gazebo GUI). It needs the `gz` CLI
-and `kubectl`. The arm grips the light-blue bar of a purple D handle that stands
+Environment: `ADDRESS` (default `localhost:17080`), `GZ_PARTITION`
+(`intrinsic_sim`), `GZ_IP` (`10.42.0.1`), `TOL_DEG` (2, in [0, 20]: how far
+below the target still counts as reached; passed to `open_door_bt` as
+`--reach_tol_deg`) and `NO_GUI=1` (do not start a Gazebo GUI; the script
+closes only the GUI it started on an earlier run, if that pid still runs
+`gz sim -g` and leads its process group, and warns about any other one). It
+needs the `gz` CLI and `kubectl`. Its exit codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | `open_door_bt` exited 0 and Gazebo's last door angle is within `TOL_DEG` of the target |
+| 1 | the deploy, build or simulation reset failed, or `open_door_bt`'s tree failed |
+| 2 | the target or `TOL_DEG` is invalid (checked before anything else) |
+| 3, 4, 6 | `open_door_bt`'s (below) |
+| 5 | Gazebo's last door angle is below the target minus `TOL_DEG`, or was not recorded |
+
+The arm grips the light-blue bar of a purple D handle that stands
 0.10 m beyond the door's free edge, and the door opens in one blended JOINT
-motion (about 12 s of swing to 135 deg, about 30 s for the whole behavior). The
-tree falls back to shorter arcs (114, from 115, then 90 and 60 deg) when the target cannot be
-planned; the arm's reach ends near 145 deg. A straight Cartesian (`LINEAR`)
-swing would stop near 60 deg, where the gripper passes over the arm's base axis
-(`research/HANDOFF.md` 5f.12). The printer is anchored to `rebot_ground` and
-stands in line with the arm at d 0.80.
+motion. Measured in simulation (simulation time, default target): the door
+went from 3 to 133 deg in 9.7 s and ended at 134.35 deg in Gazebo (belief
+134.3); the recording of the whole run is 37.4 s. Each swing is preplanned
+first; when the target cannot be planned the tree falls back to a shorter arc
+(114, from 115, then 90 and 60 deg): asked for 170 deg, it opened to 112.9 deg
+and exited 3. The arm's reach ends near 145 deg. A straight Cartesian
+(`LINEAR`) swing would stop near 60 deg, where the gripper passes over the
+arm's base axis (`research/HANDOFF.md` 5f.8). The printer is anchored to
+`rebot_ground` and stands in line with the arm at d 0.80.
 
 ### The behavior is built from skills
 
@@ -42,21 +61,68 @@ the tool frames for swinging a grip point about a pivot into the world.
 
 | Step | Skill |
 | :--- | :--- |
-| Look pose | `ai.intrinsic.move_robot` (joint target) |
-| Find the printer | `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard) |
+| Open the gripper | `ai.intrinsic.control_pinch_gripper` (before any move) |
+| Look and find the printer | A Fallback over the look poses (`door.look_joints`, then the 3 `door.look_joints_fallbacks`, tuned for d 0.80): `ai.intrinsic.move_robot` (joint target, fully collision checked), `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard). A failed try writes nothing and falls to the next pose; none locating the printer fails the tree before any approach |
 | Arc frames | `ai.omts.generate_arc_frames` (pivot `door_hinge_axis`, grip `handle_grip`, radial from the robot, -135 deg, 45 waypoints) |
-| Open, pre-grasp, grasp, close | `ai.intrinsic.control_pinch_gripper`, `ai.intrinsic.move_robot` (gripper and `printer:crank_handle` excluded) |
-| Swing | `move_robot`, blended JOINT through the arc frames, as a Fallback over shorter arcs (135, 114, 90, 60 deg); each ends with `update_world` setting the belief door joint |
+| Pre-grasp, grasp, close | `ai.intrinsic.move_robot` (pre-grasp fully checked; grasp with gripper vs `printer:crank_handle` excluded), `control_pinch_gripper` |
+| Swing | A chain of Branches, longest first (135, 114, 90, 60 deg): `ai.intrinsic.preplan_motion` plans the swing (moves nothing); if the preplan passes (a close proxy for `move_robot`'s own plan; any preplan error counts as "cannot be planned"), `move_robot` (blended JOINT through the arc frames), then `update_world` sets the belief door joint (best effort); if that `move_robot` fails, release, back off and fail; if the preplan fails, try the next shorter one; none plans: release, back off and fail |
 | Release, retreat | `control_pinch_gripper`, `move_robot` (6 cm back along the tool) |
 
-Tools: `open_door_bt` (`--target_deg N`; `--dump=PATH` writes the tree without
-running it, but still needs a deployment to read the installed skills; `--no_run` prints its outline), `sync_door` (Gazebo's door angle
-and the bar's `crank_pivot` angle into the belief world, for a live RViz;
-`--rate_hz`, `--min_change_deg`, `--duration`) and `control_door` (`--action
-open|close|set|status`, `--theta_deg`, `--reset_sim`). Design and results:
-`research/HANDOFF.md` 5f.
+Tools:
 
-### Step by step
+* `open_door_bt` (`--target_deg N`; `--dump=PATH` writes the tree without
+  running it, but still needs a deployment to read the installed skills;
+  `--no_run` prints its outline). Two tolerances: `--closed_tol_deg`
+  (default 2, at most 5) is how far from 0 deg still counts as closed before
+  the run; `--reach_tol_deg` (default 2, at most 20; `--tolerance_deg` is a
+  deprecated alias) is how far below the target still counts as reached after
+  it. NaN, infinite, negative or larger values exit 2 before connecting.
+  In simulation it checks before a run that the belief door joint and
+  Gazebo's door (the simulation oracle, read with the `gz` CLI and the `GZ_*`
+  environment) are closed; if Gazebo cannot be read it runs only with
+  `--door_is_closed`. On a non-simulated deployment it refuses unless given
+  `--allow_real --door_is_closed`: a real printer has no door sensor, so the
+  angle cannot be measured and only the operator can make sure the door is
+  closed. With both flags it writes the belief door joint closed before the
+  run (a belief-world write, nothing moves), since the previous run's
+  `update_world` left the belief at the commanded angle. After the run it
+  prints the belief door angle against the target and, in simulation,
+  Gazebo's, and says which one the exit code comes from: in simulation
+  Gazebo's measured angle when it can be read (else the belief), with a
+  separate "Belief not updated" line when the belief differs from Gazebo by
+  more than `--reach_tol_deg`; on a real cell the belief, which is the
+  commanded angle, not a measurement. Exit codes:
+
+  | Code | Meaning |
+  | :--- | :--- |
+  | 0 | the door reached the target within `--reach_tol_deg` |
+  | 1 | the tree failed |
+  | 2 | invalid flags (checked before connecting) |
+  | 3 | the tree succeeded but the door stopped below the target minus `--reach_tol_deg` (a shorter fallback arc ran, or the door did not follow) |
+  | 4 | refused before running (door not closed, Gazebo unreadable, or a real cell without both opt-in flags) |
+  | 6 | setup failed before anything moved (config without a `door` section, connection, tree build, printer or door joint missing) |
+* `sync_door` (simulation only): Gazebo's door angle and the bar's
+  `crank_pivot` angle into the belief world, for a live RViz. It writes
+  whenever Gazebo differs from the current belief, so the tree's own
+  `update_world` of the planned angle is put back to what Gazebo shows; a
+  write that fails (racing the tree's world lock) is retried on the next
+  message. `--rate_hz`, `--min_change_deg`, `--duration` (also holds when
+  Gazebo sends nothing).
+* `control_door` (`--action status|open|close|set`, default `status`;
+  `--angle` in radians or `--theta_deg`, `--reset_sim`). `status` prints the
+  belief door joint and its angle in degrees. `open`, `close` and `set` write
+  the belief door joint and are refused on a non-simulated deployment; `set`
+  needs exactly one of `--angle` and `--theta_deg` (there is no default
+  angle); NaN and angles outside the hinge limits are rejected (exit 2,
+  before connecting).
+
+After a cancelled run none of the tree's release or back-off steps run; the
+recovery is in the module docstring of `src/behaviors/open_door.py` ("After a
+cancelled run").
+
+Design and results: `research/HANDOFF.md` 5f.
+
+### Door: step by step
 
 The hinge is passive, so right after a deploy Gazebo shows the door **open**
 (the SDF's joint position 0); step 3 resets Gazebo to the belief world and
@@ -66,8 +132,6 @@ that shell.
 
 ```bash
 # 0. Once per shell
-export GZ_PARTITION=intrinsic_sim GZ_IP=10.42.0.1
-export GZ_RELAY=$(kubectl get pod -n app-resources rs-gazebo-simulator-0 -o jsonpath='{.status.podIP}')
 A=--address=localhost:17080
 
 # 1. Deploy: door closed in the belief world, passive hinge, printer at d 0.80
@@ -79,14 +143,20 @@ bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
   //tools/printer:control_door //research/tools:door_angle \
   //tools/world:apply_scene_updates
 
-# 3. Reset Gazebo to the deployed layout (a deploy alone does not move it)
+# 3. Reset Gazebo to the deployed layout (a deploy alone does not move it;
+#    check it prints "Simulation reset successfully executed": the tool exits
+#    0 even when the reset fails), then point the gz CLI at Gazebo. The
+#    exports come after the deploy, which may restart the Gazebo pod.
 bazel-bin/tools/world/apply_scene_updates $A --reset_sim \
   --files configs/rebot/printer_door_test.updates.pbtxt \
           configs/rebot/printer_door_closed.updates.pbtxt
+export GZ_PARTITION=intrinsic_sim GZ_IP=10.42.0.1
+export GZ_RELAY=$(kubectl get pod -n app-resources rs-gazebo-simulator-0 -o jsonpath='{.status.podIP}')
 
-# 4. Gazebo GUI, in its own terminal (with the GZ_* exports of step 0), after
-#    the reset: a GUI open during the reset mis-draws the scene
-pkill -f 'gz-sim-main -g'; pkill -f gz-sim-gui-client; sleep 1; gz sim -g
+# 4. Gazebo GUI, in its own terminal (with the GZ_* exports of step 3), after
+#    the reset: a GUI open during the reset mis-draws the scene, so close any
+#    open Gazebo GUI first
+gz sim -g
 
 # 5. (Optional) look at the tree without running it
 bazel-bin/tools/printer/open_door_bt $A --no_run
@@ -100,14 +170,18 @@ bazel-bin/tools/printer/sync_door $A > /tmp/sync.log 2>&1 &
 SYNC=$!
 
 # 8. Run the behavior: look, find the printer, grab the bar, open the door,
-#    release and retreat (--dump=/tmp/door.textproto saves the tree instead)
+#    release and retreat (--dump=/tmp/door.textproto saves the tree instead).
+#    It refuses (exit 4) unless the belief and Gazebo doors are closed.
 bazel-bin/tools/printer/open_door_bt $A --target_deg=135
 
 # 9. Stop the background jobs and read the result
 sleep 3; kill $SYNC $REC
 bazel-bin/research/tools/door_angle /tmp/poses.jsonl --every 100000
-bazel-bin/tools/printer/control_door $A --action=status   # belief door_hinge
+bazel-bin/tools/printer/control_door $A   # status: belief door_hinge, in deg
 ```
+
+To run it again, close the door first, in the belief world and in Gazebo:
+repeat steps 3 and 4 (or run `demo_open_door.sh`, which does all of it).
 
 If a run stops with "Conductor failed to prepare for process start", the
 executive was busy or restarting: run it again. If it stops with "Cannot delete
@@ -286,9 +360,9 @@ Through the service the same files are served per job:
 * **One compound for the whole job.** Objects are not separated; see
   "Limits" below.
 
-Checked on a real Core One L job: binary and ASCII exports give identical
-toolpaths, and the model's solid types add up to within 1% of the STL's
-volume.
+Checked on a Core One L G-code job (not the project printer): binary and
+ASCII exports give identical toolpaths, and the model's solid types add up to
+within 1% of the STL's volume.
 
 ## Limits
 

@@ -80,7 +80,7 @@ pip; it was installed per-user with `get-pip.py --user`, then
 | **ICON support for the reBot is expected from Intrinsic Core** | Hardware only, likely for the B601-RS. This project does not write or validate a driver; the community-driver risks (section 6.3) apply only if that changes. The simulation model is ours to build. |
 | **Target compute: NVIDIA Jetson (Orin or Thor)** | ARM64 support is expected. Seeed sells reBot kits bundled with Jetson Orin or Thor. |
 | **Simulation first** | Hardware waits for ICON support for the arm. All milestone 1 work runs in Gazebo (`--operation_mode=sim`). |
-| **No target printer yet** | The target printer stays undecided. Milestone 1 started in an empty cell; a stand-in printer joined in step 2a, and a Prusa Core One model replaced it in step 3c-2 as the cell's printer for now. |
+| **No target printer yet** | The target printer stays undecided; the project is currently tested with the Prusa Core One+ (Gen 2). Milestone 1 started in an empty cell; a stand-in printer joined in step 2a, and a Prusa Core One model replaced it in step 3c-2 as the cell's printer for now. |
 | **Spiral workflow** | Start simple and add complexity in small steps, with something to demo at every step (section 5, and `CLAUDE.md`). |
 
 ### 3.2 From the study
@@ -155,7 +155,8 @@ Each is recorded in the study with its reasoning.
 
 1. **Target printer and firmware.** Deferred: decides the status API, camera
    source and 3MF variant. The cell uses a Prusa Core One model for its
-   geometry (step 3c-2); whether the Prusa is the target is undecided. Needed
+   geometry (step 3c-2); the project is currently tested with the Prusa Core
+   One+ (Gen 2), but whether the Prusa is the target is undecided. Needed
    before the printer adapter and per-job cycle (after milestone 2).
 2. **Sheet swap or direct part grasping.** The study assumes direct grasping
    as the harder case.
@@ -963,8 +964,9 @@ Learned:
   rate is a constant in Intrinsic's code (15 rad/s), and the SDF velocity
   limit is not enforced on these force-driven joints (the fingers reach
   0.3 m/s against 0.243).
-* **Prusa model notes:** its `bed_joint` is prismatic along Y, while a Core
-  One's bed moves along Z (nothing moves it yet). `frame.obj` is a 29 MB
+* **Prusa model notes:** its `bed_joint` was prismatic along Y, while a Core
+  One's bed moves along Z; it is now `fixed` in the SDF (nothing moves the
+  bed; a Z joint is later work). `frame.obj` is a 29 MB
   plain file. The same merge moved the `omts` cell's printer (z 1.02 to 1.0,
   yaw +90° to −90°), which these checks did not cover.
 
@@ -995,9 +997,9 @@ Found during milestone 2, not yet planned:
 * **Drop the press before release** once the fingers are coupled in
   simulation (question 4.1.8). The press is a simulation workaround, and on
   hardware it may not be wanted.
-* **Fix the Prusa model's `bed_joint`:** prismatic along Y, while a Core
-  One's bed moves along Z (step 3c-2). Nothing moves it yet; needed before
-  the cell drives the bed.
+* **The Prusa model's `bed_joint`:** it was prismatic along Y, while a Core
+  One's bed moves along Z (step 3c-2); it is now `fixed` in the SDF. A
+  prismatic Z joint is needed before the cell drives the bed.
 * **Tight clearances in the Prusa.** The gripper spans most of the bed
   between the internal towers, so the return area is ±1 cm sideways and
   ±5°, and parts printed off-centre may be out of reach. Options: a narrower
@@ -1611,189 +1613,423 @@ of the line, so a deploy without `configure_cell` still has one spot.
 
 ## 5f. Milestone 4: The arm finds the printer and opens its door (2026-11-19)
 
-Goal: a reBot-class arm finds the printer from ArUco markers on its door,
+Goal: a reBot-class arm finds the printer from an ArUco marker on its door,
 finds the door handle, opens the door as far as it can, then hands over to the
 existing unload cycle. Closing the door is out of scope. Plan and decisions
 (D1-D33) live in a private planning folder; the ones that bind this section:
 
-* The door plane is at least 0.47 m from the robot's base axis: printer
-  distance d >= 0.675 m on the Core One (the committed 0.5895 puts the door in
-  the arm, see 5f.2). The target printer is a Core One L: every door number
-  here is a Core One number until it is re-measured.
+* The printer: the project is tested with the Prusa Core One+ (Gen 2). The
+  simulation model is built from the original Core One meshes, so every door
+  number here is a simulation number; real-printer behavior is UNVERIFIED.
+* The door plane must be at least 0.47 m from the robot's base axis: printer
+  distance d >= 0.675 m (at the cell's committed 0.5895 the door hits the arm,
+  5f.2). The door test uses its own layout at d = 0.80 (5f.7).
 * theta is the door angle: 0 closed, 180 deg fully open. The SDF joint is
-  q = pi - theta (closed = pi, open = 0), isolated in one place.
+  q = pi - theta (closed = 3.14159, the joint's upper limit; open = 0),
+  isolated in `src/core/door.py`.
 * Handover to the unload cycle only on a marker-measured theta lower bound
   >= 90 deg; commanded or joint theta never passes.
 * No `<static>` (it would freeze the hinge), no `.mtl`.
 * Simulation only until the real-arm steps, which need explicit consent.
 
-Status (simulation only, real-printer behavior UNVERIFIED): the arm finds the
-printer from one ArUco marker (id 1, 80 mm), grips the bar of a D handle
-(`crank_handle` on `crank_pivot`) beyond the door's free edge and swings the door to 135 deg (default; the reach ends near 145) in one
-blended JOINT planner call; that result is accepted. Handover to the unload cycle is
-not wired in. Sections 5f.2-5f.10 that mention markers 2 and 3, 50 mm tiles,
-the wrap grasp, the 6 deg stepwise arc or printer drift describe earlier
-states; 5f.11 and 5f.12 are current.
+**Status (2026-12-01, simulation only, real-printer behavior UNVERIFIED):** the
+door behavior is one behavior tree of installed skills (5f.9), run by
+`tools/printer/demo_open_door.sh`. The arm looks at one ArUco marker (id 1,
+80 mm) from its look pose, or from up to three fallback look poses when the
+marker is not located (5f.5), writes the measured printer pose, grips the
+light-blue bar of a purple D
+handle 0.10 m beyond the door's free edge, and swings the door to 135 deg in one
+blended JOINT motion (Gazebo 134.35 deg), with the printer at d = 0.80 anchored
+to `rebot_ground`. Handover to the unload cycle is not wired in. Open items and
+the next steps: 5f.10; what a real camera still needs: 5f.11. 5f.1-5f.6 are history: what they say about markers 2 and
+3, 50 mm tiles, the wrap grasp, the stepwise arc or printer drift is superseded.
+
+Section numbers changed on 2026-12-01 (old -> new): 5f.1-5f.3 unchanged,
+5f.5-5f.6 -> 5f.4, 5f.7 -> 5f.5, 5f.8-5f.10 -> 5f.6, 5f.11 -> 5f.7,
+5f.12 -> 5f.8, 5f.13 -> 5f.9; 5f.10 is new (open items). There never was a
+5f.4 or a 5f.14-5f.18; the real-arm steps they stood for are in 5f.10.
 
 ### 5f.1: the door line is in this branch (done)
 
 * `origin/rebot-prusa-integration` merged into `feat/printer-door` (`origin/main`
-  does not contain the door line, f88943e, so "merge main" did nothing).
+  did not contain the door line, f88943e, so "merge main" did nothing).
   Two BUILD conflicts, kept both sides. `bazel build --nobuild //...` and
-  `bazel test //tests/...` pass.
+  `bazel test //tests/...` passed.
 * `DOOR_CLOSED_ANGLE` and the closed-door pbtxt use 3.14159, the SDF's joint
   upper limit (it was 3.141596, above it).
 
-### 5f.2: the angle oracle, and the printer stays put (done in Gazebo; drift superseded by 5f.11-5f.12)
+### 5f.2: the angle oracle, and where the printer must stand (done in Gazebo; history)
 
 * `research/tools/door_angle.py` reads the recorded Gazebo pose topic and prints
-  theta from `door_link`'s yaw and how far the printer base moved. Record with
-  `$GZ` settings from `research/tools/README.md` and
-  `bazel run //research/tools:door_angle -- /tmp/poses.jsonl`.
-* Oracle check: DOOR `--action=set --angle=q` gives theta = 0, 44.8, 90, 180
-  for q = 3.14159, 2.36, 1.571, 0 (within 0.1 deg after settling).
-* **Finding:** at the committed distance (0.5895) the door hits the arm from
-  theta ~ 50 deg and pushes the printer base 5 mm. At d = 0.68 the base moves
-  0.04 mm for q = 1.571, 0 and 3.14159. `configure_cell --printer_distance 0.68`
-  runs the cell there (within the 0.44-0.76 limits of 5d).
+  theta from `door_link`'s yaw and how far the printer base moved
+  (`bazel run //research/tools:door_angle -- /tmp/poses.jsonl`; recording:
+  `tools/printer/README.md`, "Step by step").
+* Oracle check: setting the joint to q = 3.14159, 2.36, 1.571, 0 gave
+  theta = 0, 44.8, 90, 180 (within 0.1 deg after settling).
+* **Finding:** at the cell's committed distance (0.5895) the door hits the arm
+  from theta ~ 50 deg and pushes the printer base 5 mm. This is why the door
+  needs d >= 0.675.
 * **Finding:** `fixed_in_root` cannot be set from the SDF here: a `<joint>` with
   parent `world` is rejected by `sdf_to_scene_object` ("Cannot convert SDF joint
-  with parent name 'world'"). Attaching the printer to `rebot_ground` through
-  `update_transform` did not stop motion either. Whether the printer needs a
-  fix is decided by the pull in 5f.10 (a 25 kg base with 13 box collisions).
-* Not run: the OMTS cell baseline (`omts_solution` + `omts_app`) for this
-  step; it is run when the shared SDF changes (5f.3 onward).
+  with parent name 'world'"). Anchoring by reparenting the printer to
+  `rebot_ground` does work (5f.7).
 
-### 5f.3: theta is one belief state; door and marker frames follow it (done; marker ids 2 and 3 superseded by 5f.11)
+### 5f.3: theta is one belief state; door frames follow it (done)
 
 * `src/core/door.py` (math only): theta <-> q, the hinge in the printer frame,
-  marker poses (ids 1, 2 outer, 3 inner, 50 mm) in the door frame, any
-  door-frame pose in the printer frame at theta. `test_door_model` also checks
-  the SDF frames against it.
-* `3d_printer.sdf` gains frames `door_hinge_axis` (on `base_link`) and
-  `aruco_1..3` (on `door_link`, written `relative_to="door_link"`).
-* `control_door --action=set --theta_deg=T` prints each marker frame's belief
-  position against the model. Gazebo/belief demo: T = 0, 45, 90 gave 0.00 mm.
-* Not run yet: `omts_solution` + `omts_app` for the shared SDF change (the
-  frames add no geometry); `frame_face` and `door_hook` frames come with the
-  steps that use them.
+  the marker pose in the door frame, the D handle's geometry, any door-frame
+  pose in the printer frame at theta. `test_door_model` checks the SDF frames
+  against it.
+* `3d_printer.sdf` has the frames `door_hinge_axis` (on `base_link`),
+  `aruco_1` and `handle_grip` (the bar's centre; both on `door_link`).
+* The belief door and its frames follow the joint: frames were checked at
+  theta = 0, 45, 90 against the model (0.00 mm). `tools/printer:control_door`
+  sets or reads the joint.
 
-### 5f.5-5f.6: markers render in Gazebo and are found by `aruco_pose` (done; marker ids 2 and 3 superseded by 5f.11)
+### 5f.4: the marker renders in Gazebo and is found by `aruco_pose` (done)
 
 * `skills/perception/aruco_pose.py` (numpy + OpenCV only): DICT_4X4_50 corners,
-  IPPE pose with the two-solution error ratio, the one viewing rule
-  (incidence, side px, reprojection, ratio), a joint pose from several markers
-  (plan D23), and a synthetic renderer for tests. `test_aruco_pose`: pose within
-  4 mm and 3 deg up to 58 deg incidence on synthetic images; face-on views have
-  a lower ratio than oblique ones; a missing marker is not detected.
-* `models/printer_markers/make_markers.py` writes `models/printer/aruco_{1,2,3}.glb`
-  (a quad with an embedded PNG; the SDF material ignores texture maps). The
-  printer SDF has a visual per tile on `door_link`.
-* **Embedded-texture GLBs render in Gazebo** (this was untested): from a
-  look pose the wrist camera sees markers 1 and 2 at 105 px per side, and
-  `research/tools/gz_snapshot.py` finds both. Their centre distance is 294.7 mm
-  against the model's 292.1 mm (+2.7 mm); reprojection 0.01 px; IPPE ratio
-  300 or more. Frame from the Gazebo topic `/orbbec_camera/rgb` (trigger on
-  `/orbbec_camera/rgb/trigger`).
+  IPPE pose with the two-solution error ratio, one viewing rule (incidence,
+  side px, reprojection, ratio), and a synthetic renderer for tests.
+* `models/printer_markers/make_markers.py` writes `models/printer/aruco_1.glb`
+  (a quad with an embedded PNG; the SDF material ignores texture maps).
+* **Embedded-texture GLBs render in Gazebo:** the wrist camera's image of the
+  tiles was decoded with reprojection 0.01 px (measured with the earlier 50 mm
+  tiles). Frames come from the Gazebo topic `/orbbec_camera/rgb`.
 * **Finding:** the pane is translucent, so the printer interior shows through
-  it behind the markers; the white quiet zone renders grey but detection is
+  it behind the marker; the white quiet zone renders grey but detection is
   unaffected.
 * **Finding:** a host tool cannot capture the camera: the resource handle's
   address is the in-cluster `istio-ingressgateway...svc.cluster.local`, which
-  does not resolve on the host. Capture belongs in a skill (5f.7); the Gazebo
-  topic is a simulation-only stand-in.
+  does not resolve on the host. Capture belongs in a skill (5f.5).
 * **Finding:** `tools/jogging/move_to_joint` cannot take explicit joints on this
-  stack (`Cannot convert [...] to JointVec`); `open_door --mode=look` stores a
-  named joint configuration and moves to it instead.
+  stack (`Cannot convert [...] to JointVec`); the door tree moves to its look
+  pose with `move_robot` and a `JointVec` instead.
 
-### 5f.7: the printer is found by its markers and the belief follows (done, simulation; marker ids 2 and 3 superseded by 5f.11)
+### 5f.5: the printer is found by its marker and the belief follows (done, simulation)
 
-* Skill `ai.omts.detect_aruco_markers` (`skills/perception/`, stateless, never
-  writes the world): captures the RGB sensor through a `camera` equipment slot,
-  finds DICT_4X4_50 markers, applies the viewing rule, returns each marker's
-  `root_t_marker`; with each marker's `printer_t_marker` it also returns
-  `root_t_printer` (one joint PnP of all corners, upright: roll and pitch
-  zero). It raises on a missing id (2003) or a viewing-rule failure (2004).
-  Registered in `rebot_solution`; `bazel/patches/printer_skill_dependencies.patch`
-  also allowlists its manifest (manifest deps are still allowlisted at this
-  pin).
-* `open_door --mode=detect` runs it and compares with the belief world;
-  `--mode=discover` runs, in one behavior tree, `detect` then
-  `update_world(update_transform root -> printer)` with the skill result bound
-  into `a_t_b` through the blackboard.
-* **Demo (Gazebo):** the printer's true pose in Gazebo was (0.675, 0.000) while
-  the belief world still said (0.5895, -0.0064). `--mode=discover` from the
-  look pose measured (0.6749, 0.0001, -0.0001), yaw error 0.04 deg, joint
-  reprojection 0.67 px, and wrote it: belief printer after = (0.6749, 0.0001,
-  -0.0001). Error against Gazebo about 0.1 mm.
-* **Resolved:** a `BlackboardValue` (`detect_action.result.root_t_printer`)
-  binds into the nested `a_t_b` of `update_world.UpdateTransformRequest` when
-  built with the skill's wrapper classes
-  (`skills.intrinsic.update_world.intrinsic_proto.world.*`).
-* Tests: `test_detect_aruco_markers` (synthetic two-marker image: printer pose
-  within 3 mm and 1 deg; missing id, viewing-rule failure and bad parameters
-  raise; no printer pose without `printer_t_marker`).
-* **Not done (plan D14, D17, D26):** the closed-door check (depth plane of an
-  opaque frame face against marker 2; discovery here trusts theta = 0), the
-  second-view gate and the prior write-back on failure, and look-pose
-  fallbacks over several poses. The simulation door is closed in every run.
-* **OMTS cell:** not run for this step either (`omts_solution` +
-  `omts_app`); the SDF changed (frames, marker tiles) and it should be run
-  before this branch is merged.
+* Skill `ai.omts.detect_aruco_markers` (`skills/perception/`, target
+  `//skills/perception:detect_aruco_markers_skill`, stateless, never writes the
+  world): captures only the configured RGB sensor of the camera given in its
+  `camera` parameter (a `ResolvedDependency`, so the manifest declares no
+  dependency and needs no allowlist entry), finds DICT_4X4_50 markers
+  (sub-pixel corners), applies the viewing rule (defaults: incidence 10-60
+  deg, side >= 50 px, reprojection <= 1 px, IPPE ratio >= 3), and returns the
+  marker's `root_t_marker`; with its `printer_t_marker` it also returns
+  `root_t_printer`, upright (roll and pitch zero) and computed yaw first, so a
+  tilt of the marker does not move the printer's position. Errors: 2001 bad
+  parameters (also a NaN or negative viewing-rule override, a minimum
+  incidence at or above the maximum, or a sensor the camera does not have,
+  checked before the capture; the message lists the sensor names); 2002
+  capture failed: no or invalid intrinsics, intrinsics for another
+  resolution, a principal point outside the image, an empty or non-8-bit
+  image (a 16-bit colour image used to wrap around and read as 2003); 2003
+  missing id (the message gives the image's brightness and saturated/black
+  share); 2004 viewing rule, a marker id seen twice, or a non-finite pose.
+  Registered in `rebot_solution`.
+* **Measured in Gazebo (2026-12-01, d = 0.80, look pose):** marker 1 at
+  incidence 15.7 deg, IPPE ratio 452, side 117 px, reprojection 0.01 px;
+  printer found at (0.8025, -0.0052, 0.0002) against the true
+  (0.8000, -0.0064, 0.0): 2.5, 1.2 and 0.2 mm. Offline, yaw first moved the
+  test image's printer error from 7.2 to 2.0 mm.
+* **Accuracy at the handle (offline, look pose, 0.3 px corner noise, p95):**
+  yaw first improves the printer's origin (19.5 -> 6.5 mm) but not the
+  handle's grip point (10.5 -> 10.3 mm): the remaining yaw error moves the
+  grip point, 0.36 m from the marker, by 6.4 mm per degree, and the open
+  gripper has 7.5 mm to the printer's wall at the grasp (5f.8).
+  `test_detect_aruco_markers` (`LookPoseTest`) checks the error at the handle.
+  Averaging 5 frames would gain only 0.2-0.6 mm (not implemented).
+* **Look poses (step 1 of the tree, 5f.9).** `door.look_joints` is tried
+  first, then `door.look_joints_fallbacks` (3 poses in
+  `configs/rebot/app_config.yaml`, tuned for d = 0.80) in order. Each try is
+  look move -> `detect_aruco_markers` -> `update_world`; a failed try (look
+  move failed, marker not found, ambiguous or too shallow) writes nothing and
+  falls to the next pose; when all fail, the tree fails before the arm
+  approaches the door. Offline numbers (synthetic, not measured): the primary
+  pose sees the marker at 15.7 deg incidence at the nominal printer pose, only
+  5.7 deg above the 10 deg minimum; with the printer 3 cm and 3 deg off it
+  drops to 9.8 deg and about 55% of noisy detections are rejected. The
+  fallbacks F1/F2/F3 give 28.0/31.5/28.9 deg nominal, >= 20 deg with the
+  printer +-3 cm +-3 deg, and accept 100% at 0.1-0.3 px of corner noise. At
+  the default printer distance d = 0.5895 the fallbacks do not work
+  (incidence above 60 deg) and the primary is marginal (marker 5 px from the
+  image edge).
+  **Simulator check of the fallback poses (Gazebo, 2026-12-02):** each pose as
+  the only look pose found the marker and opened the door to 20 deg (exit 0):
+  F1 incidence 28.0 deg, ratio 1493, side 132 px, printer found at
+  (0.8016, -0.0055, 0.0004) m; F2 31.5 deg, 267, 130 px, (0.8015, -0.0053,
+  0.0000); F3 29.0 deg, 73, 131 px (reprojection 0.10 px), (0.8013, -0.0053,
+  -0.0003); the true printer is at (0.8000, -0.0064, 0), so the error is under
+  2 mm in each. With a primary pose turned away (joint 1 + 0.6 rad) and F1 as
+  the fallback, the first try ended with "marker 1 not found (saw []; image
+  1280x800, mean 175, 0.0% saturated, 0.4% black)", the tree went on to F1 and
+  opened the door: the fall-through works in the executive. NOT tested in the
+  simulator: a printer moved by +-3 cm / 3 deg, the primary pose failing for
+  the viewing rule (only for "not found"), and d != 0.80.
+* A `BlackboardValue` (`<detect>.result.root_t_printer`) binds into the nested
+  `a_t_b` of `update_world.UpdateTransformRequest` when built with the skill's
+  wrapper classes (`skills.intrinsic.update_world.intrinsic_proto.world.*`), so
+  detection and the world write run in one tree.
+* **Demo (Gazebo, history: d = 0.675, three markers):** with the printer truly at
+  (0.675, 0.000) and the belief at (0.5895, -0.0064), the measured pose was
+  (0.6749, 0.0001), yaw error 0.04 deg, about 0.1 mm from Gazebo.
+* Tests: `test_detect_aruco_markers` (synthetic image of the one marker: the
+  printer pose within 4 mm and 2 deg of yaw, reprojection under 1 px; a
+  missing id, a viewing-rule failure, a face-on view, a non-finite pose,
+  missing intrinsics, a missing camera and bad parameters raise; no printer
+  pose without `printer_t_marker`; the image and intrinsics checks, a marker
+  seen twice, the sensor-only capture, and the error at the handle above).
+  `test_open_door_behavior` (`LookPosesTest`) covers the look-pose Fallback.
+* **Not done (plan D14, D17):** the closed-door check (discovery trusts
+  theta = 0), the second-view gate and the prior write-back on failure. The
+  simulation door is closed in every run.
 
-### 5f.8-5f.10: the arm opens the door in Gazebo (partly done, simulation; superseded by 5f.11-5f.12)
-
-What runs: `open_door --mode=approach|pull` (after `--mode=discover`) with the
-printer at d = 0.675 and the passive hinge:
-
-```bash
-bazel run //:rebot_solution -c opt --//models/printer:door=closed \
-  --//models/printer:hinge=passive -- --address=localhost:17080
-# printer at d = 0.675, door closed, Gazebo synced:
-bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 \
-  --files <printer.updates.pbtxt with x: 0.675, y: 0> --reset_sim
-bazel run //tools/printer:open_door -- --address=localhost:17080 --mode=look \
-  --joints -0.8678 -0.5884 -0.8892 0.3008 -0.8676 -1.5708
-bazel run //tools/printer:open_door -- --address=localhost:17080 --mode=discover
-bazel run //tools/printer:open_door -- --address=localhost:17080 --mode=pull \
-  --grasp_h=0.30 --target_deg=30 --step_deg=6
-```
+### 5f.6: first pulls in Gazebo, the passive hinge (history, superseded by 5f.7-5f.9)
 
 * `//models/printer:hinge=passive` adds a Gazebo `JointStatePublisher` plugin
   to the model through a genrule; core then skips its default joint position
-  controller (`world_object_plugin.cc:GetGzPluginsForCollection`). The
-  `cmd_pos` topic is gone and a commanded position no longer moves the door.
-  After a deploy the sim needs `--reset_sim` to take the new model.
-* **Result (Gazebo, 25 kg printer, d = 0.675):** the tool reaches the handle
-  through the real planner (pre-grasp joint move, then a linear move with a
-  `gripper`-`printer` collision exclusion), closes the gripper on the blade,
-  and pulls along the door's arc in 6 deg waypoints. Door angle read from
-  `door_link`: pull to 30 deg gave 29.1 deg, and the door stayed there after
-  the release and retreat; a pull to 42 deg gave 41.6 deg (the waypoint at
-  48 deg failed to plan). Printer base moved 7.5 mm (30 deg) and 3.2 mm
-  (42 deg): the 1 mm exit of 5f.10 is **not** met.
-* **Findings that cost time:**
-  * Roll matters. Roll 270 (jaws closing vertically, along the blade) only
-    hooks the blade: the printer was dragged 55-95 mm and the door did not
-    open. Roll 0 (jaws across the blade's thickness, `door.WRAP_GRASP_ROT`)
-    opens it. The gripper must be opened before the approach.
-  * A grasp at h = 0.15 m (the offline optimum) ends on the front bezel's
-    LCD housing, not the blade; h = 0.30 works.
-  * `tools/jogging/move_to_joint` cannot take explicit joints (see 5f.5-5f.6).
-  * A 2500 kg printer (mass only) behaved worse (51 mm drift); the inertia
-    was left at the 25 kg value, so the test was not clean. Not pursued.
-  * A debug camera can be added to Gazebo with
-    `gz service -s /world/default/create` and an SDF with a camera sensor
-    (topic `dbg_cam/image`); a sim reset removes it. Useful to see the
-    gripper and handle; the wrist camera cannot.
-* **Not done:** the discovered pose does not yet feed the grasp frames (the
-  tool uses the belief printer pose, so `--mode=discover` must run first);
-  handle from marker 2 (5f.8 measure); no collision-checked belief arc
-  (`belief_arc`); the arc is a fixed 6 deg waypoint list of linear moves, with
-  no marker or joint theta check between them; no staged chain beyond the
-  wrap pull (side push, inner push, handover gate: 5f.11-5f.12); the
-  pull-to-push gap from the offline analysis is still open; the real-arm steps
-  (5f.14-5f.18) were not touched.
+  controller (`world_object_plugin.cc:GetGzPluginsForCollection`). A commanded
+  position no longer moves the door; the arm does. After a deploy the sim needs
+  `--reset_sim` to take the new model. This is still how the demo runs.
+* The first pulls (a wrap grasp on a blade handle, 6 deg linear steps, printer
+  free at d = 0.675) reached 29-42 deg and dragged the printer 3-8 mm. They
+  taught: the jaws must close across the handle's thin side, the gripper must
+  be open before the approach, the printer must be anchored, and a debug
+  camera can be added to Gazebo with `gz service -s /world/default/create` and
+  an SDF with a camera sensor (a sim reset removes it).
+
+### 5f.7: anchoring and belief sync (done, simulation)
+
+* **The door-test layout.** `--//models/printer:layout=door_test` applies
+  `configs/rebot/printer_door_test.updates.pbtxt`: the printer at
+  (0.80, -0.0064) in the root frame, yaw 90 deg (d = 0.80, in line with the
+  arm), reparented to `rebot_ground`, so Gazebo welds its base to the ground;
+  printer drift 0.0 mm in the recorded swings (a 36 deg pull, the 135 deg
+  demo and the 170 deg request of 5f.9). The part moves with the bed. Earlier door
+  runs used d = 0.675 (5f.5, 5f.6) and 0.775; the committed numbers below are
+  all d = 0.80.
+* **This is a separate layout from the cell cycle's.** 5d's printer-distance
+  limits (cycle passes 0.44-0.78, use 0.44-0.76) are the unload cycle's, and
+  the door needs d >= 0.675; the overlap 0.675-0.76 is untested for the door
+  (the door's look poses are for 0.80), and the cycle is not tested at 0.80.
+* **Note (stale frames in this layout):** the layout moves only the printer and
+  the part. The cell's `view` frame and `outfeed_transit` stay at their
+  d = 0.5895 poses, and `configure_cell --apply` then shifts them from that
+  stale base. Do not run the unload cycle or `configure_cell` on the door-test
+  layout without re-placing them.
+* **Belief sync.** The hinge is passive in Gazebo, so the belief joint does not
+  follow by itself. The tree writes the belief door angle after its swing
+  (5f.9). For a live RViz during the swing, `tools/printer:sync_door` streams
+  `door_link` and `crank_handle` poses from `/world/default/pose/info` into the
+  belief joints `door_hinge` and `crank_pivot` (default 10 Hz, 0.2 deg
+  threshold). It writes whenever Gazebo differs from the belief, so it also
+  puts any other write (the tree's own) back to Gazebo's angle; it skips
+  non-finite angles, times out a read that gets no message, and refuses a
+  non-simulated deployment. It needs the `gz` CLI and `GZ_PARTITION`, `GZ_IP`,
+  `GZ_RELAY`. Verified: after a pull to 118.7 deg the belief door read
+  118.7 deg.
+
+### 5f.8: the D handle beyond the free edge, and why JOINT motion (done, simulation)
+
+* **The handle.** Two horizontal arms (purple cylinders, r 6 mm, on
+  `door_link`) run from the pane's free edge to sphere corners 0.10 m beyond
+  it; the straight vertical bar between the corners (link `crank_handle` on
+  `crank_pivot`, light blue) turns freely and is the gripped part. The bar is a
+  rectangular prism (0.040 x 0.016 x 0.100 m) whose long face points at the
+  robot at the closed door (`door.HANDLE_BAR_YAW_RAD`), so the pinch fingers
+  close flat across the thin side. Because the bar turns, the wrist does not
+  have to: the tool points from the robot's base at the grip point (`RADIAL`).
+* **Why beyond the edge:** a handle on the pane's front face is behind the pane
+  once the door passes 90 deg. Beyond the free edge the pane is never between
+  the robot and the bar.
+* **Sizes from the gripper:** the open gripper body is +-40.7 mm tall and the
+  pinch gripper always opens fully (fingers' outer faces at +-63 mm), so the
+  bar is at least 0.097 m long and stands 0.10 m beyond the pane edge: at
+  0.06 m the fingers hit the pane edge, at 0.08 m the open gripper's finger
+  hits the printer's front corner (`gripper_right` against `printer.base_link`)
+  and other tool azimuths (0, 15, 30 deg) collide or leave the grasp out of the
+  wrist's limits. At 0.10 m the margins are small (offline box separation,
+  level radial approach, d = 0.80): 7.5 mm from the open gripper to the
+  printer's left wall at the grasp, 8.1 mm to the pane at 135 deg, 2.3 mm at
+  145 deg (`HANDLE_STANDOFF_M` in `src/core/door.py`). The bar centre is at
+  door height 0.175, the highest at which the top arm stays inside the door
+  mesh (top 0.248). The tool goes 15 mm past the bar's axis so the bar sits on
+  the fingers' flat pads. The bar's visual and collision are both 0.100 m
+  long.
+* **The arc skill does not turn the tool with the pivot** (no roll about the
+  approach axis): the gripped part must spin freely, as this bar does on
+  `crank_pivot`.
+* The printer is fixed to the ground in this layout, so (read from the
+  simulator source) the gripper welds nothing and holds the bar by friction.
+* **Reach, and why JOINT:** the bar swings on a circle of radius 0.454 m about
+  the hinge, which is 0.618 m from the robot's base (hinge at (0.595, 0.168)
+  in the root frame at d = 0.80). The grip point passes within 0.164 m of the
+  base axis at about 72 deg (computed with `src/core/door.py`): the gripper
+  goes over the base's vertical axis. The arm can do that (an offline IK that
+  tracks the joint branch reaches 114 deg), but the planner's **LINEAR**
+  Cartesian segments cannot: with them the swing stopped at 48-63 deg however
+  the arc was cut (55 deg at d 0.775, 60 at 0.80, 63 at 0.81; no grasp from
+  d 0.815). With JOINT motion (each waypoint a joint-space goal; `ANY` the
+  same) the door opens to about 115 deg (requested 115, executed 114: the
+  arc snaps to its 3 deg waypoints), to 135 deg, and (in an earlier run that
+  executed as far as it could) to about 145 deg when asked for 180: the far end
+  is the arm's reach. The current tree preplans each swing, so a target it
+  cannot reach falls back to a shorter swing instead (5f.9). Moving the printer 0.2 m to the
+  robot's left also reached 115 deg with LINEAR, but the printer stays in line
+  with the arm. Swing time: see 5f.9.
+
+### 5f.9: the door behavior from skills (done, simulation; current)
+
+The whole behavior is one behavior tree built only from installed skills, so it
+can be rebuilt in a real Intrinsic solution without custom scripts. The only
+other node is the pinch gripper adapter's short PythonScript dwell after each
+gripper command.
+
+| Step | Skill | What it does |
+| --- | --- | --- |
+| Open the gripper | `ai.intrinsic.control_pinch_gripper` | First, before any move, so a handle held after an earlier failed run is let go. |
+| Look and locate the printer | `ai.intrinsic.move_robot`, `ai.omts.detect_aruco_markers`, `ai.intrinsic.update_world` | A Fallback over the look poses (`door.look_joints`, then `door.look_joints_fallbacks`; 5f.5). Each try: joint move to the pose (fully collision checked), measure `root_t_printer` from marker 1, write it as the printer's pose through the blackboard. A failed try writes nothing and falls to the next pose; all failing fails the tree before the arm approaches. With `door.detect` false: only the move to `door.look_joints`. |
+| Arc frames | `ai.omts.generate_arc_frames` | Reads the pivot (`printer:door_hinge_axis`), the grip point (`printer:handle_grip`) and the radial origin (`root`) from the world and writes `door_arc_pregrasp`, `_grasp`, `_wp_00..` and `_retreat` as root-frame frames. Locks the universe; needs no equipment; never moves a robot. Rejects steps above 10 deg (2101), \|total\| above 360 deg, a RADIAL azimuth change above 45 deg between neighbouring frames (2105; the bound is per step, so more waypoints let the same geometry pass: d 0.70 with 14 waypoints fails at 52 deg although `DoorConfig` accepts it), negative grip depth or approach offset, non-finite inputs, and input frames named `<prefix>_*`. Frames of another prefix, and waypoints beyond the current count, are never removed. |
+| Grasp | `ai.intrinsic.move_robot`, `ai.intrinsic.control_pinch_gripper` | Pre-grasp (ANY, fully checked), grasp (LINEAR), close. |
+| Swing | `ai.intrinsic.preplan_motion`, `ai.intrinsic.move_robot`, `ai.intrinsic.update_world` | A chain of Branches, longest swing first. Each Branch's condition is a `preplan_motion` of exactly that swing's blended JOINT `move_robot` parameters (it moves nothing). The preplan is a close proxy, not an exact test: it plans in a copy of the belief world from the belief joints, while `move_robot` plans from ICON's last commanded position, and any preplan error (an unreachable planner, say) reads as "cannot be planned". If it passes, the swing runs, then a best-effort write of the belief `door_hinge` to the angle reached; if `move_robot` then fails (its own plan or while executing), the tree releases the handle, backs off and fails (no shorter swing from mid-arc). If it does not pass, the next shorter swing is considered; the last else releases, backs off and fails. Either way the end state is the gripper open and the arm backed off. |
+| Release, retreat | `ai.intrinsic.control_pinch_gripper`, `ai.intrinsic.move_robot` | Open, then back off 6 cm along the tool's -Z. |
+
+Only the grasp, the swings and the back-offs exclude gripper vs
+`printer:crank_handle` from collision checking; the look and the pre-grasp
+keep full checking. The handle entity's name is checked against the world when
+the tree is built (a misspelled entity would exclude nothing).
+`ai.intrinsic.preplan_motion` is installed with `rebot_solution`. A Fallback
+over the swings (the earlier design) also moved to a shorter swing after a
+failure in mid-motion, starting it again at the first waypoint with the handle
+held.
+
+* Code: the tree is `src/behaviors/open_door.py` (`build_open_door_tree`); the
+  skill is `skills/motion/` (proto `omts.motion`, math in `arc_math.py`, which
+  matches the retired scripted tool's maths, kept as the reference in
+  `tests/unit/test_arc_frames_math.py`); `tools/printer:open_door_bt` builds,
+  dumps or runs the tree; `tools/printer/demo_open_door.sh [target_deg]`
+  deploys, resets Gazebo and runs it (steps and flags:
+  `tools/printer/README.md`).
+* **Committed numbers** (`door:` section of `configs/rebot/app_config.yaml`,
+  `AppConfig.door`, `None` for the other cells): target 135 deg, 45 waypoints
+  (3 deg apart; `DoorConfig` rejects steps above 10 deg, as the skill does),
+  fallbacks 115 (snaps to 114), 90 and 60 deg; grip depth
+  0.015 m, approach offset 0.06 m, `RADIAL` orientation, pitch 0, joint
+  tightness 0.05 rad; marker id 1, 80 mm; frame prefix `door_arc`; one look
+  pose plus 3 fallback look poses (for d = 0.80 only, 5f.5). Printer at
+  d = 0.80 (5f.7); build flags `--//models/printer:door=closed
+  --//models/printer:hinge=passive --//models/printer:layout=door_test`.
+* **Runner:** `open_door_bt` refuses (exit 4) unless the door is known closed
+  (in simulation: belief and Gazebo within `--closed_tol_deg`, default 2, at
+  most 5); on a non-simulated deployment only with both `--allow_real` and
+  `--door_is_closed`, since a real door has no angle sensor (PrusaLink and
+  Prusa Connect expose no door state) and the operator must make sure it is
+  closed; it then writes the belief door joint closed before the run (a
+  belief-world write, nothing moves). After the run it prints the door angle
+  against the target and says where the exit code comes from: in simulation
+  Gazebo's measured angle when readable, else the belief; on a real cell the
+  belief, which is the commanded angle, not a measurement. Exit codes: 0
+  reached (within `--reach_tol_deg`, default 2, at most 20;
+  `--tolerance_deg` is a deprecated alias), 1 tree failed, 2 bad arguments,
+  3 stopped below the target minus `--reach_tol_deg`, 4 refused, 6 setup
+  failed before anything moved (config or missing `door` section, connection,
+  tree build, missing printer or door joint). `control_door` defaults to
+  `status`, refuses writes when not simulated, and `--action=set` needs
+  exactly one of `--angle` and `--theta_deg`. Recovery after a cancelled
+  run (none of the tree's release or back-off steps run): the module
+  docstring of `src/behaviors/open_door.py`, "After a cancelled run".
+* **Simulator re-run with the 2026-12-02 code** (look-pose fallbacks, runner
+  exit codes, the aruco skill with the sensor-only capture and the intrinsics
+  checks): default target 135 deg: Gazebo door 134.35 deg, belief 134.3 deg,
+  `Result from Gazebo (measured)`, printer base moved 0.0 mm, exit 0; the door
+  went from 3 to 133 deg in 9.7 s and the recording lasted 36.9 s (simulation
+  time); detection from the primary pose: incidence 15.7 deg, ratio 452,
+  side 117 px, printer at (0.8025, -0.0052, 0.0002) m. The fallback poses:
+  see 5f.5.
+* **Verified in simulation** (`demo_open_door.sh`, 2026-12-01, the code of
+  that day: one look pose, exit code from the belief; all times are
+  simulation time): default target 135 deg: Gazebo door 134.35 deg,
+  belief 134.3 deg, printer base moved 0.0 mm, exit 0. The door went from 3 to
+  133 deg in 9.7 s; the recording, from its first sample to the end, is
+  37.4 s. The pre-grasp with full collision checking planned. Target 170 deg
+  (beyond the arm's reach): the first preplan failed and the tree fell back to
+  a shorter swing in one move: door 112.9 deg in Gazebo and belief, exit 3
+  (stopped below the target), drift 0.0 mm. The pre-run Gazebo read
+  (`gz topic -n 1`) worked.
+* **Not verified:** a swing that fails while executing (release, back off,
+  fail) is covered by unit tests only, not run in simulation; anything on a
+  real printer or arm.
+* **Known gaps:** the belief `crank_pivot` is not updated after the swing (the
+  bar has turned about as far as the door; harmless inside the tree because
+  gripper-bar contact is excluded, but planning after the tree sees it stale);
+  each gripper command is followed by the adapter's 1.5 s dwell.
+
+### 5f.10: open items and next steps
+
+* **UNRESOLVED: the open pane passes through the printer's right wall.** The
+  hinge allows 0-180 deg, but from 136.3 deg (q 0.762; the first overlap of
+  the SDF's collision boxes, offline at 0.01 deg steps) the door pane passes
+  into the printer's right wall;
+  the default `door=open` (q = 0, theta 180) puts the pane about 10 mm inside
+  the wall. The demo stops at 135 deg, below it. Correcting it (hinge limit or
+  geometry against the real Core One+ Gen 2 door) will take some effort; not
+  started.
+* Handover to the unload cycle: the marker-measured theta gate (>= 90 deg) and
+  the closed-door check before discovery (5f.5) are not built.
+* **The fallback swings leave the door in the outfeed path.** At 60 and
+  90 deg the handle and pane stand in the outfeed transit path of PR #12
+  (computed clearance at d = 0.5895: -0.4 cm at 90 deg, -2.1 cm at 60 deg;
+  -1.6 cm at 60 deg at d = 0.80; at 113, 135 and 180 deg and closed it is
+  >= 4.2 cm), and PR #12's offline checks (`printer_boxes` in
+  `research/tools/cell.py`) model no door or handle. The unload/outfeed
+  cycle must not start with the door left at 60 or 90 deg.
+* Look poses: the 3 fallbacks are tuned for d = 0.80 and do not work at the
+  default d = 0.5895 (5f.5); another printer distance needs its own poses.
+* Reaching 180 deg: the arm's reach ends near 145 deg with JOINT motion; a push
+  from the other side is the idea for the rest (and it needs the item above).
+* The door-test layout's stale `view` and `outfeed_transit` frames (5f.7), and
+  the untested 0.675-0.76 overlap with the cell's range.
+* Re-run the `omts` cell (`omts_solution` + `omts_app`): the shared printer SDF
+  changed (frames, marker, handle) and the cell was not re-run on this branch.
+  The new `base_link` inertia (a uniform 25 kg box, centre of mass at the
+  body's centre) is not re-verified in the simulator for the `omts` cell or
+  the reBot cell's default (unanchored) layout; the door-test layout is
+  anchored.
+* A swing that fails while executing (release, back off, fail) is tested only
+  in unit tests, never in simulation.
+* The multi-marker code paths in `aruco_pose.py` and `aruco_skills.py` remain
+  untested and unused: the printer carries one marker.
+* Real-arm steps: on the Prusa Core One+ (Gen 2) with the real arm, only with
+  explicit consent; the door's dimensions, the handle and the marker must first
+  be checked against the real printer, and the camera items of 5f.11 closed.
+
+### 5f.11: real camera readiness (audit, 2026-12-02; nothing run on hardware)
+
+**Verdict: the detection code is ready with caveats; the chain is NOT ready
+for a real grasp.** The code now fails with a code instead of a wrong pose on
+the image and intrinsics problems a real driver can produce (5f.5, errors).
+What Intrinsic's ROS camera service does (per the audit; not run here):
+it accepts mono8, rgb8 and rgba8 (bgr8 fails, giving 2002 here), and
+undistorts by default with the same K; the channel order does not matter
+here (grey is the mean of the channels).
+
+The blockers are outside the code. Each is worth 2-6 mm at the handle, where
+the open gripper has 7.5 mm of side clearance (5f.8):
+
+| # | Item | Status | Why it matters |
+| --- | --- | --- | --- |
+| 1 | Hand-eye calibration | Not done | The mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: 0.5 deg = 4.0 mm at the handle. Run the calibration (step 3d); `tools/calibration` is UR-specific by default. |
+| 2 | Marker on the real door | Not measured | 1 deg of yaw = 5.9 mm at the handle; a 79 mm instead of 80 mm tile = 5.0 mm; a 2 mm slide = 2.1 mm. Measure its pose on the door; print it matte at the exact size. |
+| 3 | Door and handle | Unchecked | The D handle is a simulation invention; the real door and handle are not checked. |
+| 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config, with exposure and gain chosen on the real cell; glare on the marker fails every detection (0/120, code 2003). |
+| 5 | Driver facts | Unverified | The colour sensor's name (sim: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if D = 0 and nothing undistorts, handle p95 6.9 mm against 3.1); frame staleness and latency (settle the arm before capturing). |
+
+Synthetic image conditions (look pose, p95 error at the handle's grip point,
+mm): ideal 2.5, sensor noise 3.1, defocus r4 6.7, motion blur 7 px 4.3, JPEG
+q60 3.1, dark 4.1, low contrast 4.0, over-exposed x2.5 8.6, distortion not
+removed 6.9, glare: marker not found. The real-render detection in Gazebo
+(5f.5: incidence 15.7 deg, ratio 452, printer within 2.5 mm) is the only
+non-synthetic image so far.
 
 
 ## 6. Findings
@@ -1911,6 +2147,13 @@ Check these before building on them.
   (`tools/calibration/sample_calibration_poses.py` still sets
   `camera = None`). The study avoids it by reading the printer's camera
   directly.
+* **The printer door past about 136 deg (unresolved).** The simulated pane
+  passes into the printer's right wall from 136.3 deg, and `door=open`
+  puts it about 10 mm inside the wall; see 5f.10.
+* **The printer door on real hardware.** Door opening is verified in
+  simulation only (5f.9); the model's door, handle and marker are not checked
+  against the Prusa Core One+ (Gen 2), and a swing failing mid-motion was never
+  run in simulation (5f.10).
 
 ---
 
@@ -1932,115 +2175,3 @@ Check these before building on them.
   (`https://claude.ai/code/artifact/3ea4bddf-2151-46ba-b2d6-65779142ea43`),
   with only two sections filled in. The Markdown study replaces it; it can be
   deleted.
-
-### 5f.11: crank handle, anchoring, blended arc, belief sync (done, simulation)
-
-* Demo: `tools/printer/demo_open_door.sh [target_deg]` (default target 135;
-  the arm's reach ends near 145). Build flags:
-  `--//models/printer:door=closed --//models/printer:hinge=passive
-  --//models/printer:layout=door_test`.
-* **One marker.** Only id 1 (80 mm, top-left of the pane, `src/core/door.py`)
-  exists; ids 2 and 3 and the 50 mm tiles of 5f.3-5f.7 are gone.
-* **Crank.** The grasp is a free-spinning handle on `door_link`
-  (`crank_pivot`, SDF link `crank_handle`), gripped with the radial tool
-  azimuth (`--az_mode=radial`: the tool points from the robot's base at the
-  grip point; the bar turns, so the wrist need not). Since 5f.12 the handle is
-  a purple D handle (below); the tab version described here is superseded.
-* **Anchoring.** The `door_test` layout (printer at d = 0.775 in 5f.11; d = 0.80, in line with the arm, since 5f.12) attaches the
-  printer to `rebot_ground`; drift in a 36 deg pull: 0.0 mm. This replaces the
-  5f.2 and 5f.10 drift findings. The printer watchdog is removed.
-* **Blended arc.** `--path=blended --motion=JOINT --chunk_deg=120` (the demo passes 135) `--wp_deg=3 --retry_step_deg=5`: one
-  `move_robot` call per chunk through waypoints every 3 deg, corners rounded by
-  the planner (`--blend_trans/_rot/_joint`). One IK failure fails the whole
-  chunk; `CHUNK=12` gives stepwise swings. `--belief_door_at {end,start}` sets
-  the planner's door angle; `--no_belief_door` leaves it alone.
-* **Belief sync.** The hinge is passive in Gazebo, so the belief joint does not
-  follow by itself. `tools/printer/sync_door.py` streams `door_link` and
-  `crank_handle` poses from `/world/default/pose/info` into the belief joints
-  `door_hinge` and `crank_pivot` (10 Hz, 0.2 deg threshold), so RViz and the
-  planner see the real door. Needs the `gz` CLI and `GZ_PARTITION`, `GZ_IP`,
-  `GZ_RELAY` (set in the demo script). Verified: after a pull to 118.7 deg the
-  belief door read 118.7 deg.
-* **Not done:** reaching 180 deg (the arm's reach ends near 145 with JOINT motion, 5f.12; a push from
-  the other side is the idea for the rest), the marker-measured theta gate and
-  handover to unload, real hardware, re-running the `omts` cell since the
-  shared printer SDF changed (unverified).
-
-### 5f.12: D handle beyond the free edge (simulation)
-
-* The crank (red arm and block, tab on a rod) is replaced by a **D handle**:
-  two horizontal arms (purple cylinders r 6 mm on `door_link`) run from the
-  pane's free edge to sphere corners 0.10 m beyond it; the straight vertical bar
-  between the corners (the link `crank_handle` on `crank_pivot`, **light blue**)
-  is the gripped, spinning part. The bar is a rectangular prism
-  (0.040 x 0.016 x 0.100 m): its long face points at the robot at the closed
-  door (yaw `door.HANDLE_BAR_YAW_RAD`), so the pinch fingers close flat across
-  the thin side. Names, joint and `sync_door` are unchanged.
-* **Why beyond the edge:** a handle on the pane's front face is behind the pane
-  once the door passes 90 deg (the face turns away from the robot). Beyond the
-  free edge the pane is never between the robot and the bar.
-* Sizes come from the open gripper's extents (+-40.7 mm tall body, 100 mm jaw;
-  the pinch gripper always opens fully, fingers' outer faces at +-63 mm): bar
-  length >= 0.097 m; stick-out 0.10 m (0.06 m failed: the fingers hit the pane
-  edge). The bar is at door height 0.175, the highest at which the top arm stays
-  inside the door mesh (top 0.248). The tool goes 15 mm past the bar's axis. The
-  legacy wrap grasp (`--grip=handle`) is removed.
-* In the `door_test` layout the printer is fixed to the ground, so (read from
-  the simulator source) the gripper welds nothing and holds the bar by friction.
-* **Reach, the catch, and the fix:** the bar swings on a circle of radius
-  0.354 + L about the hinge, which is 0.594 m from the robot's base with the
-  printer in line with the arm, so the bar passes within 0.14 m of the base at
-  about 70 deg: the gripper goes over the base's vertical axis. The arm can do
-  that (an offline IK that tracks the joint branch reaches 114 deg), but the
-  planner's **LINEAR** Cartesian segments cannot: with them the swing stopped at
-  48-63 deg, however the chunks were cut (one call, 12 or 6 deg chunks, 55 deg
-  at d 0.775, 60 at 0.80, 63 at 0.81; no grasp from d 0.815). With
-  `--motion=JOINT` (each waypoint a joint-space goal; `ANY` the same) the
-  `door_test` layout (printer in line, d 0.80) opens the door to **115 deg in
-  12 s** and **135 deg in about 13 s** in one call (fewer waypoints, 3 to 10
-  deg apart, only change that by about 1 s: the time is the planner's default
-  limits), and to **145 deg** when asked for 180 (the far end is the
-  arm's reach). So JOINT is the default. Moving the printer 0.2 m to the robot's
-  left also reached 115 deg with LINEAR, but the printer must stay in line with
-  the arm. A stick-out of 0.08 m fails at the grasp: the open gripper's finger
-  hits the printer's front corner (`gripper_right` against
-  `printer.base_link`), and tool azimuths of 0, 15 and 30 deg either still
-  collide or leave the grasp unreachable (wrist limits), so 0.10 m is the
-  minimum. `open_door --retry_step_deg` (default 5) lowers a failing chunk's end
-  angle until it plans.
-
-### 5f.13: the door behavior from skills (done, simulation)
-
-* The scripted logic of `tools/printer/open_door.py` (arc waypoints, tool
-  orientation, grasp frames) moves into one generic skill,
-  `ai.omts.generate_arc_frames` (`skills/motion/`, proto `omts.motion`): it
-  reads a pivot frame, a grip frame and a radial origin from the world, and
-  writes `<prefix>_pregrasp`, `_grasp`, `_wp_00..`, `_retreat` tool frames as
-  root-frame world frames. Its math matches the old `knob_matrix` to 1e-12 for
-  0-135 deg (unit test). It needs no equipment and locks the universe.
-* `src/behaviors/open_door.py` assembles the whole door behavior from skill
-  nodes only (move_robot, detect_aruco_markers, update_world,
-  generate_arc_frames, control_pinch_gripper), with a Fallback over shorter arcs
-  and a belief-door update after each; `tools/printer/open_door_bt.py` builds,
-  dumps (`--dump`) or runs it. Parameters: the optional `door:` section of
-  `configs/rebot/app_config.yaml` (`AppConfig.door`, `None` for the other
-  cells). The printer model gained a `handle_grip` frame (the bar's centre).
-* The scripted tool `tools/printer/open_door.py` (look/discover/approach/pull) is
-  retired; its maths survives as the reference in
-  `tests/unit/test_arc_frames_math.py`. `demo_open_door.sh` now deploys, resets
-  and runs `open_door_bt`; `sync_door` stays as a simulation-only aid for a live
-  RViz, and `control_door` as a joint utility.
-* **Result (simulation, GUI, `demo_open_door.sh`):** the tree ran start to
-  finish (look, marker detection, `update_world`, arc frames, grasp, blended
-  JOINT swing, belief update, release, retreat) in about 30 s; Gazebo door
-  134.4 deg, belief door 135 deg, printer drift 0.0 mm, exit code 0. Same swing
-  result as the scripted tool (135 deg in about 12 s of motion). Not exercised:
-  the Fallback to a shorter arc (the full swing planned) and a mid-motion
-  failure.
-* Known gaps: the belief `crank_pivot` is not updated after the swing (the bar
-  has really turned about as far as the door; harmless inside the tree because
-  gripper-bar contact is excluded, but planning after the tree sees it stale);
-  the Fallback also fires on a mid-motion failure, not only on a planning
-  failure (the belief write after a swing is best effort so its failure cannot
-  re-swing the arm); each gripper command is followed by the adapter's 1.5 s
-  PythonScript dwell.
