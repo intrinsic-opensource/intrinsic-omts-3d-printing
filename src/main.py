@@ -17,6 +17,7 @@
 from collections.abc import Sequence
 
 from absl import app, flags, logging
+from intrinsic.executive.proto import run_metadata_pb2
 from intrinsic.solutions import deployments, worlds
 
 from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
@@ -203,6 +204,25 @@ def run_machine_tending_pipeline(
     else:
       logging.warning("--reset_sim is ignored: the cluster is not simulated.")
   solution.executive.run(tree, **run_kwargs)
+  _raise_if_not_completed(solution)
+
+
+def _raise_if_not_completed(solution: deployments.Solution) -> None:
+  """Raises if the finished operation was canceled or suspended.
+
+  `executive.run` blocks until the operation reaches any final state and raises
+  only when it FAILED, so a run that someone canceled or suspended returns
+  normally, as if it had succeeded.
+  """
+  state = solution.executive.operation.metadata.operation_state
+  if state in (
+    run_metadata_pb2.RunMetadata.CANCELED,
+    run_metadata_pb2.RunMetadata.SUSPENDED,
+  ):
+    raise RuntimeError(
+      "The behavior tree did not complete: the operation ended "
+      f"{run_metadata_pb2.RunMetadata.State.Name(state)}."
+    )
 
 
 def main(argv: Sequence[str]) -> None:

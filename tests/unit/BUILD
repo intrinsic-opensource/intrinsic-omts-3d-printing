@@ -349,6 +349,7 @@ py_test(
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl:app",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
     ],
 )
