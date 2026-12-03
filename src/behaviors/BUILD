@@ -114,6 +114,20 @@ py_library(
 )
 
 py_library(
+    name = "printer_watch",
+    srcs = ["printer_watch.py"],
+    deps = [
+        ":open_door",
+        "//src/core:config",
+        "//src/core:printer_profiles",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "//src/utils:script_utils",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+    ],
+)
+
+py_library(
     name = "machine_tending_bt",
     srcs = ["machine_tending_bt.py"],
     deps = [

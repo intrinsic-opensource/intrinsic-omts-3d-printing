@@ -263,6 +263,13 @@ use_repo(
     "orbbec_gemini_driver_bundle",
 )
 
+# The printers registered with //tools/printer:setup_printer: one PrusaLink
+# service instance each (bazel/printer_profiles.bzl). The folder is
+# --repo_env=OMTS_PRINTERS_DIR=<folder>, default ~/.config/omts/printers.
+printer_profiles = use_repo_rule("//bazel:printer_profiles.bzl", "printer_profiles")
+
+printer_profiles(name = "printer_profiles")
+
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 use_repo(
     pip,

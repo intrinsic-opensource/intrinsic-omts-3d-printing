@@ -14,6 +14,7 @@
 
 """Tests for tools/printer/setup_printer.py (no printer, no network)."""
 
+import json
 import os
 import pathlib
 import re
@@ -38,7 +39,7 @@ def _args(**overrides):
     username="maker",
     password="pw",
     password_env=None,
-    marker_id=1,
+    marker_id=None,
     marker_mm=80.0,
     paper="a4",
     out_dir="",
@@ -53,6 +54,7 @@ def _args(**overrides):
 def _profile(**overrides):
   base = dict(
     name="lab",
+    instance="printer_lab",
     url="http://192.168.1.50",
     username="maker",
     password="pw",
@@ -107,13 +109,71 @@ class UrlAndNameTest(absltest.TestCase):
 
 
 class DeployCommandTest(absltest.TestCase):
-  def test_quotes_hostile_values(self):
-    profile = _profile(password="a b'c$(x);d")
-    parts = shlex.split(sp.deploy_command(profile))
-    self.assertIn("--//:printer_password=a b'c$(x);d", parts)
-    self.assertIn("--//:printer_url=http://192.168.1.50", parts)
-    self.assertEqual(parts[:3], ["bazel", "run", "//:rebot_solution"])
-    self.assertEqual(parts[-1], "--address=localhost:17080")
+  def test_default_folder_needs_no_argument(self):
+    self.assertEqual(
+      sp.deploy_command(),
+      "bazel run //:rebot_solution -c opt -- --address=localhost:17080",
+    )
+
+  def test_custom_folder_is_passed_as_repo_env_and_quoted(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      folder = pathlib.Path(tmp) / "my printers"
+      parts = shlex.split(sp.deploy_command(str(folder), "10.0.0.2:17080"))
+      self.assertIn(f"--repo_env=OMTS_PRINTERS_DIR={folder.resolve()}", parts)
+      self.assertEqual(parts[-1], "--address=10.0.0.2:17080")
+
+  def test_nothing_secret_is_in_it(self):
+    self.assertNotIn("password", sp.deploy_command("/x"))
+
+
+class InstanceNameTest(absltest.TestCase):
+  def test_derived_names(self):
+    self.assertEqual(sp.instance_name("Lab-1"), "printer_lab_1")
+    self.assertEqual(sp.instance_name("a_b"), "printer_a_b")
+
+  def test_every_valid_name_gives_a_valid_instance(self):
+    sp.instance_name("x" * 32)
+
+
+class UniquenessTest(absltest.TestCase):
+  def setUp(self):
+    super().setUp()
+    self.tmp = pathlib.Path(tempfile.mkdtemp())
+    self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp))
+
+  def _save(self, name, marker_id):
+    sp.save_profile(
+      self.tmp,
+      _profile(name=name, instance=sp.instance_name(name), marker_id=marker_id),
+    )
+
+  def test_picks_the_lowest_free_marker(self):
+    self.assertEqual(sp.check_unique(self.tmp, "a", None, "printer_a"), 1)
+    self._save("a", 1)
+    self._save("b", 3)
+    self.assertEqual(sp.check_unique(self.tmp, "c", None, "printer_c"), 2)
+
+  def test_refuses_a_used_marker_and_names_the_owner(self):
+    self._save("a", 4)
+    with self.assertRaisesRegex(sp.SetupError, "used by printer 'a'"):
+      sp.check_unique(self.tmp, "b", 4, "printer_b")
+
+  def test_a_printer_may_keep_its_own_marker_when_set_up_again(self):
+    self._save("a", 4)
+    self.assertEqual(sp.check_unique(self.tmp, "a", 4, "printer_a"), 4)
+    self.assertEqual(sp.check_unique(self.tmp, "a", None, "printer_a"), 1)
+
+  def test_refuses_two_names_with_the_same_instance(self):
+    self._save("a-b", 1)
+    with self.assertRaisesRegex(sp.SetupError, "instance name"):
+      sp.check_unique(self.tmp, "a_b", None, "printer_a_b")
+
+  def test_list_skips_and_reports_a_broken_file(self):
+    self._save("a", 1)
+    (self.tmp / "bad.json").write_text("{}")
+    found, problems = sp.list_profiles(self.tmp)
+    self.assertEqual([p.name for p in found], ["a"])
+    self.assertEqual(len(problems), 1)
 
 
 class ProfileTest(absltest.TestCase):
@@ -133,6 +193,19 @@ class ProfileTest(absltest.TestCase):
       self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
       self.assertFalse(stale.exists())
       self.assertEqual(sp.load_profile(d, "lab").password, "pw")
+
+  def test_an_old_profile_without_an_instance_gets_one(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      d = pathlib.Path(tmp)
+      path = sp.save_profile(d, _profile(name="Old-One", instance="x"))
+      doc = json.loads(path.read_text())
+      del doc["instance"]
+      doc["version"] = 1
+      path.write_text(json.dumps(doc))
+      (d / "Old-One.json").write_text(json.dumps(doc))
+      self.assertEqual(
+        sp.load_profile(d, "Old-One").instance, "printer_old_one"
+      )
 
   def test_missing_and_broken(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -259,18 +332,31 @@ class RunSetupTest(absltest.TestCase):
     )
     return sp.run_setup(args, out=self.lines.append)
 
-  def test_writes_profile_label_and_deploy(self):
+  def test_writes_profile_and_label_and_prints_the_deploy_command(self):
     with mock.patch.object(sp, "check_login", return_value="IDLE"):
       self.assertEqual(self._run(), 0)
     self.assertTrue(
       (self.tmp / "out/lab.label.pdf").read_bytes().startswith(b"%PDF")
     )
-    deploy = self.tmp / "out/lab.deploy.sh"
-    self.assertEqual(stat.S_IMODE(os.stat(deploy).st_mode), 0o700)
-    self.assertIn("--//:printer_url=http://192.168.1.50", deploy.read_text())
+    self.assertFalse((self.tmp / "out/lab.deploy.sh").exists())
     profile = sp.load_profile(self.tmp / "profiles", "lab")
     self.assertEqual(profile.url, "http://192.168.1.50")
+    self.assertEqual((profile.instance, profile.marker_id), ("printer_lab", 1))
     self.assertIsNone(profile.measured_mm)
+    said = "\n".join(self.lines)
+    self.assertIn("--repo_env=OMTS_PRINTERS_DIR=", said)
+    self.assertNotIn("password=", said)
+    self.assertNotIn("--//:printer_", said)
+
+  def test_a_second_printer_gets_the_next_marker(self):
+    with mock.patch.object(sp, "check_login", return_value="IDLE"):
+      self._run()
+      self._run(name="second", url="10.0.0.9")
+      with self.assertRaisesRegex(sp.SetupError, "used by printer 'lab'"):
+        self._run(name="third", marker_id=1)
+    self.assertEqual(
+      sp.load_profile(self.tmp / "profiles", "second").marker_id, 2
+    )
 
   def test_failed_login_saves_nothing(self):
     with mock.patch.object(

@@ -106,6 +106,23 @@ py_binary(
     ],
 )
 
+py_binary(
+    name = "watch_printers_bt",
+    srcs = ["watch_printers_bt.py"],
+    data = ["//configs:all_configs"],
+    main = "watch_printers_bt.py",
+    deps = [
+        ":open_door_bt_lib",
+        "//src/behaviors:printer_watch",
+        "//src/core:config",
+        "//src/core:printer_profiles",
+        "//src/hardware:robot",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
+    ],
+)
+
 py_library(
     name = "sync_door_lib",
     srcs = ["sync_door.py"],

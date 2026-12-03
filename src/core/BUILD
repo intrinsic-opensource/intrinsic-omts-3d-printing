@@ -90,3 +90,8 @@ py_library(
         ":workpiece",
     ],
 )
+
+py_library(
+    name = "printer_profiles",
+    srcs = ["printer_profiles.py"],
+)

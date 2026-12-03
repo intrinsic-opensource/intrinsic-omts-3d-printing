@@ -10,7 +10,33 @@ receives. Plan and status: `research/PRINTER_SERVICE_HANDOFF.md`.
 | `mock_printer` | `python3 tools/mock_printer/mock_printer.py` | A disposable fake PrusaLink printer with a live screen. [README](../mock_printer/README.md). |
 | `gcode_to_stl.py` | `//tools/printer:gcode_to_stl` | G-code or bgcode to a compound STL. The PrusaLink service runs it on every new job; also usable by hand. |
 | `printer_skills` | `//tools/printer:printer_skills` | Runs the four printer skills through the Executive (no robot motion); `--mode=monitor` is a live screen of both read skills. |
-| `setup_printer` | `//tools/printer:setup_printer` | Asks for the printer's address, username and password, checks the login, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600), and writes a print-ready PDF of the door's ArUco marker (exact size, 100 mm scale bar) and a `<name>.deploy.sh` with the `--//:printer_*` flags. `measure` records the printed size. Only the mock printer has been tried. |
+| `setup_printer` | `//tools/printer:setup_printer` | Registers a printer: asks for its address and PrusaLink login (password not echoed), checks it, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600), gives it its own door marker id and writes the marker as an exact-size PDF with a 100 mm scale bar. `list`, `remove`, `measure`. The solution reads the folder when it is built and adds one service instance per printer. Only the mock printer has been tried. |
+| `watch_printers_bt` | `//tools/printer:watch_printers_bt` | Reads every registered printer's status (one `read_printer_status` call each) and, for the first connected, finished, cool one with a new job, finds that printer's own marker and opens the door (simulation only). `--report`, `--stop`. |
+
+## Several printers: register, deploy, watch (simulation and mock printers only)
+
+```bash
+bazel run //tools/printer:setup_printer                    # once per printer
+bazel run //tools/printer:setup_printer -- list
+bazel run //:rebot_solution -c opt -- --address=localhost:17080   # reads the folder
+bazel run //tools/printer:watch_printers_bt -- --no_run     # the tree, no run
+bazel run //tools/printer:watch_printers_bt                 # until Ctrl-C
+bazel run //tools/printer:watch_printers_bt -- --report     # what each printer's nodes did
+bazel run //tools/printer:watch_printers_bt -- --stop       # cancel a running watch
+```
+
+The folder is `~/.config/omts/printers`, or `--repo_env=OMTS_PRINTERS_DIR=<folder>`
+for both the deploy and (as `--profile_dir`) the tools. The deploy copies the
+folder into the solution: deploy again after adding, changing or removing a
+printer. Each printer is a service instance `printer_<name>`; the watch tool
+refuses to start if the deployed solution lacks one. A profile that cannot be
+used (an old format, a duplicate marker id) makes the instance configs fail
+with its file name, and nothing else. With nothing registered the solution
+keeps its one `prusalink` instance (`--//:printer_*` flags, or the mock). With
+the mock on another machine than the cluster, use the address the pod can
+reach (`10.42.0.1` for the host of a k3s pod). Only the door is wired in: close
+it by hand before the next unload. Design and results: `research/HANDOFF.md`
+5f.12.
 
 ## Door (simulation only)
 

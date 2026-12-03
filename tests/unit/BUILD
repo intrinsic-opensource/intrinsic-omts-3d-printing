@@ -122,6 +122,32 @@ py_test(
 )
 
 py_test(
+    name = "test_printer_profiles",
+    srcs = ["test_printer_profiles.py"],
+    deps = [
+        "//src/core:printer_profiles",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_printer_watch",
+    srcs = ["test_printer_watch.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/behaviors:printer_watch",
+        "//src/core:config",
+        "//src/core:printer_profiles",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_tree_py_pb2",
+    ],
+)
+
+py_test(
     name = "test_sync_door",
     srcs = ["test_sync_door.py"],
     deps = [

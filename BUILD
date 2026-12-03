@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@intrinsic-core//intrinsic/assets/build_defs:solution.bzl", "intrinsic_solution")
 load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/build_defs:asset.bzl", "intrinsic_asset_instance")
+load("@printer_profiles//:printers.bzl", "PRINTERS")
 load("//bazel:imported_asset.bzl", "imported_asset_bundle")
 load("//bazel:solution_manifest.bzl", "solution_manifest_only")
 
@@ -63,12 +64,18 @@ config_setting(
 )
 
 # The PrusaLink printer service and its skills in rebot_solution. ON by default;
-# --no//:printer_service leaves them out. Which printer it reads:
-#   --//:printer_url=http://<printer ip> --//:printer_username=<user>
-#   --//:printer_password=<password>      (the real printer, via Digest login)
-# With no URL the service looks for the mock printer (tools/mock_printer) on
-# the machine that runs the cluster and logs which route it took. The password
-# is written into the solution's config, so use it for test credentials only.
+# --no//:printer_service leaves them out. Which printers it reads:
+#   * the printers registered with //tools/printer:setup_printer: one service
+#     instance each, named printer_<name>, from the folder
+#     --repo_env=OMTS_PRINTERS_DIR=<folder> (default ~/.config/omts/printers),
+#     read when the solution is built (bazel/printer_profiles.bzl); or, with
+#     none registered,
+#   * one instance, "prusalink", that reads
+#       --//:printer_url=http://<printer ip> --//:printer_username=<user>
+#       --//:printer_password=<password>   (the real printer, via Digest login)
+#     or, with no URL, looks for the mock printer (tools/mock_printer) on the
+#     machine that runs the cluster and logs which route it took.
+# The passwords are written into the solution's config, as the flag always did.
 bool_flag(
     name = "printer_service",
     build_setting_default = True,
@@ -314,7 +321,11 @@ intrinsic_solution(
         ":with_test_parts": [":" + p for p in _TEST_PARTS],
         "//conditions:default": [],
     }) + select({
-        ":with_printer_service": ["//services/prusalink:prusalink_instance"],
+        # One instance per registered printer, else the default one.
+        ":with_printer_service": [
+            "//services/prusalink:" + p["instance"]
+            for p in PRINTERS
+        ] or ["//services/prusalink:prusalink_instance"],
         "//conditions:default": [],
     }),
     object_world_updates = [

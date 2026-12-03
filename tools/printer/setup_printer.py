@@ -12,33 +12,37 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Sets up a printer: its login, a printable marker label, the deploy command.
+"""Registers a printer: its login, a unique door marker, a printable label.
 
 Asks for the three values the PrusaLink service needs (address, username,
-password), checks them against the printer, saves them as a profile, and writes
-two files next to it:
-
-  <name>.label.pdf   the door's ArUco marker at its exact size, with a 100 mm
-                     scale bar, a cut guide and the print instructions
-  <name>.deploy.sh   the `bazel run //:rebot_solution` command with the three
-                     --//:printer_* flags filled in (mode 0700: it holds the
-                     password, like the profile, mode 0600)
+password), checks them against the printer, and saves a profile in the printers
+folder (`--profile_dir`, default ~/.config/omts/printers). It also writes the
+door marker as a print-ready PDF (exact size, 100 mm scale bar, cut guides) and
+prints the deploy command.
 
   bazel run //tools/printer:setup_printer
+  bazel run //tools/printer:setup_printer -- list
   bazel run //tools/printer:setup_printer -- measure --name printer \\
       --measured_mm=79.6
+  bazel run //tools/printer:setup_printer -- remove --name printer
+
+Each printer gets its own marker id: the lowest one not yet used by another
+profile in the folder, or the one you pass with --marker_id (an id another
+printer already has is refused). The solution reads the whole folder when it is
+built (bazel/printer_profiles.bzl) and adds one PrusaLink service instance per
+profile, named `printer_<name>`, so deploy again after adding, changing or
+removing a printer:
+
+  bazel run //:rebot_solution -c opt [--repo_env=OMTS_PRINTERS_DIR=<folder>] \\
+      -- --address=localhost:17080
 
 After printing, measure the black square and record it with `measure`: the
 printed size is whatever the printer made of it, and the measured value is the
 one that belongs in `door.marker_size_m` of a REAL cell's config (the
 simulation config stays 0.080, as test_open_door_behavior checks).
 
-The profile is a plain JSON file under `--profile_dir`
-(default ~/.config/omts/printers). The password is stored as typed, the same
-trust level as the `--//:printer_password` flag it ends up in. Nothing here
-reads the profile at run time yet: the service gets its login from the deploy
-command and the app gets the marker size from the config.
-
+A profile is a plain JSON file (mode 0600) with the password as typed: the
+solution's config carries it too, as the old `--//:printer_password` flag did.
 Real-printer behavior is unverified: only the mock printer has been tried.
 """
 
@@ -60,7 +64,7 @@ import cv2
 from services.prusalink import client as prusalink_client
 
 DICTIONARY_NAME = "DICT_4X4_50"
-DEFAULT_MARKER_ID = 1
+FIRST_MARKER_ID = 1
 # Same as src/core/door.py MARKER_SIZE_M (the sim model and the app config).
 DEFAULT_MARKER_MM = 80.0
 MIN_MARKER_MM = 20.0
@@ -73,6 +77,7 @@ DEFAULT_PROFILE_DIR = "~/.config/omts/printers"
 RULER_MM = 100.0
 PAPERS_MM = {"a4": (210.0, 297.0), "letter": (215.9, 279.4)}
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+_INSTANCE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 NAME_RULES = (
   "letters, digits, '_' and '-' only (up to 32, starting with a letter or"
   " digit). Spaces are replaced by '_'."
@@ -96,6 +101,7 @@ class SetupError(Exception):
 @dataclasses.dataclass
 class Profile:
   name: str
+  instance: str
   url: str
   username: str
   password: str
@@ -147,6 +153,14 @@ def normalize_url(text: str) -> str:
   return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
 
 
+def instance_name(name: str) -> str:
+  """The service instance this printer gets in the solution."""
+  instance = "printer_" + name.lower().replace("-", "_")
+  if not _INSTANCE.match(instance):
+    raise SetupError(f"name {name!r} gives an invalid instance {instance!r}")
+  return instance
+
+
 def validate_marker(marker_id: int, size_mm: float) -> None:
   if not 0 <= marker_id < 50:
     raise SetupError(f"marker id {marker_id}: {DICTIONARY_NAME} has 0..49")
@@ -171,15 +185,61 @@ def check_login(url: str, username: str, password: str, timeout: float = 5.0):
   return printer.get("state", "unknown") if isinstance(printer, dict) else None
 
 
-def deploy_command(profile: Profile, address: str = "localhost:17080") -> str:
-  flags = [
-    f"--//:printer_url={profile.url}",
-    f"--//:printer_username={profile.username}",
-    f"--//:printer_password={profile.password}",
-  ]
-  parts = ["bazel", "run", "//:rebot_solution", "-c", "opt", *flags]
+def deploy_command(
+  profile_dir: str = DEFAULT_PROFILE_DIR, address: str = "localhost:17080"
+) -> str:
+  """The command that deploys the solution with every registered printer."""
+  parts = ["bazel", "run", "//:rebot_solution", "-c", "opt"]
+  if profile_dir != DEFAULT_PROFILE_DIR:
+    folder = str(pathlib.Path(profile_dir).expanduser().resolve())
+    parts.append(f"--repo_env=OMTS_PRINTERS_DIR={folder}")
   parts += ["--", f"--address={address}"]
   return " ".join(shlex.quote(p) for p in parts)
+
+
+def list_profiles(
+  profile_dir: pathlib.Path, skip_name: str | None = None
+) -> tuple[list[Profile], list[str]]:
+  """(the readable profiles, a line for each file that is not one)."""
+  found, problems = [], []
+  for path in (
+    sorted(profile_dir.glob("*.json")) if profile_dir.is_dir() else []
+  ):
+    if skip_name is not None and path.stem == skip_name:
+      continue
+    try:
+      found.append(load_profile(profile_dir, path.stem))
+    except SetupError as exc:
+      problems.append(str(exc))
+  return found, problems
+
+
+def check_unique(
+  profile_dir: pathlib.Path, name: str, marker_id: int | None, instance: str
+) -> int:
+  """The marker id to use for `name`; SetupError if it would clash.
+
+  `marker_id` None picks the lowest id not used by another printer.
+  """
+  others, _ = list_profiles(profile_dir, skip_name=name)
+  for other in others:
+    if other.instance == instance:
+      raise SetupError(
+        f"{other.name!r} already has the instance name {instance!r}: use a"
+        " different name"
+      )
+  used = {other.marker_id: other.name for other in others}
+  if marker_id is None:
+    marker_id = FIRST_MARKER_ID
+    while marker_id in used:
+      marker_id += 1
+    return marker_id
+  if marker_id in used:
+    raise SetupError(
+      f"marker id {marker_id} is already used by printer {used[marker_id]!r}:"
+      " every printer needs its own marker (leave --marker_id out to pick one)"
+    )
+  return marker_id
 
 
 def _write_private(path: pathlib.Path, text: str, mode: int) -> None:
@@ -207,8 +267,9 @@ def profile_path(profile_dir: pathlib.Path, name: str) -> pathlib.Path:
 def save_profile(profile_dir: pathlib.Path, profile: Profile) -> pathlib.Path:
   path = profile_path(profile_dir, profile.name)
   doc = {
-    "version": 1,
+    "version": 2,
     "name": profile.name,
+    "instance": profile.instance,
     "printer": {
       "url": profile.url,
       "username": profile.username,
@@ -232,6 +293,7 @@ def load_profile(profile_dir: pathlib.Path, name: str) -> Profile:
     doc = json.loads(path.read_text())
     return Profile(
       name=doc["name"],
+      instance=doc.get("instance") or instance_name(doc["name"]),
       url=doc["printer"]["url"],
       username=doc["printer"]["username"],
       password=doc["printer"]["password"],
@@ -495,7 +557,10 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
   )
   if not username or not password:
     raise SetupError("username and password are required")
-  marker_id = args.marker_id
+  instance = instance_name(name)
+  marker_id = check_unique(profile_dir, name, args.marker_id, instance)
+  if args.marker_id is None:
+    out(f"  marker id {marker_id} (the lowest one not used by another printer)")
   size = args.marker_mm
   validate_marker(marker_id, size)
 
@@ -521,6 +586,7 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
 
   profile = Profile(
     name=name,
+    instance=instance,
     url=url,
     username=username,
     password=password,
@@ -534,18 +600,13 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
   out_dir.mkdir(parents=True, exist_ok=True)
   label = out_dir / f"{name}.label.pdf"
   label.write_bytes(render_label(profile, args.paper))
-  deploy = out_dir / f"{name}.deploy.sh"
-  _write_private(
-    deploy,
-    "#!/bin/sh\n# Holds the printer password. Run from the repository root.\n"
-    + deploy_command(profile, args.address)
-    + "\n",
-    0o700,
-  )
   out("")
   out(f"profile  {saved}   (mode 0600, holds the password)")
   out(f"label    {label}   (print at 100%, then measure it)")
-  out(f"deploy   {deploy}   (run from the repository root)")
+  out(f"marker   id {marker_id}, instance {instance}")
+  out("")
+  out("Deploy again so the solution picks the printer up:")
+  out(f"  {deploy_command(args.profile_dir, args.address)}")
   out("")
   if interactive and _yes(
     "Finish the setup now (you have printed the label and measured it)?",
@@ -606,6 +667,36 @@ def run_measure(args, out=print):
   return 0
 
 
+def run_list(args, out=print):
+  profile_dir = pathlib.Path(args.profile_dir).expanduser()
+  profiles, problems = list_profiles(profile_dir)
+  if not profiles and not problems:
+    out(f"no printers registered in {profile_dir}")
+    return 0
+  out(f"printers in {profile_dir}:")
+  for p in profiles:
+    size = f"{p.measured_mm:g} mm" if p.measured_mm else "not measured"
+    out(
+      f"  {p.name:<20} {p.instance:<24} marker {p.marker_id:<3}"
+      f" {size:<13} {p.url}"
+    )
+  for problem in problems:
+    out(f"  UNUSABLE: {problem}")
+  return 1 if problems else 0
+
+
+def run_remove(args, out=print):
+  profile_dir = pathlib.Path(args.profile_dir).expanduser()
+  path = profile_path(profile_dir, args.name)
+  if not path.exists():
+    raise SetupError(f"no profile {args.name!r} in {profile_dir}")
+  path.unlink()
+  out(f"removed {path}")
+  out("Deploy again so the solution drops the printer:")
+  out(f"  {deploy_command(args.profile_dir)}")
+  return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
   parser = argparse.ArgumentParser(
     description=__doc__.split("\n\n")[0],
@@ -616,7 +707,9 @@ def build_parser() -> argparse.ArgumentParser:
   def common(p):
     p.add_argument("--profile_dir", default=DEFAULT_PROFILE_DIR)
 
-  setup = sub.add_parser("setup", help="login + label + deploy command")
+  setup = sub.add_parser(
+    "setup", help="register a printer: login, marker, label"
+  )
   common(setup)
   setup.add_argument("--name", help="printer name (a-z, 0-9, _ -)")
   setup.add_argument("--url", help="printer address: IP, host[:port], or URL")
@@ -625,13 +718,23 @@ def build_parser() -> argparse.ArgumentParser:
   setup.add_argument(
     "--password_env", help="read the password from this env var"
   )
-  setup.add_argument("--marker_id", type=int, default=DEFAULT_MARKER_ID)
+  setup.add_argument(
+    "--marker_id",
+    type=int,
+    help="default: the lowest id no other printer has",
+  )
   setup.add_argument("--marker_mm", type=float, default=DEFAULT_MARKER_MM)
   setup.add_argument("--paper", choices=sorted(PAPERS_MM), default="a4")
-  setup.add_argument("--out_dir", help="where the label and deploy go")
+  setup.add_argument("--out_dir", help="where the label goes")
   setup.add_argument("--address", default="localhost:17080")
   setup.add_argument("--skip_check", action="store_true")
   setup.add_argument("--force", action="store_true")
+
+  listing = sub.add_parser("list", help="show the registered printers")
+  common(listing)
+  remove = sub.add_parser("remove", help="forget a printer")
+  common(remove)
+  remove.add_argument("--name", required=True)
 
   measure = sub.add_parser("measure", help="record the measured marker side")
   common(measure)
@@ -648,6 +751,10 @@ def main(argv=None) -> int:
   try:
     if args.command == "setup":
       return run_setup(args)
+    if args.command == "list":
+      return run_list(args)
+    if args.command == "remove":
+      return run_remove(args)
     return run_measure(args)
   except SetupError as exc:
     print(f"error: {exc}", file=sys.stderr)

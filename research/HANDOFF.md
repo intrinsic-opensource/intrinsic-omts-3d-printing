@@ -2033,53 +2033,72 @@ removed 6.9, glare: marker not found. The real-render detection in Gazebo
 non-synthetic image so far.
 
 
-### 5f.12: printer setup tool and the door marker label (2026-12-03; mock printer only)
+### 5f.12: registered printers, one service instance each, and the watch loop (2026-12-03; simulation + mock printers only)
 
-`bazel run //tools/printer:setup_printer` is a prompt-driven CLI for a user
-who has a printer and wants the door marker. It asks for the printer's address
-(IP, `host:port` or URL), PrusaLink username (default `maker`) and password
-(not echoed), checks the login against `GET /api/v1/status` with the same Digest
-client the PrusaLink service uses, and writes:
+**Flow.** (1) `bazel run //tools/printer:setup_printer` asks for a printer's
+address and PrusaLink login (password not echoed), checks it against the
+printer, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600),
+gives it a door marker id nobody else has (the lowest free one; a duplicate is
+refused) and writes the marker as a print-ready PDF (exact size, 100 mm scale
+bar). `list`, `remove` and `measure` manage the folder. (2) `bazel run
+//:rebot_solution -c opt [--repo_env=OMTS_PRINTERS_DIR=<folder>]` reads the
+folder **when it is built** (`bazel/printer_profiles.bzl`, a repository rule)
+and adds one PrusaLink service instance per profile, `printer_<name>`, each with
+its own config; with no profiles the single default `prusalink` instance (the
+`--//:printer_*` flags, or the mock) stays. The folder is copied into the
+solution: setup is done once and every deploy re-reads it. A profile that cannot
+be used never breaks an unrelated build: it is left out and the instance configs
+fail at analysis with its file name. (3) `bazel run
+//tools/printer:watch_printers_bt` runs the loop.
 
-* a profile, `~/.config/omts/printers/<name>.json` (mode 0600; it holds the
-  password, like the `--//:printer_password` flag it replaces);
-* `<name>.label.pdf`: ArUco `DICT_4X4_50` id 1 as exact vector squares (default
-  80 mm, 20-90 mm allowed), a 100 mm scale bar, cut guides, print instructions
-  and a "print at 100%" viewer flag (A4 or Letter);
-* `<name>.deploy.sh` (mode 0700): the `bazel run //:rebot_solution` command with
-  the three `--//:printer_*` flags. Only those flags: any other flag the
-  solution is deployed with is not in it.
+**The loop** (`src/behaviors/printer_watch.py`): for each printer, one
+`ai.omts.read_printer_status` call bound to that printer's instance (the skill
+knows one printer; the loop holds the list). `connected` is explicit: a printer
+that does not answer, refuses the login or errors gives `connected = false`
+with decision `PRINTER_UNREACHABLE` and the skill still succeeds; only a service
+that is itself down, or a bad observation, fails it. If a printer is connected,
+finished, cool and its job is not the one already handled, the tree looks for
+**that printer's own marker id** (so a marker that is not found means the arm is
+not in front of that printer) and opens the door, then remembers the job id on
+the blackboard. A failed unload remembers it too and is not retried (the
+operator looks). Then a pause, and again, until the operation is stopped
+(`--cycles` bounds it). The marker's pose in the printer frame is the one
+configured for the door's first marker, reused for every printer: put each
+marker at the same place on its door. `--report` prints what each printer's
+nodes did; `--stop` cancels a running watch (only this tool's, by tree name);
+Ctrl-C and SIGTERM cancel too. Killing the client any other way leaves the
+operation running in the executive.
 
-After printing, `setup_printer measure --name <n> --measured_mm <v>` (or "finish
-now" at the end of setup) records the measured side. It warns when the print is
-more than 2% off and rejects a value more than 10% off the nominal.
+**Simulation run** (3 printers registered, 2 mock printers, Gazebo GUI):
+`a-other` (marker 2, ready), `b-main` (marker 1, ready), `c-down` (marker 3,
+nothing listening). Detection log of the whole run: four `marker 2 not found
+(saw [1])` (the four look poses for `a-other`: skipped, door shut), then one
+`marker 1 ... accepted` (`b-main`): door 134.4 deg. Nothing repeated in the
+minutes that followed (the handled-job memory); `c-down` was read each pass,
+`connected = false`, skipped. Idle printers: no motion, door stayed 0 deg;
+SIGTERM stopped it and printed the report.
 
-What it does not do: **nothing reads the profile at run time**. The service gets
-its login from the deploy command, and the app reads `door.marker_size_m` from
-the config, which for the simulation must stay 0.080 (it must equal
-`door.MARKER_SIZE_M`, the sim's marker model; `test_open_door_behavior`). For a
-real printer the measured size has to be copied by hand into that cell's config,
-and there is no real-cell config yet.
+**Not done / not verified.** Only the door is wired in: taking the part out,
+the outfeed and closing the door are later (until then the door must be closed
+by hand before the next unload; the tool refuses to start with the door open).
+The loop uses `read_printer_status` only: `wait_for_printer_ready` needs the
+job id it waits for and blocks on one printer. Nothing checks that grasps were
+computed from the job model (`read_job_model` exists; the gate is today
+`ready_for_unload`). `Data` nodes with `cel_expression` are deprecated by the
+SBL (they are the only way to keep the handled-job memory across passes). The
+cluster has no secret store: the passwords are in the solution's config, as the
+old flag did. Every printer's marker must sit where the first one is
+configured. A printer the arm cannot reach costs one look sequence per pass
+until its job is handled. No real printer was tried (login, default user
+`maker`, port 80, `https`), and no printed label.
 
-Decisions, in order: the label is ArUco and not a QR (a QR carrying only an id and
-a size is no better than the marker's id, and has fewer pixels per module at the
-same size: 5f.11's accuracy budget is 2-6 mm at the handle against 7.5 mm of
-clearance); the printer's address and login are typed, not read from the
-printer's screen (the Core One's screen QR pairs the printer with Prusa Connect,
-the cloud, and carries no PrusaLink login; not checked on a real printer);
-the cap of 90 mm is because a bigger label does not fit the page with its
-instructions on Letter paper.
-
-Checked: 29 unit tests; the CLI against `tools/mock_printer` (good login, wrong
-password, unreachable host, prompts through a terminal); the PDF rasterized at
-300 dpi and read by the repo's ArUco detector (id 1, side 79.93 mm, scale bar
-99.99 mm). **Not checked**: any real printer (the login, the default user
-`maker`, port 80, `https`, which the service cannot verify a certificate for),
-and a printed label.
-
-Open: reading the profile at run time (marker size, expected printer id);
-a larger marker if the door allows it; a marker pose measured on the real door
-(5f.11).
+**Setup tool details.** Label: ArUco `DICT_4X4_50`, default 80 mm (20-90 mm
+allowed: a bigger one does not fit the page with its instructions on Letter),
+rasterized at 300 dpi and read by the repo's detector (id 1, side 79.93 mm,
+scale bar 99.99 mm). `measure` (or "finish now" at the end of setup) records
+the printed side; for a real printer it belongs in that cell's
+`door.marker_size_m` (the simulation config stays 0.080: `test_open_door_behavior`
+checks it), and nothing reads the profile for it yet.
 
 ## 6. Findings
 

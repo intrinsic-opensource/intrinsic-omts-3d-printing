@@ -7,6 +7,7 @@ logs/
 __pycache__/
 *.pyc
 
-# Output of tools/printer/setup_printer (the deploy script holds a printer password)
-*.deploy.sh
+# Output of tools/printer/setup_printer (older versions also wrote a deploy
+# script that holds a printer password)
 *.label.pdf
+*.deploy.sh
