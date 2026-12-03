@@ -1641,7 +1641,8 @@ light-blue bar of a purple D
 handle 0.10 m beyond the door's free edge, and swings the door to 135 deg in one
 blended JOINT motion (Gazebo 134.35 deg), with the printer at d = 0.80 anchored
 to `rebot_ground`. Handover to the unload cycle is not wired in. Open items and
-the next steps: 5f.10; what a real camera still needs: 5f.11. 5f.1-5f.6 are history: what they say about markers 2 and
+the next steps: 5f.10; what a real camera still needs: 5f.11; the printer
+setup tool and the marker label: 5f.12. 5f.1-5f.6 are history: what they say about markers 2 and
 3, 50 mm tiles, the wrap grasp, the stepwise arc or printer drift is superseded.
 
 Section numbers changed on 2026-12-01 (old -> new): 5f.1-5f.3 unchanged,
@@ -2031,6 +2032,54 @@ removed 6.9, glare: marker not found. The real-render detection in Gazebo
 (5f.5: incidence 15.7 deg, ratio 452, printer within 2.5 mm) is the only
 non-synthetic image so far.
 
+
+### 5f.12: printer setup tool and the door marker label (2026-12-03; mock printer only)
+
+`bazel run //tools/printer:setup_printer` is a prompt-driven CLI for a user
+who has a printer and wants the door marker. It asks for the printer's address
+(IP, `host:port` or URL), PrusaLink username (default `maker`) and password
+(not echoed), checks the login against `GET /api/v1/status` with the same Digest
+client the PrusaLink service uses, and writes:
+
+* a profile, `~/.config/omts/printers/<name>.json` (mode 0600; it holds the
+  password, like the `--//:printer_password` flag it replaces);
+* `<name>.label.pdf`: ArUco `DICT_4X4_50` id 1 as exact vector squares (default
+  80 mm, 20-90 mm allowed), a 100 mm scale bar, cut guides, print instructions
+  and a "print at 100%" viewer flag (A4 or Letter);
+* `<name>.deploy.sh` (mode 0700): the `bazel run //:rebot_solution` command with
+  the three `--//:printer_*` flags. Only those flags: any other flag the
+  solution is deployed with is not in it.
+
+After printing, `setup_printer measure --name <n> --measured_mm <v>` (or "finish
+now" at the end of setup) records the measured side. It warns when the print is
+more than 2% off and rejects a value more than 10% off the nominal.
+
+What it does not do: **nothing reads the profile at run time**. The service gets
+its login from the deploy command, and the app reads `door.marker_size_m` from
+the config, which for the simulation must stay 0.080 (it must equal
+`door.MARKER_SIZE_M`, the sim's marker model; `test_open_door_behavior`). For a
+real printer the measured size has to be copied by hand into that cell's config,
+and there is no real-cell config yet.
+
+Decisions, in order: the label is ArUco and not a QR (a QR carrying only an id and
+a size is no better than the marker's id, and has fewer pixels per module at the
+same size: 5f.11's accuracy budget is 2-6 mm at the handle against 7.5 mm of
+clearance); the printer's address and login are typed, not read from the
+printer's screen (the Core One's screen QR pairs the printer with Prusa Connect,
+the cloud, and carries no PrusaLink login; not checked on a real printer);
+the cap of 90 mm is because a bigger label does not fit the page with its
+instructions on Letter paper.
+
+Checked: 29 unit tests; the CLI against `tools/mock_printer` (good login, wrong
+password, unreachable host, prompts through a terminal); the PDF rasterized at
+300 dpi and read by the repo's ArUco detector (id 1, side 79.93 mm, scale bar
+99.99 mm). **Not checked**: any real printer (the login, the default user
+`maker`, port 80, `https`, which the service cannot verify a certificate for),
+and a printed label.
+
+Open: reading the profile at run time (marker size, expected printer id);
+a larger marker if the door allows it; a marker pose measured on the real door
+(5f.11).
 
 ## 6. Findings
 

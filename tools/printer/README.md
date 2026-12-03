@@ -10,6 +10,7 @@ receives. Plan and status: `research/PRINTER_SERVICE_HANDOFF.md`.
 | `mock_printer` | `python3 tools/mock_printer/mock_printer.py` | A disposable fake PrusaLink printer with a live screen. [README](../mock_printer/README.md). |
 | `gcode_to_stl.py` | `//tools/printer:gcode_to_stl` | G-code or bgcode to a compound STL. The PrusaLink service runs it on every new job; also usable by hand. |
 | `printer_skills` | `//tools/printer:printer_skills` | Runs the four printer skills through the Executive (no robot motion); `--mode=monitor` is a live screen of both read skills. |
+| `setup_printer` | `//tools/printer:setup_printer` | Asks for the printer's address, username and password, checks the login, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600), and writes a print-ready PDF of the door's ArUco marker (exact size, 100 mm scale bar) and a `<name>.deploy.sh` with the `--//:printer_*` flags. `measure` records the printed size. Only the mock printer has been tried. |
 
 ## Door (simulation only)
 

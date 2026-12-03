@@ -18,6 +18,22 @@ py_binary(
     ],
 )
 
+py_library(
+    name = "setup_printer_lib",
+    srcs = ["setup_printer.py"],
+    deps = [
+        "//services/prusalink:client",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
+    ],
+)
+
+py_binary(
+    name = "setup_printer",
+    srcs = ["setup_printer.py"],
+    main = "setup_printer.py",
+    deps = [":setup_printer_lib"],
+)
+
 py_binary(
     name = "pick_and_place",
     srcs = ["pick_and_place.py"],

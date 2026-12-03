@@ -112,6 +112,16 @@ py_test(
 )
 
 py_test(
+    name = "test_setup_printer",
+    srcs = ["test_setup_printer.py"],
+    deps = [
+        "//services/prusalink:client",
+        "//tools/printer:setup_printer_lib",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_sync_door",
     srcs = ["test_sync_door.py"],
     deps = [
