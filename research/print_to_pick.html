@@ -10,8 +10,9 @@
 <style>
   /* Layout: one reading column; the two diagrams sit on a fixed light canvas so
      they read the same in both themes; decisions are a list of rows, each with
-     status chips. Status is always measured against the branch
-     feat/prusalink-skills: in it, or proposed. */
+     status chips. Status is always measured against the branches
+     feat/prusalink-skills and feat/cluster-native-flow: built in one of them, or
+     proposed. */
   :root {
     --bg: #f4f5f7;
     --surface: #ffffff;
@@ -146,13 +147,13 @@
 <main>
   <header>
     <h1>Print to Pick</h1>
-    <p class="lede">How the model of a 3D print travels from the printer's own job into the reBot cell, and ends in a pick and place. Status is measured against the branch <code>feat/prusalink-skills</code>: whatever is not in it is labelled proposed, including pieces already built and run on a working branch.</p>
+    <p class="lede">How the model of a 3D print travels from the printer's own job into the reBot cell, and ends in a pick and place. Status is measured against the branches <code>feat/prusalink-skills</code> and <code>feat/cluster-native-flow</code>: whatever is not in either is labelled proposed, including pieces already built and run on a working branch.</p>
   </header>
 
   <section>
     <h2>The flow</h2>
     <div class="legend" aria-label="Legend">
-      <span class="chip branch">In feat/prusalink-skills</span>
+      <span class="chip branch">Built: in feat/prusalink-skills or feat/cluster-native-flow</span>
       <span class="chip prop">Proposed</span>
       <span class="chip host">External</span>
     </div>
@@ -190,7 +191,7 @@ flowchart TB
     T1["wait_for_job_model until MODEL_READY&lt;br/&gt;skill: ai.omts.wait_for_job_model&lt;br/&gt;uses: prusalink"]:::branch
     T1b["Fetch the STL, import it, install the asset&lt;br/&gt;visual: alpha_wrap,&lt;br/&gt; collision: convex_hull&lt;br/&gt;name, size, settings derived from the job skill:&lt;br/&gt;ai.omts.import_printed_part (new)&lt;br/&gt;uses: prusalink, SceneObjectImport, InstalledAssets"]:::prop
     A[("Installed scene-object asset&lt;br/&gt;named from the job&lt;br/&gt;service: InstalledAssets")]:::storeProp
-    T2["Build and save the estimator for the asset&lt;br/&gt;skill: ai.omts.register_pose_estimator&lt;br/&gt;service: ai.intrinsic.ioc_train_service&lt;br/&gt;(instance train_service)&lt;br/&gt;service: InstalledAssetsReader"]:::prop
+    T2["Build and save the estimator for the asset&lt;br/&gt;skill: ai.omts.register_pose_estimator&lt;br/&gt;service: ai.intrinsic.ioc_train_service&lt;br/&gt;(instance train_service)&lt;br/&gt;service: InstalledAssetsReader"]:::branch
     BB[("Blackboard: asset,&lt;br/&gt;size, estimator id&lt;br/&gt;the executive's blackboard")]:::storeProp
     T3["wait_for_printer_ready, bed below 30 °C&lt;br/&gt;skill: ai.omts.wait_for_printer_ready&lt;br/&gt;uses: prusalink"]:::branch
     T4["Remove the previous part from the world&lt;br/&gt;skill: ai.intrinsic.update_world (delete_object)"]:::prop
@@ -205,7 +206,7 @@ flowchart TB
 
   subgraph T2X["In the cluster: executive, operation 2, pick and place"]
     C1["Capture, then estimate the pose with&lt;br/&gt;the printed part's estimator&lt;br/&gt;skill: ai.intrinsic.capture_images (orbbec_camera)&lt;br/&gt;skill: ai.intrinsic.estimate_pose_multi_view&lt;br/&gt;service: nvidia_pose_estimator_service"]:::prop
-    C2["Grasp frames on the part&lt;br/&gt;executive script: dynamic_frame_calculator"]:::branch
+    C2["Grasp frames on the part&lt;br/&gt;skill: ai.omts.plan_cuboid_grasp"]:::branch
     C3["Pick from the bed&lt;br/&gt;skills: ai.intrinsic.move_robot,&lt;br/&gt;control_pinch_gripper, attach_object_to_robot&lt;br/&gt;services: motion_planner_service, icon, gripper"]:::branch
     C4["Set down at A&lt;br/&gt;skills: ai.intrinsic.move_robot,&lt;br/&gt;control_pinch_gripper, detach_object, update_world"]:::branch
   end
@@ -350,12 +351,12 @@ sequenceDiagram
       </article>
 
       <article class="decision">
-        <header><h3>4. Registration is a skill, not a script</h3><div class="chips"><span class="chip prop">Proposed</span></div></header>
+        <header><h3>4. Registration is a skill, not a script</h3><div class="chips"><span class="chip branch">In feat/cluster-native-flow</span></div></header>
         <dl>
           <dt>Proposal</dt><dd><code>ai.omts.register_pose_estimator</code> declares the train service and the asset reader as <code>ResolvedDependency</code> fields. It is idempotent and returns the estimator id for the blackboard.</dd>
           <dt>Instead</dt><dd>The command-line tool run once per deploy.</dd>
           <dt>Why</dt><dd>A tree can run it while the print is going, and it needs no equipment manifest or SDK allowlist entry.</dd>
-          <dt>Prototype</dt><dd>Run, with tests; prepared as a pull request on <code>feat/printed-model</code>.</dd>
+          <dt>Built</dt><dd>In <code>feat/cluster-native-flow</code> (step C1), with tests, and in <code>rebot_solution</code>'s assets. The cell also uses it to register its stock estimator once before the cycles (<code>vision.registration</code>); with a print job, the print phase registers the printed part's estimator instead, and the cycle does not register.</dd>
         </dl>
       </article>
 
@@ -418,7 +419,7 @@ sequenceDiagram
           </dd>
           <dt>Open, because of it</dt><dd>
             <ul>
-              <li><strong>How the size reaches the placement:</strong> <code>create_object</code> and A's frames need the part's height as numbers. Options: CEL expressions on the blackboard (unverified for a pose), the import skill returning ready-made poses, or a small placement skill.</li>
+              <li><strong>How the size reaches the placement:</strong> <code>create_object</code> and A's frames need the part's height as numbers. Options: CEL expressions on the blackboard (unverified for a pose), the import skill returning ready-made poses, or a small placement skill. The <code>ai.omts.configure_cell</code> skill (feat/cluster-native-flow) already sets A's frames and the part's resting pose from plain numbers, so it could be that skill.</li>
               <li><strong>Cleanup:</strong> one asset and one estimator per distinct file will accumulate. We need a policy for removing them.</li>
               <li><strong>Tuning:</strong> the library let us tune the threshold for a part that SAM 3 missed. With defaults only, a part it misses has no remedy yet.</li>
             </ul>
@@ -439,12 +440,21 @@ sequenceDiagram
         </dl>
       </article>
 
+      <article class="decision">
+        <header><h3>11. The grasp frames come from a skill</h3><div class="chips"><span class="chip branch">In feat/cluster-native-flow</span></div></header>
+        <dl>
+          <dt>Proposal</dt><dd><code>ai.omts.plan_cuboid_grasp</code> takes the estimate and composes it with the camera's pose, moves the part's world object, checks the minimum safe height and writes the grasp and pre-grasp frames. It replaces the script that ran inside the executive. <code>vision.frame_calculator: skill</code> selects it, and the reBot cell does.</dd>
+          <dt>Why</dt><dd>It is the same rule as the script, in a plain function that a test checks against the script on 300 random poses, and it follows the pattern of decision 4: a skill a tree calls, with nothing run on the host.</dd>
+          <dt>Limits</dt><dd>It locks the world, so it stays in a sequence, never in a parallel node. It refuses preview modes, which the vision-guided pick did not support with the script either. The script is still in the tree and is the default for other cells.</dd>
+        </dl>
+      </article>
+
     </div>
   </section>
 
   <section>
     <h2>What has been run, and what has not</h2>
-    <p class="hint">All of it ran on working branches (<code>feat/preload-printed-model</code>), not in <code>feat/prusalink-skills</code>.</p>
+    <p class="hint">All of it ran on working branches (<code>feat/preload-printed-model</code>), except what is marked as built, which ran on <code>feat/prusalink-skills</code> and <code>feat/cluster-native-flow</code>.</p>
     <div class="tablewrap">
     <table>
       <thead><tr><th>Run end to end</th><th>Not built or not run</th></tr></thead>
@@ -458,7 +468,7 @@ sequenceDiagram
           <td>A real printer: file download while a job runs, short file names, the login realm, and whether the file remains after the print.</td>
         </tr>
         <tr>
-          <td>Unit tests for the registration skill, the file-to-target mapping, A's frame maths and the print phase's wiring.</td>
+          <td>Unit tests for the registration skill, the file-to-target mapping, A's frame maths and the print phase's wiring. On <code>feat/cluster-native-flow</code>, a full cycle in simulation with the grasp-frame skill (61 s).</td>
           <td>Pose-estimation time and memory on a 12k-triangle mesh, and whether the grasp and A's reach hold for a part this tall.</td>
         </tr>
         <tr>

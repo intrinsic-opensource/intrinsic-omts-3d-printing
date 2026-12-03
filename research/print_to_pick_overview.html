@@ -54,7 +54,7 @@
   pick and place, and the app then waits for the next job. The detailed flow, the
   timeline and the decisions are in <code>print_to_pick.html</code>.</p>
   <div class="legend" aria-label="Legend">
-    <span class="chip branch">In feat/prusalink-skills</span>
+    <span class="chip branch">Built: in feat/prusalink-skills or feat/cluster-native-flow</span>
     <span class="chip prop">Proposed</span>
     <span class="chip ext">External</span>
     <span class="chip">Rounded: runs on the host app</span>
@@ -80,7 +80,7 @@ flowchart TB
     direction TB
     W["Wait for the mesh"]:::branch
     I["Import the mesh as an asset"]:::prop
-    R["Register the pose estimator"]:::prop
+    R["Register the pose estimator"]:::branch
     T["Wait for the cooled bed"]:::branch
     C["Create the part on the bed"]:::prop
     W --> I --> R --> T --> C
@@ -90,7 +90,7 @@ flowchart TB
 
   subgraph OP2["In the cluster: operation 2, pick and place"]
     direction TB
-    E["Find the part with its estimator"]:::prop
+    E["Find the part with its estimator,&lt;br/&gt;plan the grasp with a skill"]:::prop
     K["Pick it from the bed"]:::branch
     D["Set it down at A"]:::branch
     E --> K --> D
@@ -156,8 +156,9 @@ flowchart TB
   the bed.</p>
 
   <h2>What is built and what is proposed</h2>
-  <p>The green boxes exist today in the <code>feat/prusalink-skills</code> branch: the
-  printer service, the waiting skills and the pick and place. The blue boxes are
+  <p>The green boxes exist today in the <code>feat/prusalink-skills</code> and
+  <code>feat/cluster-native-flow</code> branches: the printer service, the waiting
+  skills, the registration skill, the grasp-frame skill and the pick and place. The blue boxes are
   proposed. Most of them have been run in a prototype on a mock printer (a sliced
   figurine went through the whole flow), but none of that has been tried on a real
   printer, and the import step, the host loop and clean-up of old assets and
