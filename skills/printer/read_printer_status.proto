@@ -41,6 +41,9 @@ message PrinterReadiness {
     JOB_MISMATCH = 5;
     JOB_UNKNOWN = 6;
     READY_TO_UNLOAD = 7;
+    // The printer did not answer (read_printer_status only; the wait skill
+    // fails instead). connected is false and printer_status is empty.
+    PRINTER_UNREACHABLE = 8;
   }
   enum Outcome {
     OUTCOME_UNSPECIFIED = 0;
@@ -53,4 +56,9 @@ message PrinterReadiness {
   Outcome outcome = 3;
   // Advisory only; this skill never commands a robot or authorizes motion.
   bool ready_for_unload = 4;
+  // True when the printer answered with a valid observation. False (with
+  // PRINTER_UNREACHABLE and connection_error) when the service is up but the
+  // printer is not reachable, refuses the login or answers with an error.
+  bool connected = 5;
+  string connection_error = 6;
 }

@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
 def _impl(ctx):
+    if ctx.attr.errors:
+        fail("Unusable printer profiles (fix or delete them, then deploy again):\n  " + "\n  ".join(ctx.attr.errors))
     out = ctx.actions.declare_file(ctx.label.name + ".textproto")
     lines = [
         "# proto-file: google/protobuf/any.proto",
@@ -17,12 +19,13 @@ def _impl(ctx):
     unload = ctx.attr.unload_bed_max_c[BuildSettingInfo].value
     if unload:
         lines.append("  unload_bed_max_c: %s" % float(unload))
-    for field, setting in (
-        ("printer_url", ctx.attr.printer_url),
-        ("username", ctx.attr.username),
-        ("password", ctx.attr.password),
+    for field, setting, literal in (
+        ("printer_url", ctx.attr.printer_url, ctx.attr.printer_url_value),
+        ("username", ctx.attr.username, ctx.attr.username_value),
+        ("password", ctx.attr.password, ctx.attr.password_value),
     ):
-        value = setting[BuildSettingInfo].value
+        # A literal (a registered printer) wins over the flag.
+        value = literal or (setting[BuildSettingInfo].value if setting else "")
         if value:
             lines.append("  %s: %s" % (field, json.encode(value)))
     lines.append("}")
@@ -32,10 +35,14 @@ def _impl(ctx):
 prusalink_config = rule(
     implementation = _impl,
     attrs = {
+        "errors": attr.string_list(),
         "job_commands": attr.label(providers = [BuildSettingInfo]),
         "password": attr.label(providers = [BuildSettingInfo]),
+        "password_value": attr.string(),
         "printer_url": attr.label(providers = [BuildSettingInfo]),
+        "printer_url_value": attr.string(),
         "unload_bed_max_c": attr.label(providers = [BuildSettingInfo]),
         "username": attr.label(providers = [BuildSettingInfo]),
+        "username_value": attr.string(),
     },
 )

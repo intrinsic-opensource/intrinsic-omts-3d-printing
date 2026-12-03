@@ -66,18 +66,46 @@ def pose(xyz, quat_xyzw) -> np.ndarray:
 
 
 def quat(r: np.ndarray) -> np.ndarray:
-  """Quaternion (x, y, z, w) of a rotation matrix."""
-  w = math.sqrt(max(0, 1 + np.trace(r))) / 2
-  x = math.copysign(
-    math.sqrt(max(0, 1 + r[0, 0] - r[1, 1] - r[2, 2])) / 2, r[2, 1] - r[1, 2]
-  )
-  y = math.copysign(
-    math.sqrt(max(0, 1 - r[0, 0] + r[1, 1] - r[2, 2])) / 2, r[0, 2] - r[2, 0]
-  )
-  z = math.copysign(
-    math.sqrt(max(0, 1 - r[0, 0] - r[1, 1] + r[2, 2])) / 2, r[1, 0] - r[0, 1]
-  )
-  return np.array([x, y, z, w])
+  """Quaternion (x, y, z, w) of a rotation matrix, with w >= 0.
+
+  Shepperd's method, as `src/core/drop_off.py`: accurate for a half turn too.
+  """
+  trace = r[0, 0] + r[1, 1] + r[2, 2]
+  if trace > 0:
+    s = 2 * math.sqrt(1 + trace)
+    q = [
+      (r[2, 1] - r[1, 2]) / s,
+      (r[0, 2] - r[2, 0]) / s,
+      (r[1, 0] - r[0, 1]) / s,
+      s / 4,
+    ]
+  elif r[0, 0] >= r[1, 1] and r[0, 0] >= r[2, 2]:
+    s = 2 * math.sqrt(1 + r[0, 0] - r[1, 1] - r[2, 2])
+    q = [
+      s / 4,
+      (r[0, 1] + r[1, 0]) / s,
+      (r[0, 2] + r[2, 0]) / s,
+      (r[2, 1] - r[1, 2]) / s,
+    ]
+  elif r[1, 1] >= r[2, 2]:
+    s = 2 * math.sqrt(1 + r[1, 1] - r[0, 0] - r[2, 2])
+    q = [
+      (r[0, 1] + r[1, 0]) / s,
+      s / 4,
+      (r[1, 2] + r[2, 1]) / s,
+      (r[0, 2] - r[2, 0]) / s,
+    ]
+  else:
+    s = 2 * math.sqrt(1 + r[2, 2] - r[0, 0] - r[1, 1])
+    q = [
+      (r[0, 2] + r[2, 0]) / s,
+      (r[1, 2] + r[2, 1]) / s,
+      s / 4,
+      (r[1, 0] - r[0, 1]) / s,
+    ]
+  if q[3] < 0:
+    q = [-v for v in q]
+  return np.array(q)
 
 
 def rot_z(angle: float) -> np.ndarray:
@@ -227,10 +255,12 @@ def bed_centre() -> np.ndarray:
 
 def printer_boxes() -> dict[str, tuple[np.ndarray, np.ndarray]]:
   """Name -> (centre, size) in the printer frame: the SDF's collision boxes
-  and a 1 cm plate under the heatbed's top surface."""
+  of base_link (not the door's, which turns) and a 1 cm plate under the
+  heatbed's top surface."""
   root = ET.parse(REPO / "models/printer/3d_printer.sdf").getroot()
   boxes = {}
-  for col in root.iter("collision"):
+  base = next(k for k in root.iter("link") if k.get("name") == "base_link")
+  for col in base.iter("collision"):
     size = col.find("geometry/box/size")
     if size is None:
       continue

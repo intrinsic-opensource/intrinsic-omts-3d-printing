@@ -154,12 +154,19 @@ class PrinterSkillsTest(parameterized.TestCase):
     with self.assertRaises(skill_interface.SkillError):
       self.wait()
 
-  def test_upstream_fault_is_skill_error_not_old_result(self):
+  def test_upstream_fault_is_not_connected_and_never_an_old_result(self):
     self.printer.update({"state": "FINISHED", "temp_bed": 29})
-    self.assertTrue(self.read().ready_for_unload)
+    result = self.read()
+    self.assertTrue(result.ready_for_unload)
+    self.assertTrue(result.connected)
     self.printer.update({"failure": 500})
-    with self.assertRaises(skill_interface.SkillError):
-      self.read()
+    result = self.read()
+    self.assertFalse(result.connected)
+    self.assertFalse(result.ready_for_unload)
+    self.assertEqual(result.decision, pb.PrinterReadiness.PRINTER_UNREACHABLE)
+    self.assertIn("upstream_", result.connection_error)
+    self.assertFalse(result.HasField("printer_status"))
+    # Waiting for a job still fails: it needs a printer to wait for.
     with self.assertRaises(skill_interface.SkillError):
       self.wait()
 

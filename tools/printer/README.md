@@ -10,6 +10,259 @@ receives. Plan and status: `research/PRINTER_SERVICE_HANDOFF.md`.
 | `mock_printer` | `python3 tools/mock_printer/mock_printer.py` | A disposable fake PrusaLink printer with a live screen. [README](../mock_printer/README.md). |
 | `gcode_to_stl.py` | `//tools/printer:gcode_to_stl` | G-code or bgcode to a compound STL. The PrusaLink service runs it on every new job; also usable by hand. |
 | `printer_skills` | `//tools/printer:printer_skills` | Runs the four printer skills through the Executive (no robot motion); `--mode=monitor` is a live screen of both read skills. |
+| `setup_printer` | `//tools/printer:setup_printer` | Registers a printer: asks for its address and PrusaLink login (password not echoed), checks it, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600), gives it its own door marker id and writes the marker as an exact-size PDF with a 100 mm scale bar. `list`, `remove`, `measure`. The solution reads the folder when it is built and adds one service instance per printer. Only the mock printer has been tried. |
+| `watch_printers_bt` | `//tools/printer:watch_printers_bt` | Reads every registered printer's status (one `read_printer_status` call each) and, for the first connected, finished, cool one with a new job, finds that printer's own marker and opens the door (simulation only). `--report`, `--stop`. |
+
+## Several printers: register, deploy, watch (simulation and mock printers only)
+
+```bash
+bazel run //tools/printer:setup_printer                    # once per printer
+bazel run //tools/printer:setup_printer -- list
+bazel run //:rebot_solution -c opt -- --address=localhost:17080   # reads the folder
+bazel run //tools/printer:watch_printers_bt -- --no_run     # the tree, no run
+bazel run //tools/printer:watch_printers_bt                 # until Ctrl-C
+bazel run //tools/printer:watch_printers_bt -- --report     # what each printer's nodes did
+bazel run //tools/printer:watch_printers_bt -- --stop       # cancel a running watch
+```
+
+The folder is `~/.config/omts/printers`, or `--repo_env=OMTS_PRINTERS_DIR=<folder>`
+for both the deploy and (as `--profile_dir`) the tools. The deploy copies the
+folder into the solution: deploy again after adding, changing or removing a
+printer. Each printer is a service instance `printer_<name>`; the watch tool
+refuses to start if the deployed solution lacks one. A profile that cannot be
+used (an old format, a duplicate marker id) makes the instance configs fail
+with its file name, and nothing else. With nothing registered the solution
+keeps its one `prusalink` instance (`--//:printer_*` flags, or the mock). With
+the mock on another machine than the cluster, use the address the pod can
+reach (`10.42.0.1` for the host of a k3s pod). Only the door is wired in: close
+it by hand before the next unload. Design and results: `research/HANDOFF.md`
+5f.12.
+
+## Door (simulation only)
+
+Real-printer behavior is unverified. Make sure the door is closed when
+starting: the tree plans from the closed door. To run everything directly:
+
+```bash
+tools/printer/demo_open_door.sh [target_deg]     # default 135, in (0, 180]
+```
+
+Environment: `ADDRESS` (default `localhost:17080`), `GZ_PARTITION`
+(`intrinsic_sim`), `GZ_IP` (`10.42.0.1`), `TOL_DEG` (2, in [0, 20]: how far
+below the target still counts as reached; passed to `open_door_bt` as
+`--reach_tol_deg`) and `NO_GUI=1` (do not start a Gazebo GUI; the script
+closes only the GUI it started on an earlier run, if that pid still runs
+`gz sim -g` and leads its process group, and warns about any other one). It
+needs the `gz` CLI and `kubectl`. Its exit codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | `open_door_bt` exited 0 and Gazebo's last door angle is within `TOL_DEG` of the target |
+| 1 | the deploy, build or simulation reset failed, or `open_door_bt`'s tree failed |
+| 2 | the target or `TOL_DEG` is invalid (checked before anything else) |
+| 3, 4, 6 | `open_door_bt`'s (below) |
+| 5 | Gazebo's last door angle is below the target minus `TOL_DEG`, or was not recorded |
+
+The arm grips the light-blue bar of a purple D handle that stands
+0.10 m beyond the door's free edge, and the door opens in one blended JOINT
+motion. Measured in simulation (simulation time, default target): the door
+went from 3 to 133 deg in 9.7 s and ended at 134.35 deg in Gazebo (belief
+134.3); the recording of the whole run is 37.4 s. Each swing is preplanned
+first; when the target cannot be planned the tree falls back to a shorter arc
+(114, from 115, then 90 and 60 deg): asked for 170 deg, it opened to 112.9 deg
+and exited 3. The arm's reach ends near 145 deg. A straight Cartesian
+(`LINEAR`) swing would stop near 60 deg, where the gripper passes over the
+arm's base axis (`research/HANDOFF.md` 5f.8). The printer is anchored to
+`rebot_ground` and stands in line with the arm at d 0.80.
+
+### The behavior is built from skills
+
+`tools/printer/open_door_bt` runs one Behavior Tree built only from installed
+skills (`src/behaviors/open_door.py`; parameters in the `door:` section of
+`configs/rebot/app_config.yaml`), so the behavior can be rebuilt in a real
+Intrinsic solution (Flowstate) without custom scripts. Every step is a skill
+call; the only other node is a short sleep (a PythonScript) the pinch gripper
+adapter adds after each gripper command. All geometry comes from one
+generic skill, `ai.omts.generate_arc_frames` (`skills/motion/`), which writes
+the tool frames for swinging a grip point about a pivot into the world.
+
+| Step | Skill |
+| :--- | :--- |
+| Open the gripper | `ai.intrinsic.control_pinch_gripper` (before any move) |
+| Look and find the printer | A Fallback over the look poses (`door.look_joints`, then the 3 `door.look_joints_fallbacks`, tuned for d 0.80): `ai.intrinsic.move_robot` (joint target, fully collision checked), `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard). A failed try writes nothing and falls to the next pose; none locating the printer fails the tree before any approach |
+| Arc frames | `ai.omts.generate_arc_frames` (pivot `door_hinge_axis`, grip `handle_grip`, radial from the robot, -135 deg, 45 waypoints) |
+| Pre-grasp, grasp, close | `ai.intrinsic.move_robot` (pre-grasp fully checked; grasp with gripper vs `printer:crank_handle` excluded), `control_pinch_gripper` |
+| Swing | A chain of Branches, longest first (135, 114, 90, 60 deg): `ai.intrinsic.preplan_motion` plans the swing (moves nothing); if the preplan passes (a close proxy for `move_robot`'s own plan; any preplan error counts as "cannot be planned"), `move_robot` (blended JOINT through the arc frames), then `update_world` sets the belief door joint (best effort); if that `move_robot` fails, release, back off and fail; if the preplan fails, try the next shorter one; none plans: release, back off and fail |
+| Release, retreat | `control_pinch_gripper`, `move_robot` (6 cm back along the tool) |
+
+Tools:
+
+* `open_door_bt` (`--target_deg N`; `--dump=PATH` writes the tree without
+  running it, but still needs a deployment to read the installed skills;
+  `--no_run` prints its outline). Two tolerances: `--closed_tol_deg`
+  (default 2, at most 5) is how far from 0 deg still counts as closed before
+  the run; `--reach_tol_deg` (default 2, at most 20; `--tolerance_deg` is a
+  deprecated alias) is how far below the target still counts as reached after
+  it. NaN, infinite, negative or larger values exit 2 before connecting.
+  In simulation it checks before a run that the belief door joint and
+  Gazebo's door (the simulation oracle, read with the `gz` CLI and the `GZ_*`
+  environment) are closed; if Gazebo cannot be read it runs only with
+  `--door_is_closed`. On a non-simulated deployment it refuses unless given
+  `--allow_real --door_is_closed`: a real printer has no door sensor, so the
+  angle cannot be measured and only the operator can make sure the door is
+  closed. With both flags it writes the belief door joint closed before the
+  run (a belief-world write, nothing moves), since the previous run's
+  `update_world` left the belief at the commanded angle. After the run it
+  prints the belief door angle against the target and, in simulation,
+  Gazebo's, and says which one the exit code comes from: in simulation
+  Gazebo's measured angle when it can be read (else the belief), with a
+  separate "Belief not updated" line when the belief differs from Gazebo by
+  more than `--reach_tol_deg`; on a real cell the belief, which is the
+  commanded angle, not a measurement. Exit codes:
+
+  | Code | Meaning |
+  | :--- | :--- |
+  | 0 | the door reached the target within `--reach_tol_deg` |
+  | 1 | the tree failed |
+  | 2 | invalid flags (checked before connecting) |
+  | 3 | the tree succeeded but the door stopped below the target minus `--reach_tol_deg` (a shorter fallback arc ran, or the door did not follow) |
+  | 4 | refused before running (door not closed, Gazebo unreadable, or a real cell without both opt-in flags) |
+  | 6 | setup failed before anything moved (config without a `door` section, connection, tree build, printer or door joint missing) |
+* `sync_door` (simulation only): Gazebo's door angle and the bar's
+  `crank_pivot` angle into the belief world, for a live RViz. It writes
+  whenever Gazebo differs from the current belief, so the tree's own
+  `update_world` of the planned angle is put back to what Gazebo shows; a
+  write that fails (racing the tree's world lock) is retried on the next
+  message. `--rate_hz`, `--min_change_deg`, `--duration` (also holds when
+  Gazebo sends nothing).
+* `control_door` (`--action status|open|close|set`, default `status`;
+  `--angle` in radians or `--theta_deg`, `--reset_sim`). `status` prints the
+  belief door joint and its angle in degrees. `open`, `close` and `set` write
+  the belief door joint and are refused on a non-simulated deployment; `set`
+  needs exactly one of `--angle` and `--theta_deg` (there is no default
+  angle); NaN and angles outside the hinge limits are rejected (exit 2,
+  before connecting).
+
+After a cancelled run none of the tree's release or back-off steps run; the
+recovery is in the module docstring of `src/behaviors/open_door.py` ("After a
+cancelled run").
+
+Design and results: `research/HANDOFF.md` 5f.
+
+### Real camera: what blocks a real grasp
+
+Everything above runs in simulation only. **The detection code
+(`ai.omts.detect_aruco_markers`) is ready for a real camera with caveats; the
+whole chain is not ready for a real grasp.** Nothing has run on hardware; the
+numbers are offline and from synthetic images, and the only non-synthetic image
+so far is Gazebo's render (incidence 15.7 deg, printer found within 2.5 mm).
+
+What the skill now does with what a real driver can produce: an image that is
+not 8-bit, is empty, or whose size disagrees with the intrinsics fails with a
+coded error (2002) instead of a wrong pose or a raw exception; a marker seen
+twice (2004); a wrong sensor name fails before the capture and lists the names
+(2001); thresholds that are NaN or negative are rejected (2001); "not found"
+(2003) reports the image's brightness and the share of saturated and black
+pixels. Intrinsic's ROS camera service accepts mono8, rgb8 and rgba8 (bgr8
+fails, giving 2002) and undistorts by default; the channel order does not
+matter here (the grey image is the mean of the channels).
+
+**Blockers outside the code.** Each is worth 2-6 mm at the handle, where the
+open gripper has only 7.5 mm of side clearance (computed from boxes):
+
+| # | Blocker | Status | Detail and what to do |
+| --- | --- | --- | --- |
+| 1 | Hand-eye calibration | Not done | The camera mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: a 0.5 deg error is 4.0 mm at the handle. Run the calibration (HANDOFF step 3d); `tools/calibration` is UR-specific by default and accepts up to 20 mm / 5 deg. |
+| 2 | Marker on the real door | Not measured | The marker's pose in the printer frame (`door.markers` in `configs/rebot/app_config.yaml`) must be measured on the real door: 1 deg of yaw is 5.9 mm at the handle, a 79 mm instead of 80 mm tile 5.0 mm, a 2 mm slide along the door 2.1 mm. Print it matte at the exact size. |
+| 3 | Door and handle | Unchecked | The D handle is a simulation invention; the real Core One+ (Gen 2) door and handle are not modelled (the simulation uses the original Core One meshes). |
+| 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config; choose exposure and gain on the real cell. Glare on the marker fails every detection (0 of 120, code 2003): print matte. |
+| 5 | Driver facts | Unverified | The colour sensor's name (simulation: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if they are 0 and nothing undistorts, the error at the handle is 6.9 mm instead of 3.1); how stale a frame can be (settle the arm before capturing; 7 px of motion blur still gives 4.3 mm). |
+
+**Accuracy.** Taking only the yaw of the marker keeps its tilt from rotating
+the printer position: at the printer origin the p95 error at 0.3 px of corner
+noise goes from 19.5 to 6.5 mm, but at the handle's grip point (0.36 m from the
+marker) it is unchanged (10.5 to 10.3 mm), because a yaw error moves the handle
+6.4 mm per degree. Synthetic images, look pose, p95 error at the grip point
+(mm): ideal 2.5, sensor noise 3.1, defocus 6.7, motion blur 4.3, JPEG q60 3.1,
+dark 4.1, low contrast 4.0, over-exposed x2.5 8.6, distortion not removed 6.9;
+with glare on the marker it is not found. Averaging 5 frames gains only 0.2 to
+0.6 mm. Sub-pixel corner refinement is already on.
+
+**Look poses.** The primary pose sees the marker at 15.7 deg incidence (the
+detector needs 10); a printer 3 cm and 3 deg off drops it to 9.8 deg. The
+config therefore has three fallback look poses (`look_joints_fallbacks`),
+computed for the door-test layout (printer at d 0.80): 28 to 32 deg incidence,
+at least 20 deg with the printer 3 cm and 3 deg off. In Gazebo each found the
+marker and opened the door, and a primary pose turned away fell through to the
+first fallback. They do not suit other printer distances (above 60 deg at
+d 0.5895).
+
+### Door: step by step
+
+The hinge is passive, so right after a deploy Gazebo shows the door **open**
+(the SDF's joint position 0); step 3 resets Gazebo to the belief world and
+closes it. Run everything from the repository root in one shell, except the GUI
+(step 4), which needs its own terminal. Steps 6 and 7 run in the background of
+that shell.
+
+```bash
+# 0. Once per shell
+A=--address=localhost:17080
+
+# 1. Deploy: door closed in the belief world, passive hinge, printer at d 0.80
+bazel run //:rebot_solution -c opt --//models/printer:door=closed \
+  --//models/printer:hinge=passive --//models/printer:layout=door_test -- $A
+
+# 2. Build the tools
+bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
+  //tools/printer:control_door //research/tools:door_angle \
+  //tools/world:apply_scene_updates
+
+# 3. Reset Gazebo to the deployed layout (a deploy alone does not move it;
+#    check it prints "Simulation reset successfully executed": the tool exits
+#    0 even when the reset fails), then point the gz CLI at Gazebo. The
+#    exports come after the deploy, which may restart the Gazebo pod.
+bazel-bin/tools/world/apply_scene_updates $A --reset_sim \
+  --files configs/rebot/printer_door_test.updates.pbtxt \
+          configs/rebot/printer_door_closed.updates.pbtxt
+export GZ_PARTITION=intrinsic_sim GZ_IP=10.42.0.1
+export GZ_RELAY=$(kubectl get pod -n app-resources rs-gazebo-simulator-0 -o jsonpath='{.status.podIP}')
+
+# 4. Gazebo GUI, in its own terminal (with the GZ_* exports of step 3), after
+#    the reset: a GUI open during the reset mis-draws the scene, so close any
+#    open Gazebo GUI first
+gz sim -g
+
+# 5. (Optional) look at the tree without running it
+bazel-bin/tools/printer/open_door_bt $A --no_run
+
+# 6. Record Gazebo's poses (background; stop it in step 8)
+gz topic -e -t /world/default/pose/info --json-output > /tmp/poses.jsonl &
+REC=$!
+
+# 7. Keep the belief door in step with Gazebo for a live RViz (background)
+bazel-bin/tools/printer/sync_door $A > /tmp/sync.log 2>&1 &
+SYNC=$!
+
+# 8. Run the behavior: look, find the printer, grab the bar, open the door,
+#    release and retreat (--dump=/tmp/door.textproto saves the tree instead).
+#    It refuses (exit 4) unless the belief and Gazebo doors are closed.
+bazel-bin/tools/printer/open_door_bt $A --target_deg=135
+
+# 9. Stop the background jobs and read the result
+sleep 3; kill $SYNC $REC
+bazel-bin/research/tools/door_angle /tmp/poses.jsonl --every 100000
+bazel-bin/tools/printer/control_door $A   # status: belief door_hinge, in deg
+```
+
+To run it again, close the door first, in the belief world and in Gazebo:
+repeat steps 3 and 4 (or run `demo_open_door.sh`, which does all of it).
+
+If a run stops with "Conductor failed to prepare for process start", the
+executive was busy or restarting: run it again. If it stops with "Cannot delete
+process behavior tree ... RUNNING", an earlier run is still executing; wait for
+it. If the marker is not found the tree fails at the detection step with the
+skill's error.
 
 ## The flow
 
@@ -182,9 +435,9 @@ Through the service the same files are served per job:
 * **One compound for the whole job.** Objects are not separated; see
   "Limits" below.
 
-Checked on a real Core One L job: binary and ASCII exports give identical
-toolpaths, and the model's solid types add up to within 1% of the STL's
-volume.
+Checked on a Core One L G-code job (not the project printer): binary and
+ASCII exports give identical toolpaths, and the model's solid types add up to
+within 1% of the STL's volume.
 
 ## Limits
 

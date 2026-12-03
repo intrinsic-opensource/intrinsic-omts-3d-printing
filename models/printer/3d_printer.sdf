@@ -1,8 +1,23 @@
 <?xml version="1.0" ?>
-<sdf version="1.8">
+<sdf xmlns:intrinsic="https://intrinsic.ai/" version="1.8">
   <model name="3d_printer">
-    <static>true</static>
+  <self_collide>false</self_collide>
     <link name="base_link">
+    <!-- An estimate: the 25 kg as a uniform box filling the bounding box of
+         the collision boxes below (0.416 x 0.4745 x 0.554 m), centred in it.
+         The real mass distribution is not measured (test_door_model). -->
+    <inertial>
+        <pose>0.0 0.02525 0.277 0 0 0</pose>
+        <mass>25.0</mass>
+        <inertia>
+          <ixx>1.108</ixx>
+          <ixy>0.0</ixy>
+          <ixz>0.0</ixz>
+          <iyy>1.000</iyy>
+          <iyz>0.0</iyz>
+          <izz>0.830</izz>
+        </inertia>
+      </inertial>
       <visual name="visual">
         <geometry>
           <mesh>
@@ -135,6 +150,15 @@
 
     <link name="heatbed_link">
       <pose relative_to="base_link">0 0 0.0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0.18 0 0 0</pose>
+        <mass>1.0</mass>
+        <inertia>
+          <ixx>0.01</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.01</iyy><iyz>0</iyz>
+          <izz>0.02</izz>
+        </inertia>
+      </inertial>
       <visual name="visual">
         <geometry>
           <mesh>
@@ -155,16 +179,173 @@
         </geometry>
       </collision>
     </link>
-    <joint name="bed_joint" type="prismatic">
+
+    <joint name="bed_joint" type="fixed">
       <parent>base_link</parent>
       <child>heatbed_link</child>
+    </joint>
+
+    <link name="door_link">
+  <pose relative_to="base_link">0.174 0.205 0.279 0 0 -3.14159</pose>
+
+  <inertial>
+    <pose>-0.174 0.0235 0.018 0 0 0</pose>
+    <mass>0.45</mass>
+    <inertia>
+      <ixx>0.0079</ixx><ixy>0.0</ixy><ixz>0.0</ixz>
+      <iyy>0.0128</iyy><iyz>0.0</iyz>
+      <izz>0.0049</izz>
+    </inertia>
+  </inertial>
+
+  <visual name="door_visual">
+    <pose>-0.174 -0.205 -0.214 0 0 0</pose>
+    <geometry>
+      <mesh><uri>door.obj</uri></mesh>
+    </geometry>
+    <material>
+      <ambient>0.85 0.92 0.95 0.85</ambient>
+      <diffuse>0.85 0.92 0.95 0.85</diffuse>
+      <specular>0.9 0.9 0.9 1.0</specular>
+    </material>
+  </visual>
+
+  <visual name="aruco_1_tile">
+    <!-- 0.5 mm in front of the aruco_1 frame (y 0.0075) so the tile does not
+         z-fight with the glass. -->
+    <pose>-0.09000 0.00800 0.18000 -1.570796 -0.000000 3.141593</pose>
+    <geometry><mesh><uri>aruco_1.glb</uri></mesh></geometry>
+  </visual>
+
+  <!-- The fixed half of the D handle (src/core/door.py HANDLE_*): two arms
+       parallel to the pane, their axes 8.5 mm in front of its outer face
+       (mounts bridge the gap), from the pane's free edge out to rounded
+       corners 0.10 m beyond it, so the pane is not between the robot's base
+       and the bar at any door angle (checked for the door-test layout). The
+       bar between the corners is the link crank_handle, which turns on the
+       joint crank_pivot. The arms and corners share one colour; the turning
+       bar is light blue. -->
+  <visual name="handle_arm_top_v"><pose>-0.399 0.016 0.235 0 1.570796 0</pose>
+    <geometry><cylinder><radius>0.006</radius><length>0.110</length></cylinder></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_arm_top_c"><pose>-0.399 0.016 0.235 0 1.570796 0</pose>
+    <geometry><cylinder><radius>0.006</radius><length>0.110</length></cylinder></geometry></collision>
+  <visual name="handle_arm_bottom_v"><pose>-0.399 0.016 0.115 0 1.570796 0</pose>
+    <geometry><cylinder><radius>0.006</radius><length>0.110</length></cylinder></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_arm_bottom_c"><pose>-0.399 0.016 0.115 0 1.570796 0</pose>
+    <geometry><cylinder><radius>0.006</radius><length>0.110</length></cylinder></geometry></collision>
+  <visual name="handle_corner_top_v"><pose>-0.454 0.016 0.235 0 0 0</pose>
+    <geometry><sphere><radius>0.008</radius></sphere></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_corner_top_c"><pose>-0.454 0.016 0.235 0 0 0</pose>
+    <geometry><sphere><radius>0.008</radius></sphere></geometry></collision>
+  <visual name="handle_corner_bottom_v"><pose>-0.454 0.016 0.115 0 0 0</pose>
+    <geometry><sphere><radius>0.008</radius></sphere></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_corner_bottom_c"><pose>-0.454 0.016 0.115 0 0 0</pose>
+    <geometry><sphere><radius>0.008</radius></sphere></geometry></collision>
+  <visual name="handle_mount_top_v"><pose>-0.350 0.01275 0.235 0 0 0</pose>
+    <geometry><box><size>0.016 0.0185 0.016</size></box></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_mount_top_c"><pose>-0.350 0.01275 0.235 0 0 0</pose>
+    <geometry><box><size>0.016 0.0185 0.016</size></box></geometry></collision>
+  <visual name="handle_mount_bottom_v"><pose>-0.350 0.01275 0.115 0 0 0</pose>
+    <geometry><box><size>0.016 0.0185 0.016</size></box></geometry>
+    <material><ambient>0.58 0.25 0.85 1</ambient><diffuse>0.58 0.25 0.85 1</diffuse></material></visual>
+  <collision name="handle_mount_bottom_c"><pose>-0.350 0.01275 0.115 0 0 0</pose>
+    <geometry><box><size>0.016 0.0185 0.016</size></box></geometry></collision>
+
+  <collision name="door_pane_col">
+    <pose>-0.174 0.005 0.02 0 0 0</pose>
+    <geometry><box><size>0.360 0.005 0.460</size></box></geometry>
+  </collision>
+</link>
+
+<joint name="door_hinge" type="revolute">
+  <parent>base_link</parent>
+  <child>door_link</child>
+  <axis>
+    <xyz>0 0 1</xyz>
+    <!-- UNRESOLVED: the limits allow 0..180 deg of door angle, but the hinge
+         axis (0.174, 0.205) lies inside col_front_right_bezel, so the pane's
+         hinge end always overlaps the frame's boxes near the axis, enters
+         col_right_wall from 136.3 deg (q 0.762; the first overlap, found at
+         0.01 deg steps) and at 180 deg (q 0, the
+         default pose) lies 10.5 mm into col_right_wall, col_front_right_bezel
+         and col_top_front_header. self_collide is false, so Gazebo lets it
+         pass. Past about 136 deg the model is not physical, which is why the
+         door demo stops at 135 deg. Fixing it means moving the hinge outward. -->
+    <limit>
+      <lower>0.0</lower>
+      <upper>3.14159</upper>
+      <effort>5.0</effort>
+      <velocity>2.0</velocity>
+    </limit>
+    <dynamics>
+      <damping>0.5</damping>
+      <friction>0.2</friction>
+    </dynamics>
+  </axis>
+</joint>
+
+    <!-- The turning bar of the D handle: the straight middle part, held by the
+         gripper. It is a rectangular prism (door.HANDLE_BAR_*): its 0.040 m
+         side lies along the approach when the door is closed, so the fingers
+         close across the 0.016 m thickness. It turns freely about its own
+         vertical axis on crank_pivot, so the gripper keeps its orientation
+         while the door swings; the force goes through the pivot, the corners
+         and the arms to the door. Its collision is the only one on this link
+         (the planner's gripper exclusion is "printer:crank_handle"). -->
+    <link name="crank_handle">
+      <pose relative_to="door_link">-0.454 0.016 0.175 0 0 0</pose>
+      <inertial>
+        <mass>0.1</mass>
+        <inertia>
+          <ixx>0.00009</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.00009</iyy><iyz>0</iyz><izz>0.00004</izz>
+        </inertia>
+      </inertial>
+      <visual name="bar_v">
+        <pose>0 0 0 0 0 1.095</pose>
+        <geometry><box><size>0.040 0.016 0.100</size></box></geometry>
+        <material><ambient>0.55 0.80 1.0 1</ambient><diffuse>0.55 0.80 1.0 1</diffuse></material>
+      </visual>
+      <collision name="bar_c">
+        <pose>0 0 0 0 0 1.095</pose>
+        <geometry><box><size>0.040 0.016 0.100</size></box></geometry>
+        <surface><friction><ode><mu>3.0</mu><mu2>3.0</mu2></ode></friction></surface>
+      </collision>
+    </link>
+
+    <joint name="crank_pivot" type="revolute">
+      <parent>door_link</parent>
+      <child>crank_handle</child>
       <axis>
-        <xyz>0 1 0</xyz>
+        <xyz>0 0 1</xyz>
         <limit>
-          <lower>0.0</lower>
-          <upper>0.22</upper>
+          <lower>-6.4</lower>
+          <upper>6.4</upper>
+          <effort>1.0</effort>
+          <velocity>10.0</velocity>
         </limit>
+        <dynamics>
+          <damping>0.002</damping>
+          <friction>0.0</friction>
+        </dynamics>
       </axis>
     </joint>
+
+    <!-- Frames from src/core/door.py (checked by test_door_model). -->
+    <frame name="door_hinge_axis" attached_to="base_link" intrinsic:create_entity="true">
+      <pose>0.174 0.205 0.279 0 0 0</pose>
+    </frame>
+    <frame name="handle_grip" attached_to="door_link" intrinsic:create_entity="true">
+      <pose relative_to="door_link">-0.454 0.016 0.175 0 0 0</pose>
+    </frame>
+    <frame name="aruco_1" attached_to="door_link" intrinsic:create_entity="true">
+      <pose relative_to="door_link">-0.09 0.0075 0.18 -1.570796 -0.000000 3.141593</pose>
+    </frame>
+
   </model>
 </sdf>

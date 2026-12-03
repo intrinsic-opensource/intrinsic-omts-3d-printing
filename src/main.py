@@ -17,7 +17,7 @@
 from collections.abc import Sequence
 
 from absl import app, flags, logging
-from intrinsic.solutions import deployments
+from intrinsic.solutions import deployments, worlds
 
 from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
 from src.core.config import AppConfig, load_app_config
@@ -54,10 +54,25 @@ _SIMULATION_MODE = flags.DEFINE_enum_class(
   SimulationMode,
   "Executive execution mode override: 'reality', 'preview', or 'fast_preview'.",
 )
+_RESET_SIM = flags.DEFINE_boolean(
+  "reset_sim",
+  False,
+  "Bring the simulation to the belief world before the run: Gazebo is reset "
+  "to match the belief world, and the belief world stays as it is. Off by "
+  "default, so a run continues from where the last one left the simulation. "
+  "Ignored on a cluster that is not simulated.",
+)
 _NUM_CYCLES = flags.DEFINE_integer(
   "num_cycles",
   None,
   "Optional override for number of cycles (1 = single, >1 = finite Loop, <=0 = continuous Loop).",
+)
+_OUTFEED_SPOT = flags.DEFINE_integer(
+  "outfeed_spot",
+  0,
+  "Which spot of the config's 'outfeed' line the cycle releases the part at "
+  "(from 0). Ignored when the config has no 'outfeed' section.",
+  lower_bound=0,
 )
 _GRASP_PLANNER = flags.DEFINE_enum_class(
   "grasp_planner",
@@ -74,6 +89,8 @@ def run_machine_tending_pipeline(
   simulation_mode: SimulationMode | None = None,
   num_cycles_override: int | None = None,
   grasp_planner_override: GraspPlannerType | None = None,
+  outfeed_spot: int = 0,
+  reset_sim: bool = False,
 ) -> None:
   """Connects to the solution deployment and executes the machine tending BT.
 
@@ -85,6 +102,10 @@ def run_machine_tending_pipeline(
         >1 = finite bt.Loop, <=0 = continuous bt.Loop).
       grasp_planner_override: Optional grasp planner backend override, taking
         precedence over `config.grasp`.
+      outfeed_spot: Which spot of `config.outfeed` the cycle releases at.
+      reset_sim: Start the run from the belief world, which first resets the
+        simulation to it. Ignored, with a warning, on a cluster that is not
+        simulated.
   """
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",
@@ -159,6 +180,7 @@ def run_machine_tending_pipeline(
     config=config,
     num_cycles_override=num_cycles_override,
     grasp_planner=grasp_planner,
+    outfeed_spot=outfeed_spot,
   )
 
   exec_sim_mode = to_executive_simulation_mode(simulation_mode)
@@ -172,7 +194,15 @@ def run_machine_tending_pipeline(
     num_cycles,
     planner_type.value,
   )
-  solution.executive.run(tree, simulation_mode=exec_sim_mode)
+  run_kwargs = {"simulation_mode": exec_sim_mode}
+  if reset_sim:
+    if solution.is_simulated:
+      # Starting from the belief world resets Gazebo to it first; without a
+      # start state the run goes on in the simulation as it is.
+      run_kwargs["start_from_world_state"] = worlds.EditWorldId.BELIEF
+    else:
+      logging.warning("--reset_sim is ignored: the cluster is not simulated.")
+  solution.executive.run(tree, **run_kwargs)
 
 
 def main(argv: Sequence[str]) -> None:
@@ -193,6 +223,8 @@ def main(argv: Sequence[str]) -> None:
     simulation_mode=_SIMULATION_MODE.value,
     num_cycles_override=_NUM_CYCLES.value,
     grasp_planner_override=_GRASP_PLANNER.value,
+    outfeed_spot=_OUTFEED_SPOT.value,
+    reset_sim=_RESET_SIM.value,
   )
 
 
