@@ -51,7 +51,7 @@ def _key(job: client.JobFile) -> tuple:
 
 
 def _now() -> datetime.datetime:
-  return datetime.datetime.now(datetime.timezone.utc)
+  return datetime.datetime.now(datetime.UTC)
 
 
 @dataclasses.dataclass
@@ -143,7 +143,8 @@ class JobWatcher:
     while not self._stop.is_set():
       try:
         self.poll_once()
-      except Exception:  # The watcher must outlive any single bad job.
+      except Exception as exc:  # The watcher must outlive any single bad job.
+        self.poll_error = f"internal_error: {type(exc).__name__}: {exc}"
         logging.exception("Job watcher poll failed")
       self._stop.wait(self.interval)
 
@@ -185,11 +186,7 @@ class JobWatcher:
       return
     with self._lock:
       record = next(
-        (
-          r
-          for r in self._records
-          if r.key == _key(job)
-        ),
+        (r for r in self._records if r.key == _key(job)),
         None,
       )
       if record is not None and not record.transient:
@@ -227,7 +224,9 @@ class JobWatcher:
       record.folder.mkdir(parents=True, exist_ok=True)
       suffix = ".bgcode" if job.name.lower().endswith(".bgcode") else ".gcode"
       downloaded = record.folder / f"job{suffix}"
-      size = self.printer.download(job.download_path, downloaded, self.max_bytes)
+      size = self.printer.download(
+        job.download_path, downloaded, self.max_bytes
+      )
       record.size = record.size if record.size is not None else size
       digest = hashlib.sha256()
       with open(downloaded, "rb") as stream:
@@ -283,6 +282,10 @@ class JobWatcher:
     except (ValueError, OSError, RuntimeError, UnicodeError, EOFError) as exc:
       record.set(pb.MODEL_FAILED, f"{type(exc).__name__}: {exc}")
       logging.warning("Job %s: %s", job.job_id, record.error)
+    except Exception as exc:  # The file is untrusted: whatever it breaks.
+      # Never leave the job in DOWNLOADING/CONVERTING, or skills wait forever.
+      record.set(pb.MODEL_FAILED, f"{type(exc).__name__}: {exc}")
+      logging.exception("Job %s: unexpected failure", job.job_id)
 
   def _converted_with(self, record: JobRecord) -> JobRecord | None:
     with self._lock:
@@ -301,6 +304,7 @@ class JobWatcher:
   # -- reading ---------------------------------------------------------------
 
   def find(self, job_id: int | None = None) -> JobRecord | None:
+    """The newest record with that job id; the newest record when None."""
     with self._lock:
       records = [
         r for r in self._records if job_id is None or r.job_id == job_id
@@ -308,6 +312,10 @@ class JobWatcher:
       return records[-1] if records else None
 
   def status(self, job_id: int | None = None) -> pb.ModelStatus:
+    """The model's state for a job (the newest when None).
+
+    An unknown id is a 404; with no job seen at all the state is NO_JOB.
+    """
     record = self.find(job_id)
     if record is None:
       if job_id is not None:
@@ -324,6 +332,14 @@ class JobWatcher:
       )
 
   def model_file(self, job_id: int, relative: str) -> Path:
+    """The path of one STL built from a job's G-code, for the HTTP download.
+
+    The STLs are built by this service from the G-code it downloaded from the
+    printer (see `_process`); the printer holds no STL. `relative` must be one
+    of the names in _MODEL_FILE (model.stl, part.stl, supports.stl or
+    by_type/<type>.stl), so a caller cannot name any other file, and the job's
+    model must be READY.
+    """
     if not _MODEL_FILE.fullmatch(relative):
       raise client.ServiceError(404, "not_found", "Unknown model file")
     record = self.find(job_id)

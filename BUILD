@@ -86,6 +86,21 @@ string_flag(
     build_setting_default = "",
 )
 
+# Job commands (pause, resume, stop, continue) on the printer through the
+# service's HTTP and gRPC API are off unless --//:printer_job_commands is set.
+# No skill or behavior tree uses them.
+bool_flag(
+    name = "printer_job_commands",
+    build_setting_default = False,
+)
+
+# The bed temperature (degrees Celsius) below which a finished print is ready to
+# unload. Empty keeps the service's default (30, a placeholder).
+string_flag(
+    name = "printer_unload_bed_max_c",
+    build_setting_default = "",
+)
+
 string_flag(
     name = "printer_username",
     build_setting_default = "",
@@ -219,9 +234,9 @@ alias(
 
 # Printer-tending cell under development on the research branch
 # (research/HANDOFF.md): a Seeed reBot Arm B601-RS on a ground slab, controlled
-# by ICON in simulation, with its pinch gripper, an Orbbec camera under the
-# wrist and OMTS's pose estimator, tending a 3D printer in front of it. Run it
-# with omts_app and configs/rebot/app_config.yaml
+# by ICON in simulation, with its pinch gripper, an Orbbec camera on the wrist
+# and OMTS's pose estimator, tending a Prusa Core One model in front of it. Run
+# it with omts_app and configs/rebot/app_config.yaml
 # (research/REBOT_OMTS_APP.md). The camera, driver and train service instances
 # are omts_solution's.
 # flowstate_ros_bridge streams /tf and /joint_states to ROS 2 (RViz) over
@@ -249,7 +264,9 @@ intrinsic_solution(
         "//models/rebot_ground",
         "//models/printer",
         "//models/rebot_printed_part",
-        # Registers a pose estimator for an installed scene object (step 5g).
+        "//skills/cell:configure_cell_skill",
+        "//skills/grasp:plan_cuboid_grasp_skill",
+        # Registers a pose estimator for an installed scene object.
         "//skills/perception:register_pose_estimator_skill",
         # Creates the printed part in the world from its installed asset (step 5g).
         "@intrinsic-core//intrinsic/world/skills/create_object:create_object_skill",

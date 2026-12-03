@@ -11,9 +11,10 @@ This file records what has been decided and what to do next.
 | Item | Location |
 | --- | --- |
 | Repo | `https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing`, branch `added-rebot-solution` |
-| Research commit | `fbb9606` "Printer unloading viability research", on top of upstream `main` at `48be90d` (#151). Upstream has since been merged in through #156. |
-| Printer design notes | `research/PRINTER_UNLOADING.md` (trimmed 2026-10-22; the full feasibility study, including the SO-101 evaluation, is at commit `6b33ad7`) |
-| Arm comparison (decided) | Summarized in section 6.3; the full comparison (`ARM_SELECTION_REQUEST.md`) is in git history at `b5b4eee` |
+| Research commit | `87a4fb8` "Printer unloading viability research", on top of upstream `main` at `48be90d` (#151). Upstream has since been merged in through #156. |
+| Cluster-native plan | `research/CLUSTER_NATIVE_HANDOFF.md`: where the cell deviates from Intrinsic Core's services-and-skills design, and the steps to close it. C1 (the cell registers its own pose estimator with a skill) is done. |
+| Printer design notes | `research/PRINTER_UNLOADING.md` (trimmed 2026-10-22; the full feasibility study, including the SO-101 evaluation, is at commit `d2501bb`) |
+| Arm comparison (decided) | Summarized in section 6.3; the full comparison (`ARM_SELECTION_REQUEST.md`) is in git history at `6f15cc8` |
 | SO-101 URDF | `research/so101_new_calib.urdf`, from the earlier SO-101 evaluation; superseded by the reBot decision |
 | reBot URDFs | Base for the sim model: [Seeed-Projects/reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim) `urdf/00-arm-rs_asm-v3/urdf/00-arm-rs_asm-v3.urdf` (MIT), which fixes the gripper limits (section 6.2). Originals: [Seeed-Projects/reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm) `Rebot_Arm_description/` (Apache-2.0 / CERN-OHL-W-2.0). |
 | Reference source | `intrinsic-core` checked out at the commit OMTS pins: `INTRINSIC_CORE_COMMIT` in `MODULE.bazel`: `50927e35`, the `20261022.0` release, since #169 (#161 had pinned the untagged commit `c40e02aa`). Check behavior against the pinned commit when it matters. |
@@ -26,7 +27,7 @@ app runs the cell from the wrist camera, finding the part on a Prusa Core One's
 bed, taking it to a drop-off and back. To deploy and run it, see
 [`REBOT_OMTS_APP.md`](REBOT_OMTS_APP.md). The milestone 1 demo
 (`//:rebot_demo`, `REBOT_DEMO.md`) was removed on 2026-10-30, once `omts_app`
-did the same round trip with perception; it is in git history (`42fcafc`).
+did the same round trip with perception; it is in git history (`fd96df6`).
 
 ---
 
@@ -75,7 +76,7 @@ pip; it was installed per-user with `get-pip.py --user`, then
 
 | Decision | Consequence |
 | --- | --- |
-| **Arm: Seeed reBot Arm** | Replaces the SO-101 plan (study section 7, at commit `6b33ad7`). The B601-RS is the working assumption until the variant is confirmed. |
+| **Arm: Seeed reBot Arm** | Replaces the SO-101 plan (study section 7, at commit `d2501bb`). The B601-RS is the working assumption until the variant is confirmed. |
 | **ICON support for the reBot is expected from Intrinsic Core** | Hardware only, likely for the B601-RS. This project does not write or validate a driver; the community-driver risks (section 6.3) apply only if that changes. The simulation model is ours to build. |
 | **Target compute: NVIDIA Jetson (Orin or Thor)** | ARM64 support is expected. Seeed sells reBot kits bundled with Jetson Orin or Thor. |
 | **Simulation first** | Hardware waits for ICON support for the arm. All milestone 1 work runs in Gazebo (`--operation_mode=sim`). |
@@ -522,7 +523,7 @@ A→B→A cycles in 71 s, and Gazebo has the part back at A, flat, within 1 mm.
 * The tree excludes the part against whatever it rests on at each end: the
   ground at A, the printer at B (`_SUPPORT_OBJECTS` in
   `src/behaviors/rebot_pick_place.py`).
-* The printer replaces the wall obstacle from `be64fe5`, whose placement was
+* The printer replaces the wall obstacle from `1c9db21`, whose placement was
   inside it; the wall model and placement are removed.
 * **Demo:** deploy and run as in [`REBOT_DEMO.md`](REBOT_DEMO.md): the reBot
   carries the part from behind it into the printer and back.
@@ -2010,7 +2011,7 @@ hardware support once it exists.**
 ### 6.3 Getting a non-UR arm into ICON, and fallback arms
 
 From the arm comparison done before the reBot was chosen (removed
-2026-10-30; the full comparison is in git history at `b5b4eee`). It matters
+2026-10-30; the full comparison is in git history at `6f15cc8`). It matters
 again if ICON support for the reBot does not materialize or another arm is considered.
 
 * **The path for a third-party arm.** ICON accepts a non-UR arm through its
@@ -2061,38 +2062,6 @@ Check these before building on them.
   (`tools/calibration/sample_calibration_poses.py` still sets
   `camera = None`). The study avoids it by reading the printer's camera
   directly.
-* **Mock vs. a real PrusaLink (2026-11-12).** The mock now follows the OpenAPI
-  spec for upload (Overwrite, 409 on a running job, folders, POST/HEAD/GET on
-  files), version, info, storage and errors. Still unchecked on a real
-  printer: the `refs.download` path form, the Digest realm, whether
-  `FINISHED` accepts a new job before it is cleared, 8.3 short `file.name`,
-  and the status/job bodies in `FINISHED` (does `job` stay present?).
-* **The service pulling a job's G-code from a real printer (section 5f).** To check
-  on the Core One, once, with a job running:
-  * that `GET /api/v1/job` lists `file.refs.download` and the path serves the
-    file (Prusa's spec gives `/api/files/local/<name>/raw`; the file `GET`
-    returns metadata only), and on which firmware versions;
-  * that the downloaded bytes equal what the slicer sent (compare SHA-256 with
-    the exported file);
-  * how soon after the job starts the file can be downloaded;
-  * what happens when the job was started from USB or from the printer's
-    own storage, and whether the file is still there after the print;
-  * that a real `.bgcode` decodes (only slicer 2.9.7 output has been tried;
-    the printer might store or serve a different encoding);
-  * whether the Digest login the service already uses also covers the
-    download.
-* **PrusaSlicer 3.x output.** Read from source only (3.0.0-alpha14); no 3.x
-  build was made or run. Slicing a model with it and running
-  `gcode_to_stl` is the check, deliberately not done yet.
-* **A real printer behind the cluster.** The `--//:printer_url` route (real
-  Digest login, a printer on another machine) was built and unit-tested but
-  never run against hardware. Neither was a password delivered as a secret
-  (`password_env` has no path into the cluster; the flag writes it into the
-  solution config).
-* **Large jobs through the cluster.** Only a 600 KB job was pulled; the service
-  limit is 256 MiB and the STL is about 55 times the G-code size.
-* **Several objects, or one model made of several bodies (section 5f).** The
-  tools do not separate them: one compound for the whole job.
 
 ---
 
@@ -2114,11 +2083,3 @@ Check these before building on them.
   (`https://claude.ai/code/artifact/3ea4bddf-2151-46ba-b2d6-65779142ea43`),
   with only two sections filled in. The Markdown study replaces it; it can be
   deleted.
-* **Slicer lab (outside the repo):** `~/omts-slicer-lab/` on the author's
-  machine holds a Docker build of PrusaSlicer 2.9.7 (`ps297/`), a browser GUI
-  (`gui.sh`, then http://localhost:6080/vnc.html), a CLI wrapper (`run.sh`),
-  and the sample jobs used for section 5f (`out/`, `toolpaths/`). Not tracked;
-  rebuild from the `version_2.9.7` tag if needed. Test fixtures derived from it
-  are in `tests/unit/testdata/prusaslicer_2_9_7_part.{gcode,bgcode}`. The
-  slicer-hook leftovers there (`caps*`, `hook_out`, `hook.sh`,
-  `inspect_capture.py`, logs) were deleted on 2026-11-13.

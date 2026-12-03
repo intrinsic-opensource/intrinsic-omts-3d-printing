@@ -14,6 +14,9 @@
 
 """A's frames: the app's maths equals the research tool's."""
 
+import math
+
+import numpy as np
 from absl.testing import absltest
 
 from research.tools import a_frames, cell
@@ -26,6 +29,31 @@ def _same_rotation(q, r):
   """Quaternions equal up to sign."""
   dot = sum(a * b for a, b in zip(q, r, strict=True))
   return abs(abs(dot) - 1.0) < 1e-9
+
+
+def _matrix(q):
+  """Rotation matrix of a quaternion (x, y, z, w)."""
+  x, y, z, w = q
+  return np.array(
+    [
+      [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ]
+  )
+
+
+def _rotation(axis, angle):
+  a = np.array(axis, float) / np.linalg.norm(axis)
+  k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+  return np.eye(3) + math.sin(angle) * k + (1 - math.cos(angle)) * k @ k
+
+
+_AXES = (
+  (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, -1, 0), (1, 0, -1),
+  (0, 1, -1), (1, 1, 1), (1, -1, 1), (-1, -1, 1), (2, -3, 1),
+)  # fmt: skip
+_ANGLES = (0.0, 0.3, math.pi / 2, 2.0, math.pi, math.pi - 1e-9, -2.5)
 
 
 class DropOffTest(absltest.TestCase):
@@ -72,6 +100,36 @@ class DropOffTest(absltest.TestCase):
     self.assertAlmostEqual(back, drop_off.PRE_PLACE_BACK)
     self.assertAlmostEqual(above[2] - pre[2], drop_off.APPROACH_UP)
     self.assertEqual(above[:2], pre[:2])
+
+  def test_quaternion_reproduces_the_rotation_including_half_turns(self):
+    # A half turn has w = 0, where the matrix's antisymmetric part vanishes and
+    # with it the sign of each component.
+    for axis in _AXES:
+      for angle in _ANGLES:
+        r = _rotation(axis, angle)
+        matrix = tuple(tuple(float(v) for v in row) for row in r)
+        for quat in (drop_off._quaternion(matrix), cell.quat(r)):
+          msg = f"axis {axis}, angle {angle}"
+          np.testing.assert_allclose(_matrix(quat), r, atol=1e-9, err_msg=msg)
+          self.assertGreaterEqual(quat[3], 0.0, msg)
+          self.assertAlmostEqual(float(np.linalg.norm(quat)), 1.0, msg=msg)
+
+  def test_frames_orientation_is_the_composed_rotation_at_any_bearing(self):
+    # With no tilt and a negative bearing the rotation is a half turn, and
+    # `_quaternion` used to return a wrong frame for it (the signs were lost).
+    down = np.diag([1.0, -1.0, -1.0])
+    for tilt in (0.0, 45.0, 75.0):
+      pitch = _rotation((0, 1, 0), math.radians(tilt))
+      for bearing in range(-180, 181, 15):
+        expected = _rotation((0, 0, 1), math.radians(bearing)) @ down @ pitch
+        frames = drop_off.drop_off_frames(tilt, 0.55, float(bearing), 0.015)
+        for name, (_, quaternion) in frames.items():
+          np.testing.assert_allclose(
+            _matrix(quaternion),
+            expected,
+            atol=1e-9,
+            err_msg=f"{name}, tilt {tilt}, bearing {bearing}",
+          )
 
 
 if __name__ == "__main__":

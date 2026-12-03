@@ -3,7 +3,7 @@
 Goal: while a print runs, know what it deposits (shape, supports, bed
 position), to train a pose model for the finished part. The printer is the only
 part guaranteed to be in the system, so everything starts from what the printer
-receives. Plan and status: `research/HANDOFF.md`, section 5f.
+receives. Plan and status: `research/PRINTER_SERVICE_HANDOFF.md`.
 
 | Tool | Target | What it does |
 | :--- | :--- | :--- |
@@ -14,7 +14,7 @@ receives. Plan and status: `research/HANDOFF.md`, section 5f.
 ## The flow
 
 ```
- you (curl or a slicer)
+ you (curl, or any sender of G-code)
    │ PUT file, Print-After-Upload                                      A: separate
    ▼                                                                      machine
  PRINTER  (tools/mock_printer, or a real PrusaLink printer)
@@ -71,25 +71,26 @@ each per refresh; the first run builds the tool):
 bazel run //tools/printer:printer_skills -- --address=localhost:17080 --mode=monitor
 ```
 
-**Terminal 4: send the job.** This is the file the slicer would send; the
-original G-code stays where it is and is only read:
+**Terminal 4: send the job.** Any G-code or bgcode works; the
+original file stays where it is and is only read. This one is a test fixture:
 
 ```bash
-F=$HOME/omts-slicer-lab/out/warrior_mod_0.4n_0.2mm_PLA_COREONEL_18m.bgcode
+F=tests/unit/testdata/prusaslicer_2_9_7_part.bgcode   # from the repo root
 curl --digest -u maker:mock-only -sS -w "HTTP %{http_code}\n" -X PUT \
   -H 'Print-After-Upload: ?1' -H 'Overwrite: ?1' -T "$F" \
-  http://localhost:18081/api/v1/files/local/warrior.bgcode
+  http://localhost:18081/api/v1/files/local/part.bgcode
 ```
 
 Expect `HTTP 201`. What you see, within a few seconds:
 
-1. Terminal 1: `PRINTING`, job 1, the progress bar moving for 60 s, then
-   `FINISHED`, the bed cooling from 60 to 24 °C over 60 s.
+1. Terminal 1: `PRINTING`, job 1, the progress bar moving for 7 s, then
+   `FINISHED`, the bed cooling from 60 to 24 °C over 7 s.
 2. Terminal 3, `read_job_model`: `DOWNLOADING`, `CONVERTING` (about 5 s), then
    `MODEL_READY` with the STL path (`MODEL_READY` is the signal for the next
    process to start). `read_printer_status`: `WAITING_FOR_PRINT` while it
-   prints, `WAITING_FOR_COOLING` after `FINISHED` above 30 °C, and
-   `READY_TO_UNLOAD` once it is below 30 °C (the signal to unload).
+   prints, `WAITING_FOR_COOLING` after `FINISHED` above the unload temperature (30 °C
+   unless the service is configured otherwise), and `READY_TO_UNLOAD` once it
+   is below it (the signal to unload).
 
 **Where the model is.** In the service's container,
 `/tmp/prusalink/jobs/1_warrior.bgcode/compound.stl`, and served to you:
@@ -197,3 +198,27 @@ volume.
   would need clustering of the toolpaths by connectivity; not built.
 * Brim, skirt and purge lines are in the G-code (and in `by_type/`), but the
   purge line is excluded from the compound by default.
+
+## After a reboot
+
+The cluster (k3s) and Docker start by themselves and the deployed solution
+comes back (about 5 minutes; wait until `kubectl get pods -A` shows no
+`0/1`). Jobs the service had converted are lost (its storage is in the pod).
+The mock and the monitor are not services: start them again.
+
+| Terminal | Folder | Command |
+| --- | --- | --- |
+| 1 | `~/gits/intrinsic-omts` | `python3 tools/mock_printer/mock_printer.py` (leave open, live screen) |
+| 2 | `~/gits/intrinsic-omts` | `bazel run //tools/printer:printer_skills -- --address=localhost:17080 --mode=monitor` |
+
+Checks, in order: `kubectl get pods -A | grep -v Running` shows nothing
+(except the header); `curl -s localhost:17080/ext/services/prusalink/healthz`
+answers `"route": "mock"` and a `printer_url` once terminal 1 is up (a few
+seconds); the monitor shows `IDLE`, `NO_JOB`. Then send a job (the curl
+step above); terminal 1 shows the upload and `PRINTING`, the monitor goes `WAITING_FOR_PRINT` -> `READY_TO_UNLOAD` and `MODEL_READY`.
+
+Redeploy only if the cluster was reset or the code changed:
+`bazel run //:rebot_solution -c opt -- --address=localhost:17080`.
+If a skill call hangs with no output, the Executive is stuck (it spins at
+~1 CPU and logs nothing): `kubectl rollout restart deploy/executive -n
+app-intrinsic-app-chart`.

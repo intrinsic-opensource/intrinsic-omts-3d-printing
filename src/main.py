@@ -17,7 +17,7 @@
 from collections.abc import Sequence
 
 from absl import app, flags, logging
-from intrinsic.solutions import deployments
+from intrinsic.solutions import deployments, worlds
 
 from src import printed_part
 from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
@@ -55,6 +55,14 @@ _SIMULATION_MODE = flags.DEFINE_enum_class(
   SimulationMode,
   "Executive execution mode override: 'reality', 'preview', or 'fast_preview'.",
 )
+_RESET_SIM = flags.DEFINE_boolean(
+  "reset_sim",
+  False,
+  "Bring the simulation to the belief world before the run: Gazebo is reset "
+  "to match the belief world, and the belief world stays as it is. Off by "
+  "default, so a run continues from where the last one left the simulation. "
+  "Ignored on a cluster that is not simulated.",
+)
 _NUM_CYCLES = flags.DEFINE_integer(
   "num_cycles",
   None,
@@ -90,6 +98,7 @@ def run_machine_tending_pipeline(
   grasp_planner_override: GraspPlannerType | None = None,
   wait_for_print: bool = False,
   after_job_id: int | None = None,
+  reset_sim: bool = False,
 ) -> None:
   """Connects to the solution deployment and executes the machine tending BT.
 
@@ -104,6 +113,9 @@ def run_machine_tending_pipeline(
       wait_for_print: Run the print phase first (`src/printed_part.py`): the
         cycle then runs for the part the printer's job names.
       after_job_id: With `wait_for_print`, ignore printer jobs up to this id.
+      reset_sim: Start the run from the belief world, which first resets the
+        simulation to it. Ignored, with a warning, on a cluster that is not
+        simulated.
   """
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",
@@ -195,7 +207,16 @@ def run_machine_tending_pipeline(
     num_cycles,
     planner_type.value,
   )
-  solution.executive.run(tree, simulation_mode=exec_sim_mode, **run_options)
+  run_kwargs: dict = {"simulation_mode": exec_sim_mode, **run_options}
+  if reset_sim:
+    if solution.is_simulated:
+      # Starting from the belief world resets Gazebo to it first; without a
+      # start state the run goes on in the simulation as it is. (With
+      # --wait_for_print the print phase has already asked for the same.)
+      run_kwargs["start_from_world_state"] = worlds.EditWorldId.BELIEF
+    else:
+      logging.warning("--reset_sim is ignored: the cluster is not simulated.")
+  solution.executive.run(tree, **run_kwargs)
 
 
 def main(argv: Sequence[str]) -> None:
@@ -218,6 +239,7 @@ def main(argv: Sequence[str]) -> None:
     grasp_planner_override=_GRASP_PLANNER.value,
     wait_for_print=_WAIT_FOR_PRINT.value,
     after_job_id=_AFTER_JOB_ID.value,
+    reset_sim=_RESET_SIM.value,
   )
 
 

@@ -50,10 +50,10 @@ bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 --reset
 
 # Run the machine-tending app against a running deployment
 bazel run //src:omts_app -- --address=localhost:17080 --config=configs/omts/app_config.yaml \
-  [--num_cycles=N] [--simulation_mode=fast_preview]
+  [--num_cycles=N] [--simulation_mode=fast_preview] [--reset_sim]
 ```
 
-The pose estimator must be registered (`//tools/pose_estimation:register_using_train_service`, see README §5.3) before `omts_app` can do vision-guided picks. Other operational tools (jogging, gripper, machine I/O, calibration, `inspect_world`) are listed in `tools/README.md`.
+The pose estimator must be registered before `omts_app` can do vision-guided picks (`//tools/pose_estimation:register_using_train_service`, see README §5.3). The reBot cell registers it itself: its config has a `vision.registration` section, which makes the tree call the `ai.omts.register_pose_estimator` skill (`skills/perception/`) once, before the cycles and before the arm moves. Other operational tools (jogging, gripper, machine I/O, calibration, `inspect_world`) are listed in `tools/README.md`.
 
 CI runs `bazel build --nobuild //...` (analysis only, since full compile does not fit on a GitHub runner) plus `bazel test //tests/...`. Analysis catches stale `@intrinsic-core` labels and missing deps, so run it locally after changing BUILD files or bumping Intrinsic Core.
 
@@ -87,6 +87,10 @@ Layers in `src/`:
 ### Configs
 
 `configs/<cell>/app_config.yaml` holds runtime parameters. `*.updates.pbtxt` files are `ObjectWorldUpdates` (attachments, base alignment, named frames like `view`, `machine_approach`, `vise_pre_place`). `*.textproto` files are service configs. `tests/unit/test_world_configs` schema-validates all `.pbtxt`/`.textproto` under `configs/`, so new config files get checked automatically. `//tools/jogging:store_frame` rewrites `scene.updates.pbtxt` in place.
+
+## Commits
+
+Sign off every commit with `git commit -s`. The DCO check blocks PRs unless each non-merge commit has a `Signed-off-by` line matching its author's name and email, so check that `git config user.name` and `user.email` match the identity you want on the commit. Don't sign off a commit on behalf of another author without their agreement.
 
 ## CI escape hatch
 

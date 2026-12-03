@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""A's frames: where the cycle sets the part down on the ground (step 5g).
+"""A's frames: where the cycle sets the part down on the ground.
 
 The reBot cell has no machine, so the load and unload steps set the part down at
 A, on the ground behind the robot, and pick it up again. A is three world frames
@@ -20,8 +20,8 @@ A, on the ground behind the robot, and pick it up again. A is three world frames
 height, `pre_place_vise` is 8 cm back along the approach and `machine_approach`
 10 cm above that. They depend on the part's height, so a printed part of another
 height needs them moved. This is `research/tools/a_frames.py`'s maths without
-numpy (a test keeps them equal), so the app can compute them. Nothing here
-imports `intrinsic.*`.
+numpy (a test keeps them equal), so the `ai.omts.configure_cell` skill
+(`skills/cell/`) can compute them. Nothing here imports `intrinsic.*`.
 """
 
 import math
@@ -44,18 +44,39 @@ def _matmul(a: _Matrix, b: _Matrix) -> _Matrix:
 
 
 def _quaternion(r: _Matrix) -> Quaternion:
-  """Quaternion (x, y, z, w) of a rotation matrix, with the sign convention
-  of `research/tools/cell.py`."""
-  w = math.sqrt(max(0.0, 1 + r[0][0] + r[1][1] + r[2][2])) / 2
-  x = math.copysign(
-    math.sqrt(max(0.0, 1 + r[0][0] - r[1][1] - r[2][2])) / 2, r[2][1] - r[1][2]
-  )
-  y = math.copysign(
-    math.sqrt(max(0.0, 1 - r[0][0] + r[1][1] - r[2][2])) / 2, r[0][2] - r[2][0]
-  )
-  z = math.copysign(
-    math.sqrt(max(0.0, 1 - r[0][0] - r[1][1] + r[2][2])) / 2, r[1][0] - r[0][1]
-  )
+  """Quaternion (x, y, z, w) of a rotation matrix, with w >= 0.
+
+  Shepperd's method: it works from the largest of the trace and the diagonal
+  terms, so it stays accurate for a half turn (w = 0), where the antisymmetric
+  part of the matrix, and with it the sign of each component, vanishes.
+  """
+  trace = r[0][0] + r[1][1] + r[2][2]
+  if trace > 0.0:
+    s = 2.0 * math.sqrt(1.0 + trace)
+    w = s / 4
+    x = (r[2][1] - r[1][2]) / s
+    y = (r[0][2] - r[2][0]) / s
+    z = (r[1][0] - r[0][1]) / s
+  elif r[0][0] >= r[1][1] and r[0][0] >= r[2][2]:
+    s = 2.0 * math.sqrt(1.0 + r[0][0] - r[1][1] - r[2][2])
+    w = (r[2][1] - r[1][2]) / s
+    x = s / 4
+    y = (r[0][1] + r[1][0]) / s
+    z = (r[0][2] + r[2][0]) / s
+  elif r[1][1] >= r[2][2]:
+    s = 2.0 * math.sqrt(1.0 + r[1][1] - r[0][0] - r[2][2])
+    w = (r[0][2] - r[2][0]) / s
+    x = (r[0][1] + r[1][0]) / s
+    y = s / 4
+    z = (r[1][2] + r[2][1]) / s
+  else:
+    s = 2.0 * math.sqrt(1.0 + r[2][2] - r[0][0] - r[1][1])
+    w = (r[1][0] - r[0][1]) / s
+    x = (r[0][2] + r[2][0]) / s
+    y = (r[1][2] + r[2][1]) / s
+    z = s / 4
+  if w < 0.0:
+    x, y, z, w = -x, -y, -z, -w
   return (x, y, z, w)
 
 

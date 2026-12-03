@@ -73,6 +73,27 @@ class DiscoveryTest(absltest.TestCase):
     for handler in (Real, Plain):
       self.assertIsNone(self.locator(self.serve(handler=handler)).current())
 
+  def test_a_server_that_is_not_http_is_not_the_mock(self):
+    import socket
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(5)
+    self.addCleanup(listener.close)
+
+    def garbage():
+      while True:
+        try:
+          connection, _ = listener.accept()
+        except OSError:
+          return
+        connection.sendall(b"not http at all\r\n\r\n")
+        connection.close()
+
+    threading.Thread(target=garbage, daemon=True).start()
+    port = listener.getsockname()[1]
+    self.assertIsNone(self.locator(port).current())  # and does not raise
+
   def test_forget_looks_again(self):
     port = self.serve(mock_printer=True)
     locator = self.locator(port)
@@ -105,7 +126,9 @@ class DiscoveryTest(absltest.TestCase):
         "eth0\t002A0A0A\t00000000\t0001\n"
       )
       self.assertEqual(discovery.default_gateway(str(table)), "10.10.42.1")
-      table.write_text("Iface\tDestination\tGateway\neth0\t002A0A0A\t00000000\n")
+      table.write_text(
+        "Iface\tDestination\tGateway\neth0\t002A0A0A\t00000000\n"
+      )
       self.assertIsNone(discovery.default_gateway(str(table)))
     self.assertIsNone(discovery.default_gateway("/nonexistent"))
 

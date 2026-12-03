@@ -14,7 +14,7 @@
 
 """Skill: register a pose estimator for an installed scene-object asset.
 
-Step 5g (research/HANDOFF.md). The skill declares the services it uses as
+Step C1 (research/CLUSTER_NATIVE_HANDOFF.md). The skill declares the services it uses as
 `ResolvedDependency` fields of its parameters, as intrinsic-core's
 `estimate_pose_multi_view` and `create_object` do, so it needs no equipment
 manifest and no SDK allowlist entry. It reads the scene object of the installed
