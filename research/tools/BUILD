@@ -138,6 +138,7 @@ py_binary(
         ":configure_cell",
         "//src:omts_app",
         "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
 

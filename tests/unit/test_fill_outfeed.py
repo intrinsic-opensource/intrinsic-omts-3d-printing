@@ -41,6 +41,10 @@ class FillOutfeedTest(absltest.TestCase):
         fill_outfeed.configure_cell, "check_cell", return_value=[]
       )
     )
+    self.connect = self.enter_context(
+      mock.patch.object(fill_outfeed.deployments, "connect")
+    )
+    self.connect.return_value.is_simulated = True
     self.out = self.create_tempdir().full_path
 
   def _main(self, *argv):
@@ -78,9 +82,12 @@ class FillOutfeedTest(absltest.TestCase):
     self.assertEqual(self.run_cycle.call_count, 2)
     message = "".join(c.args[0] for c in stderr.write.call_args_list)
     self.assertIn("STOPPED at spot 1", message)
+    self.assertIn("--address localhost:17080", message)
+    self.assertIn("--outfeed_count", message)
     self.assertIn(
       "--first_spot 1 --parts test_cuboid_40x40x40 test_benchy", message
     )
+    self.assertNotIn(" --reset", message.split("\n  bazel run")[1])
 
   def test_the_checks_run_once_per_part_height_and_not_before_every_part(self):
     # Heights: the default part and the lying cylinder share 15 mm, the cube 20.
@@ -116,10 +123,20 @@ class FillOutfeedTest(absltest.TestCase):
     self._main("--parts", "rebot_printed_part", "--skip_checks")
     self.checks.assert_not_called()
 
-  def test_a_reset_also_checks_the_default_targets_height(self):
+  def test_a_reset_puts_the_first_part_on_the_bed_not_the_default(self):
     self._main("--parts", "test_benchy", "--reset")
+    reset = self.configure.call_args_list[0].args[0]
+    self.assertEqual(reset[reset.index("--target") + 1], "test_benchy")
     half_heights = sorted(c.args[2] for c in self.checks.call_args_list)
-    self.assertEqual(half_heights, [0.015, 0.024])
+    self.assertEqual(half_heights, [0.024])
+
+  def test_a_cluster_that_is_not_simulated_is_refused_before_any_check(self):
+    self.connect.return_value.is_simulated = False
+    with mock.patch("sys.stderr"):
+      self.assertEqual(self._main("--parts", "rebot_printed_part"), 2)
+    self.checks.assert_not_called()
+    self.configure.assert_not_called()
+    self.run_cycle.assert_not_called()
 
   def test_a_failed_configure_stops_before_the_cycle(self):
     self.configure.side_effect = SystemExit("not written: checks failed")
@@ -134,7 +151,6 @@ class FillOutfeedTest(absltest.TestCase):
     self._main("--parts", "rebot_printed_part", "--reset")
     first = self.configure.call_args_list[0].args[0]
     self.assertNotIn("--keep_parked", first)
-    self.assertNotIn("--target", first)
 
   def test_layout_and_count_are_passed_on(self):
     self._main("--parts", "rebot_printed_part", "--outfeed_layout", "arc")

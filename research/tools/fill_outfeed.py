@@ -30,23 +30,24 @@ arm is idle only for the cluster calls between two cycles.
   bazel run //research/tools:fill_outfeed -- --outfeed_layout arc \
     --parts rebot_printed_part test_cuboid_40x40x40 test_benchy
 
-To go on after a failure, once the part is back where it was (a reset with
-`configure_cell --apply` parks everything), pass --first_spot with the parts
-that are left.
+After a failure it prints the command that goes on from the part that failed
+(the same layout and count, --first_spot and the parts left, without --reset).
 """
 
 import argparse
+import shlex
 import sys
 import time
 from pathlib import Path
+
+from intrinsic.solutions import deployments
 
 from research.tools import cell, configure_cell
 from src import main as omts_main
 from src.core.config import load_app_config
 
 # Parts that fill the line: at least MIN_PART_HEIGHT_M tall and found by the pose
-# estimator on the bed (research/HANDOFF.md, sections 4a and 5e). The default
-# part is first because it is on the bed after a reset.
+# estimator on the bed (research/HANDOFF.md, sections 4a and 5e).
 DEFAULT_PARTS = (
   "rebot_printed_part",
   "test_cuboid_40x40x40",
@@ -85,18 +86,16 @@ def _check(parts, library, first_spot: int, count: int) -> list[str]:
   return problems
 
 
-def _offline_checks(parts, library, layout: str, count: int, reset: bool):
-  """configure_cell's offline checks, once for each distinct part height: the
-  parts' and, after a reset, the default target's. Prints the failures and
-  returns them."""
+def _offline_checks(parts, library, layout: str, count: int):
+  """configure_cell's offline checks, once for each distinct part height.
+  Prints the failures and returns them."""
   params = cell.parameters()
   distance = params["printer_distance_m"]
   offset = tuple(params["camera_offset_m"])
   spots = configure_cell._outfeed_spots(
     configure_cell.outfeed_settings_for(params, layout, count)
   )
-  names = list(parts) + ([params["target"]] if reset else [])
-  heights = sorted({configure_cell.half_height_of(library[n]) for n in names})
+  heights = sorted({configure_cell.half_height_of(library[n]) for n in parts})
   failed = []
   for half_height in heights:
     print(f"=== offline checks, part half height {half_height * 1000:.0f} mm")
@@ -127,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument(
     "--reset",
     action="store_true",
-    help="first park every part and put the default part on the bed "
+    help="first park every part and put the first of --parts on the bed "
     "(clears the line)",
   )
   parser.add_argument("--outfeed_layout", choices=("line", "arc"), default=None)
@@ -145,6 +144,17 @@ def main(argv: list[str] | None = None) -> int:
   )
   args = parser.parse_args(argv)
 
+  # Refuse a real cell before the offline checks (configure_cell --apply
+  # rewrites the belief world, and refuses too, but with a SystemExit that the
+  # loop below would report as a stopped cycle).
+  if not deployments.connect(address=args.address).is_simulated:
+    print(
+      f"{args.address} is not a simulation: fill_outfeed rewrites the belief "
+      "world with the simulated cell's parts and frames.",
+      file=sys.stderr,
+    )
+    return 2
+
   settings = cell.parameters()["outfeed"]
   layout = args.outfeed_layout or settings["layout"]
   count = args.outfeed_count or int(settings["count"])
@@ -155,9 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
   if not args.skip_checks:
-    failed = _offline_checks(
-      args.parts, cell.targets(), layout, count, args.reset
-    )
+    failed = _offline_checks(args.parts, cell.targets(), layout, count)
     if failed and not args.force:
       return 2
 
@@ -174,8 +182,11 @@ def main(argv: list[str] | None = None) -> int:
   index = 0
   try:
     if args.reset:
+      # The first part goes on the bed here, so that no other part is.
       print(f"=== reset: every part parked, {layout} x {count}")
-      configure_cell.main(["--out", str(args.out / "reset")] + common)
+      configure_cell.main(
+        ["--out", str(args.out / "reset"), "--target", args.parts[0]] + common
+      )
     for index, part in enumerate(args.parts):
       spot = args.first_spot + index
       print(f"=== spot {spot}: {part}")
@@ -197,12 +208,19 @@ def main(argv: list[str] | None = None) -> int:
       )
   except (Exception, SystemExit) as exc:
     left = args.parts[index:]
+    resume = [
+      "bazel run //research/tools:fill_outfeed --",
+      f"--address {shlex.quote(args.address)}",
+      f"--outfeed_layout {layout}",
+      f"--outfeed_count {count}",
+      f"--first_spot {args.first_spot + index}",
+      "--parts " + " ".join(left),
+    ]
     print(
       f"STOPPED at spot {args.first_spot + index}: "
       f"{type(exc).__name__}: {exc}\n"
-      "The part is on the bed or in the gripper. Reset with `configure_cell "
-      "--apply` (this clears the line), or put it back, then go on with "
-      f"--first_spot {args.first_spot + index} --parts {' '.join(left)}",
+      "The part is on the bed or in the gripper. To go on from it, without "
+      "--reset (the parts already in the line stay):\n  " + " ".join(resume),
       file=sys.stderr,
     )
     return 1
