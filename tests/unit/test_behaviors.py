@@ -733,6 +733,21 @@ class BehaviorsTest(absltest.TestCase):
           outfeed_spot=spot,
         )
 
+  def test_several_cycles_with_an_outfeed_are_refused(self):
+    config = load_app_config("configs/rebot/app_config.yaml")
+    assert config.outfeed is not None
+    for num_cycles in (0, 2, 3):
+      with self.assertRaisesRegex(ValueError, "num_cycles"):
+        build_machine_tending_behavior_tree(
+          robot=self.robot,
+          gripper=self.gripper,
+          machine=None,
+          vision=self.vision,
+          infeed_strategy=self.infeed_strategy,
+          config=config,
+          num_cycles_override=num_cycles,
+        )
+
   def test_registration_runs_once_before_the_cycles_and_any_motion(self):
     self.vision.build_registration_task.return_value = bt.Sequence(
       name="0. Register Pose Estimator", children=[]
