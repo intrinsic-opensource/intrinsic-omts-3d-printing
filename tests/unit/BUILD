@@ -516,6 +516,18 @@ py_test(
 )
 
 py_test(
+    name = "test_create_printed_part",
+    srcs = ["test_create_printed_part.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/behaviors:create_printed_part",
+        "//src/core:config",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+    ],
+)
+
+py_test(
     name = "test_printed_part",
     srcs = ["test_printed_part.py"],
     data = ["//configs:all_configs"],

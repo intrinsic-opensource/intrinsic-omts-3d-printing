@@ -94,6 +94,7 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(config.printer.printer_service_name, "prusalink")
     self.assertEqual(config.printer.workpiece_name, "printed_part")
     self.assertEqual(config.printer.bed_frame, "bed_top")
+    self.assertEqual(config.printer.bed_coordinates_frame, "bed_coordinates")
     self.assertEqual(
       config.printer.clear_objects, ("printed_part", "rebot_printed_part")
     )

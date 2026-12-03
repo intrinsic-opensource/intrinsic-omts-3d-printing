@@ -44,6 +44,10 @@ class PrintedTarget:
   confidence_threshold: float
   size_m: tuple[float, float, float]
   lying: bool
+  # The part's axes are the printer's bed coordinates (a mesh from a job's
+  # G-code), not the world's: it is created on the bed-coordinates frame, which
+  # turns with the printer.
+  in_bed_coordinates: bool = False
 
 
 def file_stem(file_name: str) -> str:
@@ -98,6 +102,7 @@ def target_for_file(targets: dict[str, dict], file_name: str) -> PrintedTarget:
     confidence_threshold=float(entry["confidence_threshold"]),
     size_m=tuple(float(v) for v in entry["size_m"]),
     lying=bool(entry.get("lying", False)),
+    in_bed_coordinates=bool(entry.get("in_bed_coordinates", False)),
   )
 
 

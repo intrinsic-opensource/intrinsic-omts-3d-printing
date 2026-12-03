@@ -77,3 +77,35 @@ updates {
     }
   }
 }
+
+# The bed in its own coordinates, as the printer's G-code and a mesh built from
+# it use them: x to the right, y to the back, so the front is -y. The printer
+# model's front is +Y, so these axes are the model's turned 180 deg about z (-90
+# deg in the world, with the printer's +90). A part whose axes are the bed's
+# (a printed job's mesh) created from this frame faces the way it was printed:
+# a figurine printed facing the front faces the robot.
+updates {
+  create_frame {
+    new_frame_name: "bed_coordinates"
+    parent_t_new_frame {
+      position {
+        x: 0.006413
+        y: 0.0295
+        z: 0.143435
+      }
+      orientation {
+        x: 0
+        y: 0
+        z: 1
+        w: 0
+      }
+    }
+    parent_object_with_filter {
+      reference {
+        by_name {
+          object_name: "printer"
+        }
+      }
+    }
+  }
+}

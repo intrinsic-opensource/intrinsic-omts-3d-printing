@@ -54,6 +54,27 @@ class PrintedTargetsTest(absltest.TestCase):
     with self.assertRaises(printed_targets.UnknownPrintedFileError):
       printed_targets.target_for_file(_TARGETS, "test_cylinder_30x60.bgcode")
 
+  def test_a_target_is_in_bed_coordinates_only_when_it_says_so(self):
+    targets = {
+      **_TARGETS,
+      "snail": {
+        "size_m": [0.0378, 0.1, 0.0746],
+        "in_bed_coordinates": True,
+        "pose_estimator_id": "ai.intrinsic.snail",
+        "confidence_threshold": 0.25,
+      },
+    }
+    self.assertTrue(
+      printed_targets.target_for_file(
+        targets, "snail.bgcode"
+      ).in_bed_coordinates
+    )
+    self.assertFalse(
+      printed_targets.target_for_file(
+        targets, "test_benchy.bgcode"
+      ).in_bed_coordinates
+    )
+
   def test_file_pattern_matches_what_the_mapping_matches(self):
     import re
 

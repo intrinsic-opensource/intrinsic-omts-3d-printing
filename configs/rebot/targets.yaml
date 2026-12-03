@@ -7,6 +7,12 @@
 # confidence_threshold: SAM 3's threshold for the prompt "object on a table". The
 #   pose estimator's registration keeps it, so a part has one id per threshold.
 #
+# in_bed_coordinates: the model's axes are the printer's bed coordinates (x to
+#   the right, y to the back), as in a mesh built from a job's G-code. It is
+#   created on the printer's `bed_coordinates` frame, so it faces the way it was
+#   printed (a figurine printed facing the front faces the robot) and its
+#   size_m is along those axes. Default false: the model's axes are the world's.
+#
 # prusalink_file: the printed file's name, without its extension, that selects this
 #   target (src/core/printed_targets.py). Default: the target's own name.
 #

@@ -127,12 +127,16 @@ def build_create_printed_part_subtree(
       confidence_threshold=float(entry["confidence_threshold"]),
       size_m=tuple(float(v) for v in entry["size_m"]),
       lying=bool(entry.get("lying", False)),
+      in_bed_coordinates=bool(entry.get("in_bed_coordinates", False)),
     )
     action = create(
       object_to_create=id_pb2.Id(package=ASSET_PACKAGE, name=target_name),
       object_names=[printer.workpiece_name],
       create_at_frame=create_transform_node_ref(
-        printer.printer_object_name, printer.bed_frame
+        printer.printer_object_name,
+        printer.bed_coordinates_frame
+        if target.in_bed_coordinates
+        else printer.bed_frame,
       ),
       attach_to_create_at_frame=False,
       poses=[_pose(printed_targets.rest_pose(target))],

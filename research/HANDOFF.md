@@ -1482,6 +1482,19 @@ registers the printed part's estimator instead, so
 cycle. `--reset_sim` and `--wait_for_print` both start the cycle from the belief
 world in simulation; the print phase's own run is not started from it.
 
+**A job's mesh follows the printer's rotation (2026-12-03).** A mesh built from
+a job's G-code is in the printer's bed coordinates (x right, y back, front is
+-y), and a part created on `bed_top` (the world's axes) did not turn with the
+printer: figurines faced the right wall. `printer.updates.pbtxt` now has a
+second frame, `bed_coordinates`, the printer's frame turned 180 deg about z (the
+model's front is +Y), and a target with `in_bed_coordinates: true` in
+`targets.yaml` is created on it, so a figurine printed facing the front faces
+the robot. The library's parts keep `bed_top` and their world axes. Checked in
+simulation with the snail: created at a yaw of -90 deg, and the estimator found
+it within 2 deg. `PrinterConfig.bed_coordinates_frame` names the frame. Open:
+the grasp rule assumes the part's local X is its longest axis, which a G-code
+mesh does not satisfy (a snail is 38 mm along X, 100 mm along Y).
+
 **Pieces, smallest first:**
 
 1. *Mapping.* An optional `prusalink_file` key per target in

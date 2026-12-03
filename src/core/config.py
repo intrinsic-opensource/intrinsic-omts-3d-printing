@@ -406,6 +406,11 @@ class PrinterConfig:
         installed scene-object asset (`ai.intrinsic.<target>`).
       bed_frame: A frame in the world, on the printer, with the world's axes,
         that the part is created on (`configs/rebot/printer.updates.pbtxt`).
+      bed_coordinates_frame: A frame on the printer in the bed's own
+        coordinates (x to the right, y to the back, as in the printer's
+        G-code), that a part whose axes are the bed's is created on: a mesh from
+        a job's G-code, so that it faces the way it was printed
+        (`configs/rebot/printer.updates.pbtxt`).
       printer_object_name: The printer's world object, whose frame it is.
       clear_objects: World objects removed before the part is created, if they
         exist: the previous print, and the stock part the cell starts with.
@@ -422,6 +427,7 @@ class PrinterConfig:
   wait_timeout_seconds: float = 3600.0
   workpiece_name: str = "printed_part"
   bed_frame: str = "bed_top"
+  bed_coordinates_frame: str = "bed_coordinates"
   printer_object_name: str = "printer"
   clear_objects: tuple[str, ...] = ("printed_part", "rebot_printed_part")
   estimator_key: str = "printed_estimator"

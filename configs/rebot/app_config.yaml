@@ -132,6 +132,9 @@ printer:
   # A frame on the printer with the world's axes (configs/rebot/
   # printer.updates.pbtxt): the part is created on it, at half its height.
   bed_frame: "bed_top"
+  # The bed's own axes (G-code coordinates), for a target with
+  # `in_bed_coordinates: true` (configs/rebot/targets.yaml).
+  bed_coordinates_frame: "bed_coordinates"
   printer_object_name: "printer"
   # Removed before the part is created, if they exist: the previous print and
   # the stock part the cell starts with.
