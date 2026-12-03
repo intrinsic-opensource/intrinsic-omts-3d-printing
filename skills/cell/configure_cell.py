@@ -552,7 +552,10 @@ class ConfigureCell(skill_interface.Skill):
         f"outfeed.arc.radius_m {line.arc.radius_m} is outside (0, "
         f"{_MAX_OUTFEED_DISTANCE_M}] m",
       )
-    spots = _outfeed_spots(line)
+    try:
+      spots = _outfeed_spots(line)
+    except ValueError as exc:
+      raise skill_interface.SkillError(INVALID_INPUT, str(exc)) from exc
     if any(math.hypot(s.x, s.y) > _MAX_OUTFEED_DISTANCE_M for s in spots):
       raise skill_interface.SkillError(
         INVALID_INPUT,
