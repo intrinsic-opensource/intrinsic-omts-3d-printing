@@ -103,11 +103,14 @@ class PrintedTargetsTest(absltest.TestCase):
     self.assertEqual(new.cycle.workpiece_id, "printed_part")
     self.assertEqual(new.vision.scene_object_id, "printed_part")
     self.assertEqual(new.vision.pose_estimator_key, "printed_estimator")
+    # The print phase registers the estimator, so the cycle does not.
+    self.assertIsNone(new.vision.registration)
     self.assertEqual(new.cycle.return_shift, config.cycle.return_shift)
     self.assertEqual(new.frames, config.frames)
     # The original is unchanged.
     self.assertEqual(config.cycle.workpiece_id, "rebot_printed_part")
     self.assertEqual(config.vision.pose_estimator_key, "")
+    self.assertIsNotNone(config.vision.registration)
 
   def test_config_for_printed_part_needs_the_printer_section(self):
     omts = load_app_config("configs/omts/app_config.yaml")

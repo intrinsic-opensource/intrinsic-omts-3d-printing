@@ -1474,6 +1474,14 @@ Benchy registered and still parked while the mock prints; then, once the bed
 cools below 30 C, show it on the bed and picked. Repeat with a file named for
 `rebot_printed_part`.
 
+**With the cluster-native branch merged in.** The reBot cell now registers its
+stock estimator itself, once before the cycles (`vision.registration`,
+`research/CLUSTER_NATIVE_HANDOFF.md`). With `--wait_for_print` the print phase
+registers the printed part's estimator instead, so
+`printed_targets.config_for_printed_part` sets `registration=None` for the
+cycle. `--reset_sim` and `--wait_for_print` both start the cycle from the belief
+world in simulation; the print phase's own run is not started from it.
+
 **Pieces, smallest first:**
 
 1. *Mapping.* An optional `prusalink_file` key per target in

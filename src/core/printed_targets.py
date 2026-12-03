@@ -118,6 +118,9 @@ def config_for_printed_part(config: AppConfig) -> AppConfig:
       config.vision,
       scene_object_id=printer.workpiece_name,
       pose_estimator_key=printer.estimator_key,
+      # The print phase registers the estimator of the printed part; the stock
+      # part's registration (`vision.registration`) is not wanted.
+      registration=None,
     ),
     cycle=dataclasses.replace(
       config.cycle, workpiece_id=printer.workpiece_name
