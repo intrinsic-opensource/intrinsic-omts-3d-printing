@@ -86,6 +86,25 @@ class DropOffTest(absltest.TestCase):
           _same_rotation(quaternion, cell.quat(matrix[:3, :3])), name
         )
 
+  def test_a_yaw_of_minus_90_leans_the_tool_along_minus_y(self):
+    # Independent of research/tools: the tool's approach axis (its z axis) is
+    # (0, -sin t, -cos t), whatever the spot.
+    for tilt in (30.0, 60.0, 75.0):
+      for x in (-0.1, 0.1, 0.3):
+        y = -0.5
+        frames = drop_off.drop_off_frames(
+          tilt,
+          math.hypot(x, y),
+          math.degrees(math.atan2(y, x)),
+          0.015,
+          yaw_degrees=-90.0,
+        )
+        axis = _matrix(frames["place_vise"][1])[:, 2]
+        t = math.radians(tilt)
+        np.testing.assert_allclose(
+          axis, (0.0, -math.sin(t), -math.cos(t)), atol=1e-9
+        )
+
   def test_a_fixed_yaw_gives_every_spot_the_same_orientation(self):
     orientations = set()
     for x in (-0.1, 0.1, 0.3):
