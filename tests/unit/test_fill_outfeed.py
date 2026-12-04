@@ -108,6 +108,17 @@ class FillOutfeedTest(absltest.TestCase):
     # The checks come before the first part is put on the bed.
     self.assertEqual(self.configure.call_count, 3)
 
+  def test_a_clearance_warning_does_not_stop_the_fill(self):
+    with mock.patch.object(
+      fill_outfeed.cell_checks,
+      "check_outfeed_clearance",
+      return_value=["outfeed 1 place_vise: gripper 0.0 cm from the part"],
+    ) as clearance:
+      code = self._main("--parts", "rebot_printed_part", "test_benchy")
+    self.assertEqual(code, 0)
+    clearance.assert_called_once()
+    self.assertEqual(self.run_cycle.call_count, 2)
+
   def test_a_failed_check_stops_before_anything_is_applied(self):
     self.checks.return_value = ["view: line of sight blocked"]
     self.assertEqual(self._main("--parts", "rebot_printed_part"), 2)

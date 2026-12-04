@@ -525,3 +525,18 @@ py_test(
         "@intrinsic_apis//intrinsic/resources/proto:resource_handle_py_pb2",
     ],
 )
+
+py_test(
+    name = "test_cell_checks",
+    srcs = ["test_cell_checks.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//research/tools:cell",
+        "//research/tools:cell_checks",
+        "//research/tools:configure_cell",
+        "//research/tools:fill_outfeed",
+        "//src/core:outfeed",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)

@@ -42,7 +42,7 @@ from pathlib import Path
 
 from intrinsic.solutions import deployments
 
-from research.tools import cell, configure_cell
+from research.tools import cell, cell_checks, configure_cell
 from src import main as omts_main
 from src.core.config import load_app_config
 
@@ -86,9 +86,15 @@ def _check(parts, library, first_spot: int, count: int) -> list[str]:
   return problems
 
 
-def _offline_checks(parts, library, layout: str, count: int):
-  """configure_cell's offline checks, once for each distinct part height.
-  Prints the failures and returns them."""
+def _offline_checks(
+  parts, library, layout: str, count: int, first_spot: int = 0
+):
+  """configure_cell's offline checks, once for each distinct part height, and
+  the gripper's clearance from the parts already on the line, once for the
+  whole fill. Prints the failures and returns them. The clearance problems are
+  only printed, as warnings: a part is taken as the circle around its
+  footprint, which refuses layouts that worked in simulation (the 80 x 20 mm
+  part), so they do not stop the fill."""
   params = cell.parameters()
   distance = params["printer_distance_m"]
   offset = tuple(params["camera_offset_m"])
@@ -109,6 +115,15 @@ def _offline_checks(parts, library, layout: str, count: int):
     for problem in problems:
       print(f"  FAILS {problem}")
     failed += problems
+  print("=== offline checks, gripper clearance from the parts on the line")
+  problems = cell_checks.check_outfeed_clearance(
+    cell.app_setting("approach_tilt_degrees"),
+    spots,
+    [library[n] for n in parts],
+    first_spot,
+  )
+  for problem in problems:
+    print(f"  WARNING {problem}")
   if not failed:
     print("  checks pass")
   return failed
@@ -165,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
   if not args.skip_checks:
-    failed = _offline_checks(args.parts, cell.targets(), layout, count)
+    failed = _offline_checks(
+      args.parts, cell.targets(), layout, count, args.first_spot
+    )
     if failed and not args.force:
       return 2
 
