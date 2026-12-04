@@ -610,6 +610,41 @@ class BehaviorsTest(absltest.TestCase):
       seats["Unload Vise: Linear Seat (root/place_vise)"]["target_frame_offset"]
     )
 
+  def test_rebot_cell_never_excludes_the_printers_walls_or_the_gripper(self):
+    """Of the printer, only its bed may touch the part, in every move of the
+    cycle (with or without the outfeed)."""
+    committed = load_app_config("configs/rebot/app_config.yaml")
+    for rebot_config in (
+      committed,
+      dataclasses.replace(committed, outfeed=None),
+    ):
+      self.robot.reset_mock()
+      build_machine_tending_behavior_tree(
+        robot=self.robot,
+        gripper=self.gripper,
+        machine=None,
+        vision=self.vision,
+        infeed_strategy=self.infeed_strategy,
+        config=rebot_config,
+        num_cycles_override=1,
+      )
+      calls = (
+        self.robot.build_move_cartesian_task.call_args_list
+        + self.robot.build_move_blended_cartesian_task.call_args_list
+      )
+      pairs = [
+        pair
+        for call in calls
+        for pair in call.kwargs.get("excluded_collision_pairs") or []
+      ]
+      self.assertTrue(pairs)
+      for pair in pairs:
+        for name in pair:
+          if name.split("/")[0] == "printer":
+            self.assertEqual(
+              pair, ("printer/heatbed_link", "rebot_printed_part")
+            )
+
   def test_rebot_cell_releases_on_the_outfeed_line(self):
     """With an outfeed, a cycle is a pick and a release at the first spot."""
     rebot_config = load_app_config("configs/rebot/app_config.yaml")
@@ -639,7 +674,8 @@ class BehaviorsTest(absltest.TestCase):
     self.assertFalse([n for n in names if "Return Infeed" in n])
     self.assertFalse([n for n in names if "root/place_vise" in n])
     # The printer is checked against the gripper and the held part on the way to
-    # the spot: no exclusion for it, unlike the moves that reach into the printer.
+    # the spot: only its bed, which the part rests on, is excluded, never the
+    # printer as a whole or its walls.
     release_moves = [
       call.kwargs
       for call in self.robot.build_move_cartesian_task.call_args_list
@@ -649,7 +685,10 @@ class BehaviorsTest(absltest.TestCase):
     self.assertTrue(release_moves)
     for move in release_moves:
       for pair in move["excluded_collision_pairs"] or []:
-        self.assertNotIn("printer", pair, move["name"])
+        for name in pair:
+          if name.split("/")[0] == "printer":
+            self.assertEqual(name, "printer/heatbed_link", move["name"])
+            self.assertIn(rebot_config.cycle.workpiece_id, pair)
     # Between view and the spot, both ways, the arm passes through the transit
     # frame, which keeps it out of the printer's corner.
     self.assertEqual(rebot_config.outfeed.transit_frame, "outfeed_transit")

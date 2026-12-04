@@ -83,7 +83,11 @@ class ConfigTest(absltest.TestCase):
   def test_rebot_cell_lists_supports_and_presses_without_force_sensing(self):
     config = load_app_config("configs/rebot/app_config.yaml")
     self.assertFalse(config.robot.force_sensing)
-    self.assertEqual(config.cycle.workpiece_support_objects, ("rebot_ground",))
+    self.assertIsNone(config.robot.enclosure_object_name)
+    self.assertEqual(
+      config.cycle.workpiece_support_objects,
+      ("printer/heatbed_link", "rebot_ground"),
+    )
     self.assertGreater(config.cycle.place_press_meters, 0.0)
     omts = load_app_config("configs/omts/app_config.yaml")
     self.assertTrue(omts.robot.force_sensing)
