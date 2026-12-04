@@ -9,9 +9,11 @@ The cell is a Seeed reBot Arm B601-RS with its pinch gripper and an Orbbec
 Gemini 335Le on its wrist, a Prusa Core One printer model in front of it,
 facing the arm (`models/printer`), and a printed part.
 Each cycle, the arm looks at the printer's bed from a `view` pose, the pose
-estimator finds the part, and the arm picks it, sets it down at A on the
-ground behind the robot, picks it up again and puts it back on the bed at a
-random offset, so the next cycle has to find it again. Simulation only.
+estimator finds the part, picks it and releases it at a spot of the outfeed line
+on the ground to the robot's right (see "Outfeed line" below). Simulation only.
+Without the config's `outfeed` section, the cycle is the earlier one: the part is
+set down at A on the ground behind the robot, picked up again and put back on the
+bed at a random offset, so the next cycle has to find it again.
 
 **Before you start:**
 
@@ -155,11 +157,15 @@ restarts.
 
 ```bash
 bazel run //src:omts_app -- --address=localhost:17080 \
-  --config=configs/rebot/app_config.yaml --num_cycles=3
+  --config=configs/rebot/app_config.yaml --outfeed_spot=0
 ```
 
-It prints `Execution successful`; a cycle takes about 55 s, 5 to 8 s of it finding the part. `--num_cycles=0`
-repeats until stopped. Each cycle:
+It prints `Execution successful`; a cycle takes about 55 s, 5 to 8 s of it finding the part.
+With the `outfeed` section, one run is one cycle: `--num_cycles` other than 1 is
+refused, because a loop would release at the same spot again with nothing on the
+bed. To fill the line, use `research/tools:fill_outfeed` (below). For the repeating
+set-down-at-A cycle, remove the `outfeed` section from the config; then
+`--num_cycles=3` loops it and `--num_cycles=0` repeats until stopped. That cycle:
 
 1. moves to `view`, finds the part on the bed and picks it with a grasp
    tilted 75° (the reBot cannot reach straight down into the printer, and
@@ -320,6 +326,27 @@ bazel run //research/tools:configure_cell -- --out /tmp/cell --apply \
   --printer_distance 0.62 --camera_offset 0.09 -0.024 0.10
 bazel run //src:omts_app -- --address=localhost:17080 \
   --config=/tmp/cell/app_config.yaml --num_cycles=1
+```
+
+The outfeed line (`research/HANDOFF.md`, section 5e) is part of the same call. The
+cycle releases the part at its first spot instead of setting it down at A and
+returning it to the bed. `outfeed` in `configs/rebot/cell_params.yaml` picks the
+layout, `line` (axis-aligned spots along x) or `arc` (spots on a circle around the
+robot, each turned with its bearing), and the count; flags override it:
+
+```bash
+bazel run //research/tools:configure_cell -- --out /tmp/cell --apply \
+  --outfeed_layout arc --outfeed_count 5
+```
+
+A cycle releases at one spot: `omts_app --outfeed_spot=K` picks it (from 0). To fill
+the line, put the next part on the bed without moving the ones already in the line
+(`configure_cell --keep_parked`), then start the operation for the next spot; parts
+must be at least 25 mm tall. `research/tools:fill_outfeed` does the loop and stops at
+the first failure:
+
+```bash
+bazel run //research/tools:fill_outfeed -- --reset --outfeed_layout arc
 ```
 
 The checks run first, on the host. `app_config.yaml` is still a file because the

@@ -43,6 +43,29 @@ from src.utils.math_utils import (
 )
 
 
+def _collision_reference(
+  name: str,
+) -> collision_settings_pb2.ObjectOrEntityReference:
+  """A collision rule's side: an object, or one entity of it as "object/entity"
+  (for example "printer/heatbed_link", the bed and not the walls)."""
+  object_name, _, entity_name = name.partition("/")
+  reference = object_world_refs_pb2.ObjectReference(
+    by_name=object_world_refs_pb2.ObjectReferenceByName(
+      object_name=object_name,
+    )
+  )
+  if not entity_name:
+    return collision_settings_pb2.ObjectOrEntityReference(object=reference)
+  return collision_settings_pb2.ObjectOrEntityReference(
+    object_with_filter=object_world_refs_pb2.ObjectReferenceWithEntityFilter(
+      reference=reference,
+      entity_filter=object_world_refs_pb2.ObjectEntityFilter(
+        entity_names=[entity_name]
+      ),
+    )
+  )
+
+
 class Robot:
   """Robot arm adapter targeting Intrinsic SBL skills.
 
@@ -255,31 +278,15 @@ class Robot:
     valid_pairs = [
       (left_obj, right_obj)
       for left_obj, right_obj in excluded_collision_pairs
-      if object_exists_in_world(self._solution, left_obj)
-      and object_exists_in_world(self._solution, right_obj)
+      if object_exists_in_world(self._solution, left_obj.split("/")[0])
+      and object_exists_in_world(self._solution, right_obj.split("/")[0])
     ]
     if not valid_pairs:
       return None
     collision_rules = [
       collision_settings_pb2.CollisionSettings.CollisionRule(
-        left=[
-          collision_settings_pb2.ObjectOrEntityReference(
-            object=object_world_refs_pb2.ObjectReference(
-              by_name=object_world_refs_pb2.ObjectReferenceByName(
-                object_name=left_obj,
-              )
-            )
-          )
-        ],
-        right=[
-          collision_settings_pb2.ObjectOrEntityReference(
-            object=object_world_refs_pb2.ObjectReference(
-              by_name=object_world_refs_pb2.ObjectReferenceByName(
-                object_name=right_obj,
-              )
-            )
-          )
-        ],
+        left=[_collision_reference(left_obj)],
+        right=[_collision_reference(right_obj)],
         collision_action=collision_action_pb2.CollisionAction(
           is_excluded=True,
         ),
