@@ -1,0 +1,145 @@
+# Plan: RealSense D415 pose estimation on a known box (step 3)
+
+Branch `feat/realsense-adapter`, started 2026-12-09. Status: **plan, nothing built yet.**
+
+## Goal
+
+Run pose estimation on a real, simple box of known size (14 x 9 x 5 cm, at an
+arbitrary angle on the table), using the Intel RealSense D415 through the
+Intrinsic cluster. No arm is involved. The solution keeps working
+with the Orbbec: a `//:camera` flag picks the camera, `orbbec` stays the default.
+
+This is the "real-world perception" step that comes before mounting the camera on
+the reBot's wrist (`research/HANDOFF.md`, section 5). Mount, `view` and
+camera-to-robot calibration follow it and are not part of this plan.
+
+## Starting point
+
+* The camera adapter is
+  [intrinsic-ros-camera-drivers PR #56](https://github.com/intrinsic-ai/intrinsic-ros-camera-drivers/pull/56)
+  (`flowstate_realsense`, open, unreviewed). It serves the `describe` and `snapshot`
+  services Intrinsic's `ros_camera_service` expects. Its state, the four local fixes
+  and the commands are in `~/ros_cameras_ws/src/intrinsic-ros-camera-drivers/HANDOFF.md`.
+* On this D415 (serial `002422064312`, USB 3.2, 1280x720 at 30 fps), outside the
+  cluster and on ROS Lyrical: `discover`, `describe` and `snapshot` work. Nothing has
+  touched the cluster.
+* Sensor ids from the adapter: 1 rgb (rgb8), 2 depth (32FC1 metres, aligned to
+  color, so it shares the color intrinsics), 3 ir_left, 4 ir_right (mono8).
+* The Orbbec layout differs: 1 rgb, 2 and 3 IR, **4 depth**. The app's `sensor_ids`
+  is `[1, 4]` today and the estimator's `sensor_routing` names stereo sensors `2`
+  and `3`. For the RealSense they become `[1, 2]` and `3`, `4`.
+* The host: RTX 4090 (16 GB, enough for the pose estimator), ROS 2 Lyrical,
+  podman (no docker), and a zenoh router reachable on port 7447.
+
+## What the Orbbec pieces are, and their RealSense counterparts
+
+| Orbbec today | RealSense |
+| :--- | :--- |
+| Hardware device `ai.intrinsic.orbbec_gemini_335le`: a scene object (SDF with Gazebo sensors), `ai.intrinsic.ros_camera_service` and a `CameraConfig` | A new hardware device built the same way (`basler.bzl` in Intrinsic Core is a template for it). Its SDF lists the sensors in the adapter's order, so sim and real use the same ids |
+| `orbbec_gemini_driver`: a prebuilt bundle from this repo's GitHub Releases | The adapter as a service bundle, built from the PR's `flowstate/Dockerfile.flowstate_service` (step 3d). Its manifest asks for a privileged container with `/dev/bus/usb` |
+| `configs/*/orbbec_gemini.updates.pbtxt`, `gemini_device_config.textproto` (`driver_type: "orbbec"`, serial) | A RealSense mount update and a config with `driver_type: "realsense"` and the serial |
+| `vision.sensor_ids: [1, 4]`, `nvidia_pose_estimator_config.textproto` `sensor_routing` | `[1, 2]`, stereo `3` and `4` |
+| Constants in `research/tools/cell.py` (camera box, FOV, `DEPTH_NEAR`) | Left alone until the camera goes on the arm |
+
+## Steps, each ending in a demo
+
+### 3a. Camera data reaches the cluster
+
+Add the `//:camera` flag and a small perception-only solution (camera, nvidia pose
+estimator, train service, the box's scene object). Run the PR's `spawner_node` on the
+host with `rmw_zenoh_cpp` pointing at the cluster's router, deploy the solution in
+real mode, and call `capture_images`.
+
+* **Demo:** RGB and depth images saved from the cluster. Depth checked against a tape
+  measure.
+* Measure the D415's real minimum depth here and find the `rgb_camera.*` and depth
+  module setting names with `ros2 param list`.
+
+### 3b. The box as a scene object
+
+Generate the 140 x 90 x 50 mm cuboid (mesh, SDF, manifest, as in
+`models/test_cuboids`) and register it with `ai.omts.register_pose_estimator`
+(SAM 3 prompt "object on a table"). The dimensions are the box's measured ones;
+re-measure with calipers before generating, since the mesh size sets the pose.
+
+* **Demo:** the estimator registered for the box.
+
+### 3c. Pose estimation on the real box
+
+A script (`research/tools/estimate_box.py`) captures once, runs
+`estimate_pose_multi_view` and prints the pose. It uses the same skills as
+`OrbbecVision`.
+
+* **Demo:** the pose, and the estimator's visualization overlay on the image.
+* **Checks** (box resting flat on its 14 x 9 cm face):
+  * 10 repeats at one pose, for the spread.
+  * Slide it a ruler-measured 10 cm and compare.
+  * Several yaw angles (for example 0, 30, 60, 90 and 135 degrees, marked on the
+    table with a protractor or a printed sheet) and compare the estimated yaw.
+    A plain cuboid looks the same turned 180 degrees about its vertical axis, so
+    compare yaw modulo 180 degrees; a flip of 180 degrees is not an error.
+  * The box's up axis should match the table plane.
+  * The box's offset from the camera, from the tape: agree to about 1 to 2 cm
+    (the tape is the limit, not the estimator).
+  * Proposed bar for the relative checks: about 5 mm and a few degrees (to be set).
+  * Optional later: resting on its 14 x 5 cm or 9 x 5 cm face (three resting faces),
+    which the pose estimator must also tell apart.
+
+### 3d. The driver as a service bundle
+
+Containerize the adapter with privileged USB access and install it, so nothing runs on
+the host.
+
+* **Demo:** 3c again with no host process.
+* The PR's build script needs docker and an sdk-ros underlay; this host has podman.
+  The Jetson target needs an arm64 build later.
+
+### 3e. The flag is complete
+
+* **Demo:** `bazel build --nobuild //...` passes with `--//:camera=orbbec` and with
+  `--//:camera=realsense`, and `bazel test //tests/...` passes. Orbbec cells are
+  unchanged.
+
+## Unknowns
+
+1. **Zenoh compatibility.** The PR README says the cluster needs an old-metadata-format
+   `rmw_zenoh` build, for Jazzy. Whether Lyrical's works is untested. If not, 3d moves
+   first.
+2. **Real mode with no robot.** Not checked that a camera-and-perception-only solution
+   deploys in real mode on this cluster, which has been simulation only.
+3. **Depth reaching the estimator.** Unchecked: how the cluster's camera importer maps
+   the snapshot depth to the depth the estimator reads (`PIXEL_DEPTH`), and that
+   `sensor_routing` with ids 3 and 4 behaves.
+4. **D415 limits.** The handoff gives a minimum depth of about 0.45 m at 1280x720. I
+   believe about 0.31 m at 848x480, not verified. Put the box 0.5 to 0.7 m away until
+   measured.
+5. **Detection and yaw on a plain box.** The 14 x 9 x 5 cm size is well inside the
+   camera's view at 0.5 to 0.7 m (about 0.8 m wide at 0.6 m, from the D415's 69
+   degree color FOV, which I have not checked on the device). The risk is the pose
+   estimate's yaw on a textureless box, and the 180 degree symmetry above.
+   **Detection on a plain box.** SAM 3 and FoundationPose should handle a matte box on
+   a table; a glossy or textureless one with 11 to 30% missing depth could do badly.
+
+## Decisions (2026-12-09)
+
+* The box is matte with sharp corners. Colour: any matte colour that contrasts with
+  the table; avoid black (weak depth from the stereo camera) and the table's own
+  colour (SAM 3 must tell them apart).
+* The camera is on a tripod looking at the table. No exact measurements: the ground
+  truth is the box's offset from the camera, taken with a tape to about a centimetre
+  (forward distance, sideways offset, height of the box's centre above the table).
+  The estimated pose is compared with it in the camera's optical frame (x right,
+  y down, z forward). The ruler-shift and yaw checks stay relative, which is more
+  accurate than the tape.
+* The adapter runs on the host first (3a); the bundle comes in 3d.
+
+## Open questions
+
+* None blocking 3a.
+
+## Not in this plan
+
+Camera mount on the arm, `view` and the offline checks for the D415's FOV and
+minimum depth (`cell.py`, `cell_checks.py`), camera-to-robot calibration, the Jetson
+arm64 build, publishing the driver bundle to GitHub Releases (outward-facing, needs
+an explicit go-ahead), and the PR comment on intrinsic-ros-camera-drivers.
