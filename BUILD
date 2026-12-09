@@ -45,6 +45,26 @@ config_setting(
     },
 )
 
+# Which 3D camera perception_check_solution uses: the Orbbec Gemini 335Le
+# (default, as everywhere else) or the Intel RealSense D415 through the
+# flowstate_realsense adapter (research/REALSENSE_PERCEPTION_PLAN.md). The
+# RealSense's driver runs on the host for now, so the solution carries none.
+string_flag(
+    name = "camera",
+    build_setting_default = "orbbec",
+    values = [
+        "orbbec",
+        "realsense",
+    ],
+)
+
+config_setting(
+    name = "camera_realsense",
+    flag_values = {
+        ":camera": "realsense",
+    },
+)
+
 # Whether rebot_solution also carries the test parts (models/test_cuboids,
 # models/test_cylinders, models/test_benchy, models/test_grid) for the
 # graspability trials
@@ -450,6 +470,48 @@ intrinsic_asset_instance(
         ":is_lab_bb_01": "//configs:lab_bb_01/ur_module_config.textproto",
         "//conditions:default": "//configs:omts/ur_module_config.textproto",
     }),
+)
+
+# The camera of perception_check_solution, under the one instance name
+# "perception_camera" whichever camera --//:camera picks.
+# A camera and nothing else, in real mode: captures images from the real camera
+# --//:camera picks, with no arm and no simulation (step 3 of
+# research/REALSENSE_PERCEPTION_PLAN.md).
+intrinsic_solution(
+    name = "perception_check_solution",
+    assets = [
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
+    ] + select({
+        ":camera_realsense": [
+            "//models/realsense_d415:realsense_d415_hardware_device",
+        ],
+        "//conditions:default": [
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
+            ":orbbec_gemini_driver_asset",
+        ],
+    }),
+    default_operation_mode = "real",
+    instances = select({
+        ":camera_realsense": [":realsense_perception_camera"],
+        "//conditions:default": [
+            ":orbbec_perception_camera",
+            ":orbbec_gemini_driver",
+        ],
+    }),
+)
+
+intrinsic_asset_instance(
+    name = "orbbec_perception_camera",
+    asset = "ai.intrinsic.orbbec_gemini_335le",
+    instance_name = "perception_camera",
+    service_config = "//configs:omts/gemini_device_config.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "realsense_perception_camera",
+    asset = "ai.omts.realsense_d415",
+    instance_name = "perception_camera",
+    service_config = "//configs:perception_check/realsense_device_config.textproto",
 )
 
 intrinsic_asset_instance(

@@ -190,3 +190,15 @@ py_binary(
         "@foundationpose_perception_pipeline//:perception_pipeline",
     ],
 )
+
+py_binary(
+    name = "capture_camera",
+    srcs = ["capture_camera.py"],
+    main = "capture_camera.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//pillow",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/client/v1/python/camera:cameras",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)

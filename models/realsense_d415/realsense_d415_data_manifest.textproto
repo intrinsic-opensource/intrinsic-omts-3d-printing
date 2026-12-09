@@ -1,0 +1,24 @@
+# proto-file: intrinsic/assets/data/proto/v1/data_manifest.proto
+# proto-message: intrinsic_proto.data.v1.DataManifest
+
+metadata {
+  id {
+    package: "ai.omts"
+    name: "realsense_d415_data"
+  }
+  vendor {
+    display_name: "OMTS"
+  }
+  documentation {
+    description: "Intel RealSense D415 config data."
+  }
+  display_name: "RealSense D415 Config"
+}
+data {
+  [type.googleapis.com/intrinsic_proto.perception.v1.CameraConfig] {
+    intrinsic_runtime {
+      name: "intrinsic_runtime"
+    }
+    identifier { ros { device_id: "" driver_type: "realsense" } }
+  }
+}

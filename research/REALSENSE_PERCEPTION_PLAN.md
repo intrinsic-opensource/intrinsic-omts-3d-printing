@@ -1,6 +1,6 @@
 # Plan: RealSense D415 pose estimation on a known box (step 3)
 
-Branch `feat/realsense-adapter`, started 2026-12-09. Status: **plan, nothing built yet.**
+Branch `feat/realsense-adapter`, started 2026-12-09. Status: **3a unblocked (2026-12-09); see the status section.**
 
 ## Goal
 
@@ -102,11 +102,10 @@ the host.
 
 ## Unknowns
 
-1. **Zenoh compatibility.** The PR README says the cluster needs an old-metadata-format
-   `rmw_zenoh` build, for Jazzy. Whether Lyrical's works is untested. If not, 3d moves
-   first.
-2. **Real mode with no robot.** Not checked that a camera-and-perception-only solution
-   deploys in real mode on this cluster, which has been simulation only.
+1. **Zenoh compatibility.** Answered: Lyrical's `rmw_zenoh_cpp` works once patched to
+   read the platform's old attachment format (status of 3a below).
+2. **Real mode with no robot.** Answered: the camera-only solution deploys and serves
+   images in real mode.
 3. **Depth reaching the estimator.** Unchecked: how the cluster's camera importer maps
    the snapshot depth to the depth the estimator reads (`PIXEL_DEPTH`), and that
    `sensor_routing` with ids 3 and 4 behaves.
@@ -133,9 +132,70 @@ the host.
   accurate than the tape.
 * The adapter runs on the host first (3a); the bundle comes in 3d.
 
+## Status of 3a (2026-12-09): unblocked, images reach the cluster
+
+Deployed: `perception_check_solution` (real mode, RealSense instance
+`perception_camera`, pod `rs-perception-camera-0` in `app-resources`). The host
+adapter, on Lyrical with a patched `rmw_zenoh_cpp`, answers the cluster's camera
+service, and `capture_camera` saves all four images.
+
+What blocked it:
+
+* `capture_camera.py` first failed with UNAVAILABLE: the camera utils dial the
+  in-cluster gateway name (`istio-ingressgateway.app-ingress.svc.cluster.local`),
+  which does not resolve on the host. Fixed by passing
+  `channel=solution.grpc_channel` to `Camera.create_from_resource_handle`.
+* Then the camera service timed out (`Timeout (10s) waiting for ROS service:
+  0/realsense_002422064312/describe/**`) because the host adapter aborted on the
+  query: `zenoh::ZException: Incorrect sequence size (Error code: -7)`.
+  The platform sends the old rmw_zenoh attachment format (77 bytes, each field
+  preceded by its name as a string: `sequence_number`, `source_timestamp`,
+  `source_gid`). Lyrical's `rmw_zenoh_cpp` 0.10.6 only parses the new one
+  (33 bytes, fields only), so it read the 15 of the string `"sequence_number"`
+  as an array length and threw.
+
+Fix, without Jazzy or a container: the pinned fork
+(`codebot/rmw_zenoh` 05cdda05) changes one file,
+`rmw_zenoh_cpp/src/detail/attachment_helpers.cpp`: on receive it accepts both
+formats (picked by length, 77 or 33). It still sends the new format, which the
+platform accepts. Lyrical's 0.10.6 has the same file, the same
+`RMW_GID_STORAGE_SIZE` (16) and the same zenoh (1.8.0), so the patch applies
+unchanged. Built as an overlay of `rmw_zenoh_cpp` alone (5 s, against the
+installed `zenoh_cpp_vendor`):
+
+```bash
+mkdir -p ~/ros_zenoh_ws/src && cd ~/ros_zenoh_ws/src
+git clone https://github.com/ros2/rmw_zenoh -b 0.10.6
+# old_attachment_format.patch = git diff a16e02e..05cdda0 of the fork, that file only
+cd rmw_zenoh && git apply ../old_attachment_format.patch && cd ../..
+source /opt/ros/lyrical/setup.bash
+colcon build --base-paths src --packages-select rmw_zenoh_cpp \
+  --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+```
+
+Run the adapter with the overlay sourced between Lyrical and the camera workspace
+(`~/ros_zenoh_ws/run_adapter.sh`): source `/opt/ros/lyrical/setup.bash`, then
+`~/ros_zenoh_ws/install/local_setup.bash`, then
+`~/ros_cameras_ws/install/local_setup.bash`; `RMW_IMPLEMENTATION=rmw_zenoh_cpp`,
+`ZENOH_CONFIG_OVERRIDE='mode="client";connect/endpoints=["tcp/127.0.0.1:7447"]'`,
+`ros2 run flowstate_realsense spawner_node`. Check that
+`/proc/<pid>/maps` shows the overlay's `librmw_zenoh_cpp.so`.
+
+Result: `capture_camera` gets sensors 1 rgb, 2 depth, 3 ir_left, 4 ir_right, all
+1280x720; depth float32 in metres, 10% without a reading, 0.41 to 0.94 m. The
+snapshot response format needed no change. The adapter exits cleanly on SIGINT.
+
+So 3d is no longer needed for 3a and keeps its place.
+
+Left for 3a: the tape-measure check of depth, the D415's minimum depth, and the
+`rgb_camera.*` / depth-module parameter names. The test scene had a white box
+on a white table, which the decision above rules out for SAM 3.
+
 ## Open questions
 
-* None blocking 3a.
+* The patched overlay is a local build. For the Jetson and the bundle (3d), the
+  fork or this patch has to be in the image; the PR's Dockerfile already pins the
+  fork for Jazzy.
 
 ## Not in this plan
 

@@ -1,0 +1,207 @@
+<?xml version="1.0" ?>
+<!--
+Copyright 2026 Intrinsic Innovation LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<!--
+An Intel RealSense D415 as the flowstate_realsense adapter serves it. The body
+link is the color optical frame (z forward, x right, y down), which is the
+camera frame the adapter reports, so rgb and depth (aligned to color) sit at the
+body origin and the infrared imagers at the offsets and intrinsics the adapter
+described on a D415 (serial 002422064312, 1280 x 720, firmware 5.15.0.2).
+
+The sensor ids are the adapter's (rgb 1, depth 2, ir_left 3, ir_right 4); the
+Orbbec's are different (depth is 4). The body is a box (99 x 20 x 23 mm) around
+the imagers, not the real housing.
+-->
+<sdf version="1.11">
+  <model name="realsense_d415">
+    <static>true</static>
+    <link name="body">
+      <inertial>
+        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <mass>0.072</mass>
+      </inertial>
+      <visual name="visual">
+        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.099 0.02 0.023</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.15 0.15 0.15 1</ambient>
+          <diffuse>0.2 0.2 0.2 1</diffuse>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.099 0.02 0.023</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="sensor_link">
+      <inertial>
+        <mass>0.001</mass>
+        <inertia>
+          <ixx>0.000001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.000001</iyy>
+          <iyz>0</iyz>
+          <izz>0.000001</izz>
+        </inertia>
+      </inertial>
+
+      <!--
+      Rotate each sensor so that the sensor frame conforms to the Intrinsic
+      convention (z forward, x right, y down).
+      -->
+
+      <sensor name="rgb" type="camera">
+        <pose degrees="true">0.0 0.0 0.0 90.0 -90.0 0.0</pose>
+        <update_rate>2.0</update_rate>
+        <camera>
+          <horizontal_fov>1.21514</horizontal_fov>
+          <image>
+            <width>1280</width>
+            <height>720</height>
+          </image>
+          <lens>
+            <intrinsics>
+              <fx>920.455</fx>
+              <fy>919.851</fy>
+              <cx>644.994</cx>
+              <cy>360.502</cy>
+            </intrinsics>
+          </lens>
+          <clip>
+            <near>0.05</near>
+            <far>10</far>
+          </clip>
+          <visibility_mask>0x0000FFFF</visibility_mask>
+        </camera>
+      </sensor>
+
+      <!-- Aligned to color: the same pose and intrinsics. -->
+      <sensor name="depth" type="depth_camera">
+        <pose degrees="true">0.0 0.0 0.0 90.0 -90.0 0.0</pose>
+        <update_rate>2.0</update_rate>
+        <camera>
+          <horizontal_fov>1.21514</horizontal_fov>
+          <image>
+            <width>1280</width>
+            <height>720</height>
+          </image>
+          <lens>
+            <intrinsics>
+              <fx>920.455</fx>
+              <fy>919.851</fy>
+              <cx>644.994</cx>
+              <cy>360.502</cy>
+            </intrinsics>
+          </lens>
+          <clip>
+            <!-- The D415's minimum distance at 1280 x 720 is about 0.45 m. -->
+            <near>0.45</near>
+            <far>10</far>
+          </clip>
+          <visibility_mask>0x0000FFFF</visibility_mask>
+        </camera>
+      </sensor>
+
+      <sensor name="ir_left" type="camera">
+        <pose degrees="true">0.0152 0.0 0.0 90.0 -90.0 0.0</pose>
+        <update_rate>2.0</update_rate>
+        <camera>
+          <horizontal_fov>1.24086</horizontal_fov>
+          <image>
+            <width>1280</width>
+            <height>720</height>
+            <format>L8</format>
+          </image>
+          <lens>
+            <intrinsics>
+              <fx>895.66</fx>
+              <fy>895.66</fy>
+              <cx>643.99</cx>
+              <cy>351.22</cy>
+            </intrinsics>
+          </lens>
+          <clip>
+            <near>0.1</near>
+            <far>10</far>
+          </clip>
+          <visibility_mask>0x0001FFFF</visibility_mask>
+        </camera>
+      </sensor>
+
+      <sensor name="ir_right" type="camera">
+        <pose degrees="true">0.0702 0.0 0.0 90.0 -90.0 0.0</pose>
+        <update_rate>2.0</update_rate>
+        <camera>
+          <horizontal_fov>1.24086</horizontal_fov>
+          <image>
+            <width>1280</width>
+            <height>720</height>
+            <format>L8</format>
+          </image>
+          <lens>
+            <intrinsics>
+              <fx>895.66</fx>
+              <fy>895.66</fy>
+              <cx>643.99</cx>
+              <cy>351.22</cy>
+            </intrinsics>
+          </lens>
+          <clip>
+            <near>0.1</near>
+            <far>10</far>
+          </clip>
+          <visibility_mask>0x0001FFFF</visibility_mask>
+        </camera>
+      </sensor>
+    </link>
+
+    <joint name="camera_joint" type="fixed">
+      <parent>body</parent>
+      <child>sensor_link</child>
+    </joint>
+
+    <plugin
+        filename="static://intrinsic::simulation::MultiCameraPlugin"
+        name="intrinsic::simulation::MultiCameraPlugin">
+      <sensor>
+        <id>1</id>
+        <name>rgb</name>
+      </sensor>
+      <sensor>
+        <id>2</id>
+        <name>depth</name>
+        <image_type>depth</image_type>
+      </sensor>
+      <sensor>
+        <id>3</id>
+        <name>ir_left</name>
+      </sensor>
+      <sensor>
+        <id>4</id>
+        <name>ir_right</name>
+      </sensor>
+    </plugin>
+  </model>
+</sdf>
