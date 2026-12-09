@@ -36,3 +36,33 @@ intrinsic_scene_object(
     manifest = "perception_box_60x54x48_manifest.textproto",
     scene_object = ":perception_box_60x54x48_sdf",
 )
+
+sdf_scene_object(
+    name = "perception_box_25x25x25_sdf",
+    src = "perception_box_25x25x25.sdf",
+    sdf_assets = [
+        "perception_box_25x25x25.mtl",
+        "perception_box_25x25x25.obj",
+    ],
+)
+
+intrinsic_scene_object(
+    name = "perception_box_25x25x25",
+    manifest = "perception_box_25x25x25_manifest.textproto",
+    scene_object = ":perception_box_25x25x25_sdf",
+)
+
+sdf_scene_object(
+    name = "perception_box_40x40x40_sdf",
+    src = "perception_box_40x40x40.sdf",
+    sdf_assets = [
+        "perception_box_40x40x40.mtl",
+        "perception_box_40x40x40.obj",
+    ],
+)
+
+intrinsic_scene_object(
+    name = "perception_box_40x40x40",
+    manifest = "perception_box_40x40x40_manifest.textproto",
+    scene_object = ":perception_box_40x40x40_sdf",
+)

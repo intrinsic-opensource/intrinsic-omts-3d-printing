@@ -1,0 +1,16 @@
+# proto-file: intrinsic/assets/scene_objects/proto/scene_object_manifest.proto
+# proto-message: intrinsic_proto.scene_objects.SceneObjectManifest
+
+metadata {
+  id {
+    name: "perception_box_25x25x25"
+    package: "ai.omts"
+  }
+  vendor {
+    display_name: "OMTS"
+  }
+  display_name: "Perception box 25 x 25 x 25 mm"
+  documentation {
+    description: "A 25 x 25 x 25 mm box for the RealSense pose estimation check (research/REALSENSE_PERCEPTION_PLAN.md)."
+  }
+}

@@ -18,11 +18,11 @@ limitations under the License.
   <model name="perception_box_60x54x48">
     <link name="base_link">
       <inertial>
-        <mass>0.05</mass>
+        <mass>0.04666</mass>
         <inertia>
-          <ixx>2.175e-05</ixx>
-          <iyy>2.460e-05</iyy>
-          <izz>2.715e-05</izz>
+          <ixx>2.03e-05</ixx>
+          <iyy>2.295e-05</iyy>
+          <izz>2.533e-05</izz>
         </inertia>
       </inertial>
       <visual name="visual">

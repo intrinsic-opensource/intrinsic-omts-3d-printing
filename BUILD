@@ -486,6 +486,8 @@ intrinsic_solution(
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:nvidia_pose_estimator_service_asset",
         "//models/perception_box:perception_box_140x90x50",
         "//models/perception_box:perception_box_60x54x48",
+        "//models/perception_box:perception_box_25x25x25",
+        "//models/perception_box:perception_box_40x40x40",
         "//skills/perception:register_pose_estimator_skill",
     ] + select({
         ":camera_realsense": [
@@ -509,6 +511,8 @@ intrinsic_solution(
     instances = [
         ":perception_box",
         ":perception_box_cube",
+        ":perception_box_small_cube",
+        ":perception_box_medium_cube",
         ":perception_check_pose_estimator_service",
         ":train_service",
     ] + select({
@@ -530,6 +534,18 @@ intrinsic_asset_instance(
     name = "perception_box_cube",
     asset = "ai.omts.perception_box_60x54x48",
     instance_name = "perception_box_60x54x48",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box_small_cube",
+    asset = "ai.omts.perception_box_25x25x25",
+    instance_name = "perception_box_25x25x25",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box_medium_cube",
+    asset = "ai.omts.perception_box_40x40x40",
+    instance_name = "perception_box_40x40x40",
 )
 
 # The estimator for perception_check_solution. Its sensor_routing names the
