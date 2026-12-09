@@ -229,3 +229,14 @@ py_binary(
         "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
     ],
 )
+
+py_binary(
+    name = "calibrate_scene",
+    srcs = ["calibrate_scene.py"],
+    main = "calibrate_scene.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/client/v1/python/camera:cameras",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)

@@ -242,6 +242,21 @@ Before the scene was settled, three runs put the box at x -0.079 and its long
 axis along the viewing direction, 27 degrees off the vertical: a wrong mode, on a
 box that was then standing upright. Plan a check that stands the box on each face.
 
+## Camera pose from the depth image (2026-12-09)
+
+`bazel run //research/tools:calibrate_scene -- --out calibration.json` fits a
+plane to the table (the strip at the bottom of the image) and one to the wall
+behind it (the top half) with RANSAC, so objects on the table drop out. It
+reports the camera's height above the table, pitch below horizontal, roll, yaw to
+the wall and the wall's distance, in a world with its origin on the table under
+the camera, z up and x along the wall's horizontal normal. The angle between the
+planes (90 degrees when the wall is square to the table) is the check on the fit.
+On the tripod scene: 0.318 m high, 28 degrees below horizontal, roll about 1
+degree, yaw about 3 to 4 degrees to the wall, wall 0.425 m ahead, planes 90.0
+degrees apart. Two captures a little apart agree to about 0.3 degrees in pitch
+and 1.5 degrees in yaw (the camera may have moved). Rerun it whenever the tripod
+moves. `--depth_npy` fits a saved depth image.
+
 ## Open questions
 
 * The patched overlay is a local build. For the Jetson and the bundle (3d), the

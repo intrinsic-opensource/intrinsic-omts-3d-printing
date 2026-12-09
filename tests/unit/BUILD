@@ -540,3 +540,13 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_calibrate_scene",
+    srcs = ["test_calibrate_scene.py"],
+    deps = [
+        "//research/tools:calibrate_scene",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
