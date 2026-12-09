@@ -199,11 +199,13 @@ depth valid on 89.9% of pixels, minimum 0.414 m, 5th percentile 0.461 m, median
 0.526 m, centre 100x100 median 0.474 m. So 0.41 m at 1280x720 works, a little under
 the handoff's 0.45 m. The 848x480 minimum is still unmeasured.
 
-Left for 3a: the tape-measure check of depth (needs the box set out and measured:
-the centre reading of 0.474 m is to be compared with a tape from the camera's
-front glass; the optical centre is about 4 mm behind it), and the 848x480 minimum.
-The test scene had a white box on a white table, which the decision above rules out
-for SAM 3.
+Tape check (2026-12-09, a black retail box standing upright, tilted slightly
+away): tape from the camera front to the box's front face 51 cm; depth 0.490 m on
+the upper face and 0.510 m on the lower face (the face is tilted). Within 2 cm,
+so depth is accurate at 0.5 m. Valid depth 90.2%, closest point 0.445 m.
+
+Left for 3a: the 848x480 minimum depth. The test scenes had a white box on a white
+table, which the decision above rules out for SAM 3.
 
 ## Open questions
 
