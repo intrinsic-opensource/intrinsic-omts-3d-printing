@@ -25,6 +25,8 @@ box's yaw about the table normal and its tilt.
 """
 
 import argparse
+import json
+from pathlib import Path
 
 import numpy as np
 from intrinsic.perception.proto.v1 import pose_estimator_id_pb2
@@ -69,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--estimator", default="perception_box_estimator")
   parser.add_argument("--package", default="ai.omts")
   parser.add_argument("--repeats", type=int, default=1)
+  parser.add_argument(
+    "--json", type=Path, help="write the last pose here (for RViz)"
+  )
   args = parser.parse_args(argv)
 
   solution = deployments.connect(address=args.address)
@@ -108,6 +113,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(
       f"{i + 1:2d}: {_describe(_matrix(pose.rotation.quaternion), pose.translation)}"
+    )
+  if args.json:
+    q = pose.rotation.quaternion
+    args.json.write_text(
+      json.dumps(
+        {
+          "translation": [float(v) for v in pose.translation],
+          "quaternion_xyzw": [float(q.x), float(q.y), float(q.z), float(q.w)],
+          "size": [0.14, 0.09, 0.05],
+        }
+      )
     )
   return 0
 
