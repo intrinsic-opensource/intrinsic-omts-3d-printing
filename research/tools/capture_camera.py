@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
   handle = solution.resources[args.camera]
   handle = getattr(handle, "proto", handle)
   camera = cameras.Camera.create_from_resource_handle(
-      handle, channel=solution.grpc_channel
+    handle, channel=solution.grpc_channel
   )
   print(f"camera {camera.identifier}: sensors {dict(camera.sensor_id_to_name)}")
   for name in camera.sensor_names:
