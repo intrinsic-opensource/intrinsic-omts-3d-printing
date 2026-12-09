@@ -223,6 +223,25 @@ A deploy removes it, so run it again after each deploy. The dimensions are the
 plan's nominal 140 x 90 x 50 mm; they were not caliper-measured, so re-measure the
 real box before trusting pose offsets at the millimetre level (3c).
 
+## Status of 3c (2026-12-09): the first estimates
+
+`bazel run //research/tools:estimate_box -- --repeats N` captures (sensors 1 and
+2), runs `estimate_pose_multi_view` with `update_object_pose` on `perception_box`
+and prints the box's pose from the world: the camera sits at the world origin,
+so this is the pose in the camera's optical frame. It works end to end with the
+D415 through the cluster (the estimator's `PIXEL_DEPTH` input and sensor ids
+need no change).
+
+First scene: the retail box (the stand-in, nominal 140 x 90 x 50 mm) lying flat,
+long axis across the view, about 0.47 m away. Ten repeats on a fixed scene: centre
+x -0.012, y +0.140, z 0.473 to 0.474 m (about 1 mm apart), heading 108.4 to 109.0
+degrees mod 180 (the long axis flips sign between runs: the 180 degree symmetry).
+So the repeatability is far inside the 5 mm and few-degree bar. Not yet checked
+against the tape or a protractor (accuracy), the table-plane tilt, or other yaws.
+Before the scene was settled, three runs put the box at x -0.079 and its long
+axis along the viewing direction, 27 degrees off the vertical: a wrong mode, on a
+box that was then standing upright. Plan a check that stands the box on each face.
+
 ## Open questions
 
 * The patched overlay is a local build. For the Jetson and the bundle (3d), the

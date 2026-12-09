@@ -215,3 +215,17 @@ py_binary(
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
     ],
 )
+
+py_binary(
+    name = "estimate_box",
+    srcs = ["estimate_box.py"],
+    main = "estimate_box.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+    ],
+)
