@@ -187,9 +187,23 @@ snapshot response format needed no change. The adapter exits cleanly on SIGINT.
 
 So 3d is no longer needed for 3a and keeps its place.
 
-Left for 3a: the tape-measure check of depth, the D415's minimum depth, and the
-`rgb_camera.*` / depth-module parameter names. The test scene had a white box
-on a white table, which the decision above rules out for SAM 3.
+Parameters (`ros2 param list /realsense/camera_002422064312`, adapter running on
+the overlay): `rgb_camera.{enable_auto_exposure,exposure,gain,brightness,contrast,
+gamma,saturation,sharpness,white_balance,enable_auto_white_balance,backlight_compensation,
+power_line_frequency,color_profile,...}` and `depth_module.{enable_auto_exposure,
+exposure,gain,laser_power,emitter_enabled,visual_preset,hdr_enabled,depth_profile,
+infra_profile,...}`.
+
+Capture of 2026-12-09 (upright white box at about 0.47 m, cardboard wall behind):
+depth valid on 89.9% of pixels, minimum 0.414 m, 5th percentile 0.461 m, median
+0.526 m, centre 100x100 median 0.474 m. So 0.41 m at 1280x720 works, a little under
+the handoff's 0.45 m. The 848x480 minimum is still unmeasured.
+
+Left for 3a: the tape-measure check of depth (needs the box set out and measured:
+the centre reading of 0.474 m is to be compared with a tape from the camera's
+front glass; the optical centre is about 4 mm behind it), and the 848x480 minimum.
+The test scene had a white box on a white table, which the decision above rules out
+for SAM 3.
 
 ## Open questions
 
