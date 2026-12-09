@@ -207,6 +207,22 @@ so depth is accurate at 0.5 m. Valid depth 90.2%, closest point 0.445 m.
 Left for 3a: the 848x480 minimum depth. The test scenes had a white box on a white
 table, which the decision above rules out for SAM 3.
 
+## Status of 3b (2026-12-09): the estimator is registered
+
+`perception_check_solution` now also carries the nvidia pose estimator (its own
+config, `configs/perception_check/nvidia_pose_estimator_config.textproto`, with
+`sensor_routing` detection `1`, stereo `3` and `4`), the train service, the
+`estimate_pose_multi_view` and `register_pose_estimator` skills, and the box
+(`models/perception_box/`, 140 x 90 x 50 mm, plain grey, `ai.omts.perception_box_140x90x50`,
+instance `perception_box`). The models are opt in: deploy with
+`--//:perception_models --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=...`.
+
+`bazel run //research/tools:register_box` registered
+`ai.omts.perception_box_estimator` (prompt "object on a table", confidence 0.25).
+A deploy removes it, so run it again after each deploy. The dimensions are the
+plan's nominal 140 x 90 x 50 mm; they were not caliper-measured, so re-measure the
+real box before trusting pose offsets at the millimetre level (3c).
+
 ## Open questions
 
 * The patched overlay is a local build. For the Jetson and the bundle (3d), the

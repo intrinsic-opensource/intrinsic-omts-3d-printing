@@ -481,6 +481,11 @@ intrinsic_solution(
     name = "perception_check_solution",
     assets = [
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_asset",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:nvidia_pose_estimator_service_asset",
+        "//models/perception_box:perception_box_140x90x50",
+        "//skills/perception:register_pose_estimator_skill",
     ] + select({
         ":camera_realsense": [
             "//models/realsense_d415:realsense_d415_hardware_device",
@@ -489,15 +494,43 @@ intrinsic_solution(
             "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
             ":orbbec_gemini_driver_asset",
         ],
+    }) + select({
+        # The estimator's models, as in rebot_solution (opt in: they need a
+        # local SAM 3 export, research/REBOT_OMTS_APP.md).
+        ":with_perception_models": [
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationpose_model_data_asset_bundle",
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationstereo_model_data_asset_bundle",
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:sam3_model_data_asset",
+        ],
+        "//conditions:default": [],
     }),
     default_operation_mode = "real",
-    instances = select({
+    instances = [
+        ":perception_box",
+        ":perception_check_pose_estimator_service",
+        ":train_service",
+    ] + select({
         ":camera_realsense": [":realsense_perception_camera"],
         "//conditions:default": [
             ":orbbec_perception_camera",
             ":orbbec_gemini_driver",
         ],
     }),
+)
+
+intrinsic_asset_instance(
+    name = "perception_box",
+    asset = "ai.omts.perception_box_140x90x50",
+    instance_name = "perception_box",
+)
+
+# The estimator for perception_check_solution. Its sensor_routing names the
+# RealSense's sensor ids; the Orbbec's differ (rebot's config).
+intrinsic_asset_instance(
+    name = "perception_check_pose_estimator_service",
+    asset = "ai.intrinsic.nvidia_pose_estimator_service",
+    instance_name = "nvidia_pose_estimator_service",
+    service_config = "//configs:perception_check/nvidia_pose_estimator_config.textproto",
 )
 
 intrinsic_asset_instance(
