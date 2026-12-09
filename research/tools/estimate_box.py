@@ -35,8 +35,6 @@ from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments
 from intrinsic.world.proto import object_world_refs_pb2
 
-BOX = "perception_box"
-
 
 def _matrix(q) -> np.ndarray:
   x, y, z, w = float(q.x), float(q.y), float(q.z), float(q.w)
@@ -70,6 +68,14 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--camera", default="perception_camera")
   parser.add_argument("--estimator", default="perception_box_estimator")
   parser.add_argument("--package", default="ai.omts")
+  parser.add_argument(
+    "--object", default="perception_box", help="world object to update"
+  )
+  parser.add_argument(
+    "--size",
+    default="0.14,0.09,0.05",
+    help="box size in metres, for the RViz JSON",
+  )
   parser.add_argument("--repeats", type=int, default=1)
   parser.add_argument(
     "--json", type=Path, help="write the last pose here (for RViz)"
@@ -94,7 +100,9 @@ def main(argv: list[str] | None = None) -> int:
     update_object_pose=estimate_pose_multi_view_pb2.UpdateObjectPose(
       update_pose=True,
       object_to_update=object_world_refs_pb2.ObjectReference(
-        by_name=object_world_refs_pb2.ObjectReferenceByName(object_name=BOX)
+        by_name=object_world_refs_pb2.ObjectReferenceByName(
+          object_name=args.object
+        )
       ),
     ),
   )
@@ -109,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
   for i in range(args.repeats):
     solution.executive.run(tree)
     pose = solution.world.get_transform(
-      solution.world.root, getattr(solution.world, BOX)
+      solution.world.root, getattr(solution.world, args.object)
     )
     print(
       f"{i + 1:2d}: {_describe(_matrix(pose.rotation.quaternion), pose.translation)}"
@@ -121,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         {
           "translation": [float(v) for v in pose.translation],
           "quaternion_xyzw": [float(q.x), float(q.y), float(q.z), float(q.w)],
-          "size": [0.14, 0.09, 0.05],
+          "size": [float(v) for v in args.size.split(",")],
         }
       )
     )

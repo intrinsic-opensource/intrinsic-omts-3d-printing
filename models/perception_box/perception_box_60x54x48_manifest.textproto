@@ -1,0 +1,16 @@
+# proto-file: intrinsic/assets/scene_objects/proto/scene_object_manifest.proto
+# proto-message: intrinsic_proto.scene_objects.SceneObjectManifest
+
+metadata {
+  id {
+    name: "perception_box_60x54x48"
+    package: "ai.omts"
+  }
+  vendor {
+    display_name: "OMTS"
+  }
+  display_name: "Perception box 60 x 54 x 48 mm"
+  documentation {
+    description: "The 60 x 54 x 48 mm box, the small cube target of the RealSense pose estimation check (research/REALSENSE_PERCEPTION_PLAN.md)."
+  }
+}

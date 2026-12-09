@@ -1,0 +1,44 @@
+<?xml version="1.0" ?>
+<!--
+Copyright 2026 Intrinsic Innovation LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<sdf version="1.9">
+  <model name="perception_box_60x54x48">
+    <link name="base_link">
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>2.175e-05</ixx>
+          <iyy>2.460e-05</iyy>
+          <izz>2.715e-05</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>perception_box_60x54x48.obj</uri>
+          </mesh>
+        </geometry>
+      </visual>
+      <collision name="collision">
+        <geometry>
+          <box>
+            <size>0.06 0.054 0.048</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

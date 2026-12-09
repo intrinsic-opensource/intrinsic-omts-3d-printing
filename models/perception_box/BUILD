@@ -21,3 +21,18 @@ intrinsic_scene_object(
     manifest = "perception_box_140x90x50_manifest.textproto",
     scene_object = ":perception_box_140x90x50_sdf",
 )
+
+sdf_scene_object(
+    name = "perception_box_60x54x48_sdf",
+    src = "perception_box_60x54x48.sdf",
+    sdf_assets = [
+        "perception_box_60x54x48.mtl",
+        "perception_box_60x54x48.obj",
+    ],
+)
+
+intrinsic_scene_object(
+    name = "perception_box_60x54x48",
+    manifest = "perception_box_60x54x48_manifest.textproto",
+    scene_object = ":perception_box_60x54x48_sdf",
+)
