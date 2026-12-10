@@ -460,6 +460,38 @@ real camera inside the simulated solution. Intrinsic's `ros_camera_service`
 proxies to Gazebo in simulation, and `capture_images` needs the camera as a
 world object.
 
+## The Benchy (2026-12-10)
+
+A harder shape than the boxes: a real 3DBenchy in front of the RealSense,
+estimated against `models/test_benchy` (the low-poly mesh, 59.5 x 31.0 x
+48.0 mm, origin at its bounding box's centre, x along the hull, z up).
+`perception_check_solution` now carries `ai.intrinsic.test_benchy` as the
+instance `test_benchy`.
+
+Recalibrated first: `calibrate_scene` gave 0.319 m above the table, 30.4 deg
+down, roll -0.2 deg, yaw to the wall -2.2 deg, wall 0.585 m ahead; wall-table
+angle 89.9 deg. Registered with
+`register_box -- --scene_object ai.intrinsic.test_benchy --pose_estimator
+ai.omts.test_benchy_estimator` (prompt "object on a table", confidence 0.25),
+estimated with `estimate_box -- --object test_benchy --estimator
+test_benchy_estimator --size 0.0595,0.031,0.048`, and moved into the table
+frame (origin on the table under the camera, z up, x towards the wall):
+
+| Placement | Estimates | Centre (mm) | Centre height (mm) | Hull heading (deg) | Mesh z from vertical |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 5 | x 429.2 to 430.3, y -1.0 to -1.1 | 23.5 to 24.3 | 33.3 to 34.9 | 2 deg or less |
+| 2 (the Benchy moved) | 1 | x 445.4, y -51.3 | 24.4 | 132.4 | 2 deg or less |
+
+The pose is upright: the centre is 24 mm up, half the Benchy's height (lying
+on its side it would be about 15.5 mm), and the mesh's z is vertical. The
+five estimates of placement 1 agree to about 1 mm and 1.6 deg, and the
+heading does not flip between them. That does not rule out a pose turned
+180 deg about the vertical every time; the check is RViz, with the
+estimate's bounding box over the depth cloud
+(`~/omts-tools/cube_scene.py`, outside the repo). `estimate_box`'s
+"short axis" is the mesh's z, which is the short side only for the
+140 x 90 x 50 box; for the Benchy it is the 48 mm height.
+
 ## Open questions
 
 * The patched overlay is a local build. For the Jetson and the bundle (3d), the

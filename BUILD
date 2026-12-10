@@ -531,6 +531,7 @@ intrinsic_solution(
         "//models/perception_box:perception_box_60x54x48",
         "//models/perception_box:perception_box_25x25x25",
         "//models/perception_box:perception_box_40x40x40",
+        "//models/test_benchy:test_benchy",
         "//skills/perception:register_pose_estimator_skill",
     ] + select({
         ":camera_realsense": [
@@ -560,6 +561,7 @@ intrinsic_solution(
         ":perception_box_small_cube",
         ":perception_box_medium_cube",
         ":perception_check_pose_estimator_service",
+        ":test_benchy",
         ":train_service",
     ] + select({
         ":camera_realsense": [":realsense_perception_camera"],
