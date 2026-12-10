@@ -45,6 +45,44 @@ config_setting(
     },
 )
 
+# Which 3D camera perception_check_solution uses: the Orbbec Gemini 335Le
+# (default, as everywhere else) or the Intel RealSense D415 through the
+# flowstate_realsense adapter (research/REALSENSE_PERCEPTION_PLAN.md). The
+# RealSense's driver runs on the host unless --//:realsense_driver (below).
+string_flag(
+    name = "camera",
+    build_setting_default = "orbbec",
+    values = [
+        "orbbec",
+        "realsense",
+    ],
+)
+
+config_setting(
+    name = "camera_realsense",
+    flag_values = {
+        ":camera": "realsense",
+    },
+)
+
+# Whether perception_check_solution with --//:camera=realsense carries the
+# RealSense driver as a service (services/realsense_driver/), so nothing runs
+# on the host. Off by default: the bundle is built locally and not published,
+# so turn on with
+# --//:realsense_driver --repo_env=REALSENSE_DRIVER_BUNDLE=<bundle .tar>.
+bool_flag(
+    name = "realsense_driver",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "camera_realsense_with_driver",
+    flag_values = {
+        ":camera": "realsense",
+        ":realsense_driver": "True",
+    },
+)
+
 # Whether rebot_solution also carries the test parts (models/test_cuboids,
 # models/test_cylinders, models/test_benchy, models/test_grid) for the
 # graspability trials
@@ -59,6 +97,22 @@ config_setting(
     name = "with_test_parts",
     flag_values = {
         ":test_parts": "True",
+    },
+)
+
+# Whether rebot_solution has the real 40 mm cube (models/perception_box) as
+# its target, at the pose the RealSense measured, with the printer moved
+# behind the robot, out of the arm's reach (configs/rebot/cube40.updates.pbtxt).
+# Off by default. Run it with configs/rebot/app_config_cube40.yaml.
+bool_flag(
+    name = "cube40",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "with_cube40",
+    flag_values = {
+        ":cube40": "True",
     },
 )
 
@@ -283,6 +337,9 @@ intrinsic_solution(
         ":with_test_parts": [pkg + ":" + p for p, pkg in _TEST_PARTS.items()],
         "//conditions:default": [],
     }) + select({
+        ":with_cube40": ["//models/perception_box:perception_box_40x40x40"],
+        "//conditions:default": [],
+    }) + select({
         ":with_printer_service": [
             "//services/prusalink:prusalink_service",
             "//skills/printer:read_printer_status",
@@ -311,6 +368,9 @@ intrinsic_solution(
         ":with_test_parts": [":" + p for p in _TEST_PARTS],
         "//conditions:default": [],
     }) + select({
+        ":with_cube40": [":perception_box_medium_cube"],
+        "//conditions:default": [],
+    }) + select({
         ":with_printer_service": ["//services/prusalink:prusalink_instance"],
         "//conditions:default": [],
     }),
@@ -323,6 +383,9 @@ intrinsic_solution(
         "//configs:rebot/scene.updates.pbtxt",
     ] + select({
         ":with_test_parts": ["//configs:rebot/test_parts.updates.pbtxt"],
+        "//conditions:default": [],
+    }) + select({
+        ":with_cube40": ["//configs:rebot/cube40.updates.pbtxt"],
         "//conditions:default": [],
     }),
 )
@@ -450,6 +513,128 @@ intrinsic_asset_instance(
         ":is_lab_bb_01": "//configs:lab_bb_01/ur_module_config.textproto",
         "//conditions:default": "//configs:omts/ur_module_config.textproto",
     }),
+)
+
+# The camera of perception_check_solution, under the one instance name
+# "perception_camera" whichever camera --//:camera picks.
+# A camera and nothing else, in real mode: captures images from the real camera
+# --//:camera picks, with no arm and no simulation (step 3 of
+# research/REALSENSE_PERCEPTION_PLAN.md).
+intrinsic_solution(
+    name = "perception_check_solution",
+    assets = [
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_asset",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:nvidia_pose_estimator_service_asset",
+        "//models/perception_box:perception_box_140x90x50",
+        "//models/perception_box:perception_box_60x54x48",
+        "//models/perception_box:perception_box_25x25x25",
+        "//models/perception_box:perception_box_40x40x40",
+        "//models/test_benchy:test_benchy",
+        "//skills/perception:register_pose_estimator_skill",
+    ] + select({
+        ":camera_realsense": [
+            "//models/realsense_d415:realsense_d415_hardware_device",
+        ],
+        "//conditions:default": [
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
+            ":orbbec_gemini_driver_asset",
+        ],
+    }) + select({
+        # The estimator's models, as in rebot_solution (opt in: they need a
+        # local SAM 3 export, research/REBOT_OMTS_APP.md).
+        ":with_perception_models": [
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationpose_model_data_asset_bundle",
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationstereo_model_data_asset_bundle",
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:sam3_model_data_asset",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        ":camera_realsense_with_driver": [":realsense_driver_asset"],
+        "//conditions:default": [],
+    }),
+    default_operation_mode = "real",
+    instances = [
+        ":perception_box",
+        ":perception_box_cube",
+        ":perception_box_small_cube",
+        ":perception_box_medium_cube",
+        ":perception_check_pose_estimator_service",
+        ":test_benchy",
+        ":train_service",
+    ] + select({
+        ":camera_realsense": [":realsense_perception_camera"],
+        "//conditions:default": [
+            ":orbbec_perception_camera",
+            ":orbbec_gemini_driver",
+        ],
+    }) + select({
+        ":camera_realsense_with_driver": [":realsense_driver_instance"],
+        "//conditions:default": [],
+    }),
+)
+
+# The RealSense driver as a service (services/realsense_driver/), built
+# locally; see --//:realsense_driver. Its default config serves every
+# RealSense camera on the node.
+imported_asset_bundle(
+    name = "realsense_driver_asset",
+    bundle = "@realsense_driver_bundle//:realsense_driver.bundle.tar",
+    manifest = "//configs:common/realsense_driver_manifest.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "realsense_driver_instance",
+    asset = "ai.intrinsic.realsense_driver",
+    instance_name = "realsense_driver",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box",
+    asset = "ai.omts.perception_box_140x90x50",
+    instance_name = "perception_box",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box_cube",
+    asset = "ai.omts.perception_box_60x54x48",
+    instance_name = "perception_box_60x54x48",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box_small_cube",
+    asset = "ai.omts.perception_box_25x25x25",
+    instance_name = "perception_box_25x25x25",
+)
+
+intrinsic_asset_instance(
+    name = "perception_box_medium_cube",
+    asset = "ai.omts.perception_box_40x40x40",
+    instance_name = "perception_box_40x40x40",
+)
+
+# The estimator for perception_check_solution. Its sensor_routing names the
+# RealSense's sensor ids; the Orbbec's differ (rebot's config).
+intrinsic_asset_instance(
+    name = "perception_check_pose_estimator_service",
+    asset = "ai.intrinsic.nvidia_pose_estimator_service",
+    instance_name = "nvidia_pose_estimator_service",
+    service_config = "//configs:perception_check/nvidia_pose_estimator_config.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "orbbec_perception_camera",
+    asset = "ai.intrinsic.orbbec_gemini_335le",
+    instance_name = "perception_camera",
+    service_config = "//configs:omts/gemini_device_config.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "realsense_perception_camera",
+    asset = "ai.omts.realsense_d415",
+    instance_name = "perception_camera",
+    service_config = "//configs:perception_check/realsense_device_config.textproto",
 )
 
 intrinsic_asset_instance(

@@ -92,6 +92,15 @@ Layers in `src/`:
 
 Sign off every commit with `git commit -s`. The DCO check blocks PRs unless each non-merge commit has a `Signed-off-by` line matching its author's name and email, so check that `git config user.name` and `user.email` match the identity you want on the commit. Don't sign off a commit on behalf of another author without their agreement.
 
+## Deployed state
+
+Specific to the developer's own machine (user `lensim`): several worktrees there
+share one local k3s cluster, so which worktree, branch and commit is deployed is
+not in the repo. It is recorded in `~/omts-tools/K3S_DEPLOYED.md`, outside the
+repository. If you run on another machine, or that file does not exist, ignore
+this section: the file says nothing about your cluster. On the developer's
+machine, read it before running or deploying, and update it after each deploy.
+
 ## CI escape hatch
 
 A PR description containing a line `FORCE_SUBMIT=TRUE` skips the Bazel build/test job. Lint still runs. Use it only for changes that cannot affect the build.

@@ -1,0 +1,30 @@
+# proto-file: intrinsic/assets/services/proto/service_manifest.proto
+# proto-message: intrinsic_proto.services.ServiceManifest
+
+# The asset's identity for imported_asset_bundle (root BUILD). What gets
+# installed is the bundle's own manifest (services/realsense_driver/), which
+# also asks for a privileged pod with /dev/bus/usb and host network.
+
+metadata {
+  id {
+    package: "ai.intrinsic"
+    name: "realsense_driver"
+  }
+  display_name: "RealSense Driver"
+  vendor {
+    display_name: "Intrinsic"
+  }
+}
+
+service_def {
+  real_spec {
+    image {
+      archive_filename: "realsense_driver.tar"
+    }
+  }
+  sim_spec {
+    image {
+      archive_filename: "realsense_driver.tar"
+    }
+  }
+}

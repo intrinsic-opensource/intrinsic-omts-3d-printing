@@ -190,3 +190,53 @@ py_binary(
         "@foundationpose_perception_pipeline//:perception_pipeline",
     ],
 )
+
+py_binary(
+    name = "capture_camera",
+    srcs = ["capture_camera.py"],
+    main = "capture_camera.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//pillow",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/client/v1/python/camera:cameras",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_binary(
+    name = "register_box",
+    srcs = ["register_box.py"],
+    main = "register_box.py",
+    deps = [
+        "@intrinsic-core//intrinsic_sdk/intrinsic/assets:id_utils_py",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic_apis//intrinsic/assets/proto:id_py_pb2",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "estimate_box",
+    srcs = ["estimate_box.py"],
+    main = "estimate_box.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:pose_estimator_id_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "calibrate_scene",
+    srcs = ["calibrate_scene.py"],
+    main = "calibrate_scene.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/client/v1/python/camera:cameras",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)

@@ -1,0 +1,17 @@
+# proto-file: intrinsic/assets/scene_objects/proto/scene_object_manifest.proto
+# proto-message: intrinsic_proto.scene_objects.SceneObjectManifest
+
+metadata {
+  id {
+    package: "ai.omts"
+    name: "realsense_d415_scene_object"
+  }
+  vendor {
+    display_name: "OMTS"
+  }
+  documentation {
+    description: "An Intel RealSense D415, with the flowstate_realsense adapter's sensors."
+  }
+  display_name: "realsense_d415"
+  asset_tag: ASSET_TAG_CAMERA
+}

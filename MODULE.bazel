@@ -258,6 +258,18 @@ use_repo(
     "orbbec_gemini_driver_bundle",
 )
 
+# The RealSense driver bundle, built locally (services/realsense_driver/
+# build_bundle.sh) and not published: its path comes from
+# --repo_env=REALSENSE_DRIVER_BUNDLE=<file>. Only perception_check_solution
+# with --//:camera=realsense --//:realsense_driver uses it.
+local_bundle = use_repo_rule("//bazel:local_bundle.bzl", "local_bundle")
+
+local_bundle(
+    name = "realsense_driver_bundle",
+    env = "REALSENSE_DRIVER_BUNDLE",
+    filename = "realsense_driver.bundle.tar",
+)
+
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 use_repo(
     pip,

@@ -1,0 +1,57 @@
+diff --git a/flowstate_realsense/CMakeLists.txt b/flowstate_realsense/CMakeLists.txt
+index 8b0db5c..fa1a441 100644
+--- a/flowstate_realsense/CMakeLists.txt
++++ b/flowstate_realsense/CMakeLists.txt
+@@ -125,6 +125,52 @@ if (intrinsic_sdk_ros_FOUND)
+           DESTINATION lib/${PROJECT_NAME})
+ else()
+   message(STATUS "intrinsic_sdk_ros not found")
++  # Without intrinsic_sdk_ros, flowstate_service can still be built against
++  # plain protobuf: it only needs the RuntimeContext message (and its import)
++  # and this driver's config. FLOWSTATE_SERVICE_PROTO_DIR is a directory holding
++  # intrinsic/resources/proto/runtime_context.proto and
++  # intrinsic/kubernetes/workcell_spec/proto/transfer.proto from intrinsic_apis.
++  # The descriptor set is the one a service bundle needs for its config.
++  if(FLOWSTATE_SERVICE_PROTO_DIR)
++    find_package(Protobuf REQUIRED)
++    find_program(FLOWSTATE_PROTOC protoc REQUIRED)
++    set(_proto_out ${CMAKE_CURRENT_BINARY_DIR}/protos)
++    file(MAKE_DIRECTORY ${_proto_out})
++    set(_proto_srcs)
++    foreach(_rel
++        intrinsic/resources/proto/runtime_context
++        intrinsic/kubernetes/workcell_spec/proto/transfer)
++      add_custom_command(
++        OUTPUT ${_proto_out}/${_rel}.pb.cc ${_proto_out}/${_rel}.pb.h
++        COMMAND ${FLOWSTATE_PROTOC} --cpp_out=${_proto_out}
++                -I${FLOWSTATE_SERVICE_PROTO_DIR}
++                ${FLOWSTATE_SERVICE_PROTO_DIR}/${_rel}.proto
++        DEPENDS ${FLOWSTATE_SERVICE_PROTO_DIR}/${_rel}.proto)
++      list(APPEND _proto_srcs ${_proto_out}/${_rel}.pb.cc)
++    endforeach()
++    set(_config_proto flowstate/realsense_driver_config.proto)
++    add_custom_command(
++      OUTPUT ${_proto_out}/flowstate/realsense_driver_config.pb.cc
++             ${_proto_out}/flowstate/realsense_driver_config.pb.h
++             ${_proto_out}/realsense_driver_protos.desc
++      COMMAND ${FLOWSTATE_PROTOC} --cpp_out=${_proto_out}
++              --include_imports
++              --descriptor_set_out=${_proto_out}/realsense_driver_protos.desc
++              -I${CMAKE_CURRENT_SOURCE_DIR} ${_config_proto}
++      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${_config_proto})
++    list(APPEND _proto_srcs ${_proto_out}/flowstate/realsense_driver_config.pb.cc)
++    add_executable(flowstate_service src/flowstate_service.cc ${_proto_srcs})
++    target_include_directories(flowstate_service PRIVATE ${_proto_out})
++    target_link_libraries(flowstate_service
++      flowstate_realsense
++      protobuf::libprotobuf
++      rclcpp::rclcpp
++    )
++    install(TARGETS flowstate_service
++            DESTINATION lib/${PROJECT_NAME})
++    install(FILES ${_proto_out}/realsense_driver_protos.desc
++            DESTINATION share/${PROJECT_NAME})
++  endif()
+ endif()
+ 
+ if(BUILD_TESTING)

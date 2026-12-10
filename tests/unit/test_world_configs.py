@@ -322,6 +322,11 @@ class WorldUpdateConfigsTest(absltest.TestCase):
             cam_cfg = camera_config_pb2.CameraConfig()
             self.assertTrue(any_msg.Unpack(cam_cfg))
             self.assertEqual(cam_cfg.identifier.ros.driver_type, "orbbec")
+          elif path.endswith("realsense_device_config.textproto"):
+            cam_cfg = camera_config_pb2.CameraConfig()
+            self.assertTrue(any_msg.Unpack(cam_cfg))
+            self.assertEqual(cam_cfg.identifier.ros.driver_type, "realsense")
+            self.assertTrue(cam_cfg.identifier.ros.device_id)
           elif path.endswith("nvidia_pose_estimator_config.textproto"):
             pe_cfg = (
               nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
