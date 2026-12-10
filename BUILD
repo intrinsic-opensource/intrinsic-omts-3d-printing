@@ -48,7 +48,7 @@ config_setting(
 # Which 3D camera perception_check_solution uses: the Orbbec Gemini 335Le
 # (default, as everywhere else) or the Intel RealSense D415 through the
 # flowstate_realsense adapter (research/REALSENSE_PERCEPTION_PLAN.md). The
-# RealSense's driver runs on the host for now, so the solution carries none.
+# RealSense's driver runs on the host unless --//:realsense_driver (below).
 string_flag(
     name = "camera",
     build_setting_default = "orbbec",
@@ -62,6 +62,24 @@ config_setting(
     name = "camera_realsense",
     flag_values = {
         ":camera": "realsense",
+    },
+)
+
+# Whether perception_check_solution with --//:camera=realsense carries the
+# RealSense driver as a service (services/realsense_driver/), so nothing runs
+# on the host. Off by default: the bundle is built locally and not published,
+# so turn on with
+# --//:realsense_driver --repo_env=REALSENSE_DRIVER_BUNDLE=<bundle .tar>.
+bool_flag(
+    name = "realsense_driver",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "camera_realsense_with_driver",
+    flag_values = {
+        ":camera": "realsense",
+        ":realsense_driver": "True",
     },
 )
 
@@ -506,6 +524,9 @@ intrinsic_solution(
             "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:sam3_model_data_asset",
         ],
         "//conditions:default": [],
+    }) + select({
+        ":camera_realsense_with_driver": [":realsense_driver_asset"],
+        "//conditions:default": [],
     }),
     default_operation_mode = "real",
     instances = [
@@ -521,7 +542,25 @@ intrinsic_solution(
             ":orbbec_perception_camera",
             ":orbbec_gemini_driver",
         ],
+    }) + select({
+        ":camera_realsense_with_driver": [":realsense_driver_instance"],
+        "//conditions:default": [],
     }),
+)
+
+# The RealSense driver as a service (services/realsense_driver/), built
+# locally; see --//:realsense_driver. Its default config serves every
+# RealSense camera on the node.
+imported_asset_bundle(
+    name = "realsense_driver_asset",
+    bundle = "@realsense_driver_bundle//:realsense_driver.bundle.tar",
+    manifest = "//configs:common/realsense_driver_manifest.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "realsense_driver_instance",
+    asset = "ai.intrinsic.realsense_driver",
+    instance_name = "realsense_driver",
 )
 
 intrinsic_asset_instance(
