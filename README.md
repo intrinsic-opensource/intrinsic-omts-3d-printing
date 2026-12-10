@@ -9,7 +9,7 @@ compatible with ROS 2.
 
 While the industrial
 [Open Machine Tending Solution (OMTS)](https://github.com/intrinsic-ai/intrinsic-omts)
-targets production CNC workcells (~$100k BOM), **Intrinsic Core Workbench**
+targets production CNC workcells ($100k BOM), **Intrinsic Core Workbench**
 brings the same Intrinsic Core software stack—real-time control (ICON), motion
 planning, 6-DoF pose estimation, custom services and skills, and behavior-tree
 orchestration—to an accessible **sub-$10k benchtop cell** (~$6.2k core kit;
