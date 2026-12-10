@@ -2,7 +2,20 @@
 
 [![CI](https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing/actions/workflows/ci.yml/badge.svg)](https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing/actions/workflows/ci.yml) [![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11-blue.svg?logo=python&logoColor=white)](https://www.python.org/) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) [![Documentation](https://img.shields.io/badge/Intrinsic%20developer%20community-Join%20us-blue.svg)](https://developer.intrinsic.ai) [![ROS2 Compatibility](https://img.shields.io/badge/ROS2_Compatible-brightgreen.svg)](https://www.ros.org/) [![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c.svg?logo=dependabot&logoColor=white)](.github/workflows/dependabot.yml)
 
-This repository adapts the [Open Machine Tending Solution (OMTS)](https://github.com/intrinsic-ai/intrinsic-omts) to **3D printer tending**. OMTS is an open-source reference application for automated machine tending built on [Intrinsic Core™](https://github.com/intrinsic-ai/intrinsic-core) and compatible with ROS. Here, a low-cost **Seeed reBot Arm** with a wrist camera finds printed parts on a printer's bed and unloads them, running OMTS's own app and behavior tree. Work is in simulation; plan, decisions and findings are in [`research/HANDOFF.md`](research/HANDOFF.md).
+**Intrinsic Core Workbench** is a low-cost, open-source benchtop reference
+solution for automated **3D printer tending** built on
+[Intrinsic Core™](https://github.com/intrinsic-ai/intrinsic-core) and
+compatible with ROS 2.
+
+While the industrial
+[Open Machine Tending Solution (OMTS)](https://github.com/intrinsic-ai/intrinsic-omts)
+targets production CNC workcells (~$100k BOM), **Intrinsic Core Workbench**
+brings the same Intrinsic Core software stack—real-time control (ICON), motion
+planning, 6-DoF pose estimation, custom services and skills, and behavior-tree
+orchestration—to an accessible **sub-$10k benchtop cell** (~$6.2k core kit;
+~$7.6k–$7.9k including a Prusa CORE One L printer and bench hardware). It is
+designed as a non-production starter kit for ROS developers, academic labs,
+onboarding, and low-cost hardware-in-the-loop (HIL) testing.
 
 <!-- <p align="center">
   <img src="docs/omts.gif" alt="OMTS in RViz" />
