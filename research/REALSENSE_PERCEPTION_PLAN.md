@@ -410,6 +410,56 @@ Left: 3d (the driver as a service bundle). A podman build of
 `Dockerfile.flowstate_service` was started on 2026-12-09 and stopped in the
 underlay stage; nothing was installed on the cluster.
 
+## The measured cube in the simulated reBot cell (2026-12-10)
+
+Goal: get a real estimate into the simulation as cheaply as possible and have
+the arm pick the cube there, with the simulated wrist camera as for the printed
+part. The RealSense estimate only sets where the cube is; there is no RealSense
+in the simulated solution.
+
+1. The estimate comes from the real-mode `perception_check_solution`
+   (`estimate_box --json`), here the 40 mm cube of 11:44 (3 estimates, spread
+   0.2 mm), moved into calibrate_scene's table frame: the cube is at
+   (0.4740, -0.1336) from the point under the camera, yaw 47.6 deg (mod 90).
+2. `view` puts the simulated wrist camera where the real one was relative to
+   the table: the same height (0.324 m), pitch (29.6 deg down), roll
+   (-1.3 deg) and heading, with the table frame's axes as root's. `view` (the
+   tool pose) is in line with the reBot's base, y = 0, and not at the origin,
+   where the arm would fold over its base. Along that line, `research/tools/
+   cell.py`'s IK trades `view`'s joint margin against the grasp's: further out
+   `view` gains margin and the cube, 0.49 m in front of the camera, moves out
+   of reach. At x = 0.2375 the margins are 0.32 (`view`), 0.36 (grasp) and
+   0.56 rad (pre-grasp); the arm and gripper stay at least 10 cm above the
+   ground and the gripper does not block the camera's line of sight. The
+   camera is then at root (0.1953, 0.0288, 0.3235) and the cube, the real
+   offset from it, at root (0.6693, -0.1048), 0.677 m from the base (the 75 deg
+   grasp leans outward); z is the model's half height, 0.020 (the estimate
+   read 19.3 mm). Off the line, at root (0.150, -0.125) for the camera, the
+   margins reach 0.47 rad.
+3. Those numbers are in `configs/rebot/cube40.updates.pbtxt`, which
+   `//:rebot_solution --//:cube40` loads. It also moves the printer (and the
+   printed part on its bed) behind the robot, out of reach, and raises outfeed
+   spot 0 by 5 mm for the cube's height.
+4. `omts_app --config=configs/rebot/app_config_cube40.yaml` runs the reBot
+   cycle unchanged on the cube: it registers an estimator for
+   `ai.omts.perception_box_40x40x40`, finds the cube from `view` with the
+   Orbbec in Gazebo, picks it from the ground and releases it at outfeed
+   spot 0.
+
+Demo: one cycle, `Execution successful`. The simulated estimate put the grasp
+frame at (0.6694, -0.1047, 0.0199), 0.1 mm from the placed pose. The cube
+ended at outfeed spot 0. Earlier versions also succeeded, 0.2 mm off: the
+committed `view` with the table frame at the base, and the camera off the
+line at (0.150, -0.125).
+
+Each new measurement costs a real-mode deploy, the estimate, an edit of the
+pbtxt and a sim deploy (or `apply_scene_updates --reset_sim`). Next, if the
+hand edit gets in the way: a dev tool that writes the pbtxt from the estimate
+and the calibration. Considered and dropped as too much for this demo: the
+real camera inside the simulated solution. Intrinsic's `ros_camera_service`
+proxies to Gazebo in simulation, and `capture_images` needs the camera as a
+world object.
+
 ## Open questions
 
 * The patched overlay is a local build. For the Jetson and the bundle (3d), the

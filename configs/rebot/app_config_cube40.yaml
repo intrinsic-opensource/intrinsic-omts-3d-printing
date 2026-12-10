@@ -1,0 +1,131 @@
+# omts_app config for the reBot cell with the real 40 mm cube as the target
+# (//:rebot_solution --//:cube40, configs/rebot/cube40.updates.pbtxt): the
+# cube is placed where the RealSense measured it, the printer is out of reach
+# behind the robot. One cycle finds the cube from `view` with the simulated
+# wrist camera, as for the printed part, picks it from the ground and releases
+# it at outfeed spot 0. Otherwise the same as app_config.yaml.
+
+cell_name: "rebot"
+
+robot:
+  arm_part_name: "rebot"
+  tool_object_name: "gripper"
+  tool_frame_name: "tool_frame"
+  # No enclosure: the printer is not a machine the arm reaches into, so the
+  # planner checks it against the whole arm and gripper on every move. The part
+  # rests on its bed, declared under cycle.workpiece_support_objects.
+  enclosure_object_name: null
+  # No force-torque sensor: touchdowns become linear moves to the grasp and
+  # place poses.
+  force_sensing: false
+
+gripper:
+  type: "pinch"
+  resource_name: "gripper"
+
+vision:
+  camera_name: "orbbec_camera"
+  perception_service_name: "nvidia_pose_estimator_service"
+  # Registered with the prompt "object on a table" at confidence_threshold 0.25
+  # (`registration` below): SAM 3 proposes the object-like regions and the
+  # estimator returns them best mesh fit first, so the vision adapter's first
+  # estimate is the part, whatever it is called.
+  pose_estimator_id: "ai.omts.perception_box_40x40x40_on_ground_025"
+  scene_object_id: "ai.omts.perception_box_40x40x40"
+  sensor_ids: [1, 4]
+  min_num_instances: 1
+  infeed_mode: "perception"
+  # The cube rests on the ground, its centre 20 mm above it.
+  min_safe_z: 0.01
+  # The grasp frames come from the ai.omts.plan_cuboid_grasp skill rather than
+  # a PythonScript in the executive (`script`); both give the same frames.
+  frame_calculator: "skill"
+  # The tree first registers the estimator, once, before the cycles and before
+  # the arm moves, with the ai.omts.register_pose_estimator skill, which does
+  # nothing if it is already registered. A deploy removes the registration (about a minute to redo), so
+  # this replaces registering by hand after every deploy. Registering again
+  # under an existing id keeps the old settings (research/REBOT_OMTS_APP.md):
+  # to change one of these, change pose_estimator_id too.
+  registration:
+    train_service_name: "train_service"
+    text_prompt: "object on a table"
+    confidence_threshold: 0.25
+    visibility_threshold: 0.15
+    refinement_iters: 5
+
+frames:
+  parent_object: "root"
+  view_frame: "view"
+  pregrasp_frame: "pre_grasp"
+  grasp_frame: "grasp"
+  # A, on the ground behind the robot (configs/rebot/scene.updates.pbtxt):
+  # without a machine, the load and unload subtrees set the part down here and
+  # pick it up again.
+  machine_approach_frame: "machine_approach"
+  preplace_vise_frame: "pre_place_vise"
+  place_vise_frame: "place_vise"
+  # Blend through view, high in front of the printer, on the way to A and back
+  # to the bed, so long swings stay clear of the printer's base.
+  transit_frame: "view"
+
+grasp:
+  planner: "cuboid_center"
+  # The reBot cannot reach straight down into the printer (step 3c); pitch the
+  # grasp 75 deg from vertical. At 60 deg the top of the wrist (link4) hits the
+  # Prusa's front rail above the bed opening; at 75 deg the arm and camera clear
+  # the printer by 3.4 cm or more over the return area. A's frames in
+  # scene.updates.pbtxt use the same tilt.
+  approach_tilt_degrees: 75.0
+  # The 40 x 40 mm part looks the same turned a quarter turn, so the grasp
+  # may take whichever pair of faces leans away from the robot.
+  yaw_symmetry_degrees: 90.0
+
+# The outfeed line (research/HANDOFF.md, section 5e): instead of setting the
+# part down at A and returning it to the bed, a cycle releases it at a spot on
+# the ground to the robot's right and goes back to view. The spot's frames are in
+# scene.updates.pbtxt. Only the first spot is used for now. The arm passes
+# through `transit_frame` between view and a spot, both ways, to stay clear of
+# the printer's corner.
+outfeed:
+  spots:
+    - place_frame: "outfeed_0_place"
+      preplace_frame: "outfeed_0_preplace"
+      approach_frame: "outfeed_0_approach"
+  transit_frame: "outfeed_transit"
+
+cycle:
+  num_cycles: 1
+  workpiece_id: "perception_box_40x40x40"
+  # Pre-grasp distance back along the tilted approach, below the printer's top.
+  approach_offset_z: 0.06
+  standoff_distance_meters: 0.03
+  # Lift after a touchdown; without force sensing the arm moves straight to the
+  # grasp pose, so there is no contact to lift from.
+  retract_distance_meters: 0.0
+  # Unused without force sensing (robot.force_sensing: false).
+  pick_touchdown_force_newtons: 5.0
+  load_seat_force_newtons: 5.0
+  unload_touchdown_force_newtons: 5.0
+  return_touchdown_force_newtons: 5.0
+  touchdown_timeout_seconds: 2.0
+  machining_timeout_seconds: 30.0
+  # Without force sensing, press the part along the approach onto its support
+  # (the ground at A, the bed on return) before opening: released even 1 mm
+  # above it, the part often rode out with a finger (step 3c). The press is
+  # along the tilted approach, so 6 mm at 75 deg presses about 1.5 mm down,
+  # as 3 mm did at 60 deg.
+  place_press_meters: 0.006
+  # The part rests on the printer's bed (its heatbed entity: the walls stay
+  # checked) and, at A, on the ground: exclude those contacts, and only those,
+  # so the press and the part's own resting interpenetration are not collisions.
+  workpiece_support_objects: ["rebot_ground"]
+  # Set the part back down within 4 x 2 cm of the bed centre, turned up to
+  # +-5 deg, so the next cycle has to find it again. The gripper spans most of
+  # the bed between the Prusa's towers: at +-1 cm and +-5 deg it clears them by
+  # 0.7 cm or more; at +-2 cm and +-10 deg it can hit one.
+  return_shift:
+    center_x: 0.56
+    center_y: 0.0
+    bounds_x: 0.04
+    bounds_y: 0.02
+    bounds_rz_degrees: 10.0

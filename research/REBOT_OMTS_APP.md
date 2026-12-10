@@ -275,6 +275,28 @@ part):
 bazel run -c opt //:rebot_solution -- --address=localhost:17080
 ```
 
+## Pick the measured 40 mm cube
+
+`--//:cube40` puts the real 40 mm cube in the cell at the pose the RealSense
+measured, with the printer out of reach behind the robot
+(`configs/rebot/cube40.updates.pbtxt`;
+`research/REALSENSE_PERCEPTION_PLAN.md`). One cycle finds it from `view` with
+the simulated wrist camera, picks it and releases it at outfeed spot 0. It
+needs the pose estimator's models (quick start step 3):
+
+```bash
+bazel run -c opt //:rebot_solution --//:cube40 --//:perception_models \
+  --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=$HOME/intrinsic-models/nvidia_pose_estimator \
+  -- --address=localhost:17080
+# Once the arm is enabled and the estimator has its models (quick start
+# step 3); the first run registers the cube's estimator:
+bazel run //src:omts_app -- --address=localhost:17080 \
+  --config=configs/rebot/app_config_cube40.yaml --reset_sim
+# Put the cube back for another run:
+bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 \
+  --files "$PWD/configs/rebot/cube40.updates.pbtxt" --reset_sim
+```
+
 ## Go back to OMTS
 
 ```bash

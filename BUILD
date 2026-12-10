@@ -100,6 +100,22 @@ config_setting(
     },
 )
 
+# Whether rebot_solution has the real 40 mm cube (models/perception_box) as
+# its target, at the pose the RealSense measured, with the printer moved
+# behind the robot, out of the arm's reach (configs/rebot/cube40.updates.pbtxt).
+# Off by default. Run it with configs/rebot/app_config_cube40.yaml.
+bool_flag(
+    name = "cube40",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "with_cube40",
+    flag_values = {
+        ":cube40": "True",
+    },
+)
+
 # The PrusaLink printer service and its skills in rebot_solution. ON by default;
 # --no//:printer_service leaves them out. Which printer it reads:
 #   --//:printer_url=http://<printer ip> --//:printer_username=<user>
@@ -321,6 +337,9 @@ intrinsic_solution(
         ":with_test_parts": [pkg + ":" + p for p, pkg in _TEST_PARTS.items()],
         "//conditions:default": [],
     }) + select({
+        ":with_cube40": ["//models/perception_box:perception_box_40x40x40"],
+        "//conditions:default": [],
+    }) + select({
         ":with_printer_service": [
             "//services/prusalink:prusalink_service",
             "//skills/printer:read_printer_status",
@@ -349,6 +368,9 @@ intrinsic_solution(
         ":with_test_parts": [":" + p for p in _TEST_PARTS],
         "//conditions:default": [],
     }) + select({
+        ":with_cube40": [":perception_box_medium_cube"],
+        "//conditions:default": [],
+    }) + select({
         ":with_printer_service": ["//services/prusalink:prusalink_instance"],
         "//conditions:default": [],
     }),
@@ -361,6 +383,9 @@ intrinsic_solution(
         "//configs:rebot/scene.updates.pbtxt",
     ] + select({
         ":with_test_parts": ["//configs:rebot/test_parts.updates.pbtxt"],
+        "//conditions:default": [],
+    }) + select({
+        ":with_cube40": ["//configs:rebot/cube40.updates.pbtxt"],
         "//conditions:default": [],
     }),
 )
