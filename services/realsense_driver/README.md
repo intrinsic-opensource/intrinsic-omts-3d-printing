@@ -32,6 +32,21 @@ realsense2_camera) and pinned upstream commits, with three patches:
 services/realsense_driver/build_image.sh     # -> localhost/realsense_driver:latest
 ```
 
+## Bundle
+
+```bash
+services/realsense_driver/build_bundle.sh [output dir]
+# -> ~/.cache/omts/realsense_driver/realsense_driver.bundle.tar by default
+```
+
+Asset `ai.intrinsic.realsense_driver`, packaged with `inbuild` from the repo's
+intrinsic-core (`bazel run @intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild`),
+so its version follows `INTRINSIC_CORE_COMMIT`. The manifest and default config
+are the PR's (`flowstate_realsense/flowstate/`), and the descriptor set is the
+one the image's build wrote; the script takes all three from the image. The
+default config is empty, so the driver serves every RealSense camera on the
+host. The bundle is about 3 GB (the image keeps its build tools).
+
 ## Run on the host (outside the cluster)
 
 As the cluster would run it (host network, privileged, `/dev/bus/usb`, a

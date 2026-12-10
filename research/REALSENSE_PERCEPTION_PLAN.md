@@ -164,6 +164,15 @@ reaches the cluster's router from the host network, so the manifest needs no
 endpoint override. `flowstate_service` built against plain protobuf works, and
 its descriptor set holds `realsense_driver.RealSenseDriverConfig`.
 
+**Step 2 done (2026-12-10).** `services/realsense_driver/build_bundle.sh` writes
+`~/.cache/omts/realsense_driver/realsense_driver.bundle.tar` (2.97 GB) in about
+10 s. `inbuild` comes from the repo's intrinsic-core (a Bazel target, pinned by
+`INTRINSIC_CORE_COMMIT`), not a download: the SDK release publishes no checksum
+for it. The manifest, default config and descriptor set are taken from the
+image. `inbuild` accepted the plain `protoc` descriptor set, and the embedded
+manifest decodes to the PR's settings (privileged, `/dev/bus/usb`, host network
+in real mode).
+
 Later, not in 3d: the arm64 image for the Jetson (the same Dockerfile, built on
 the Jetson or with `--platform linux/arm64`), and publishing the bundle to GitHub
 Releases (outward-facing, needs a go-ahead).
