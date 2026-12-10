@@ -1,0 +1,67 @@
+diff --git a/flowstate_common/CMakeLists.txt b/flowstate_common/CMakeLists.txt
+index 269c2d5..5459630 100644
+--- a/flowstate_common/CMakeLists.txt
++++ b/flowstate_common/CMakeLists.txt
+@@ -43,8 +43,6 @@ target_link_libraries(flowstate_camera_common
+   ${sensor_msgs_TARGETS}
+   ${snapshot_interfaces_TARGETS}
+ )
+-ament_target_dependencies(flowstate_camera_common
+-)
+ install(TARGETS flowstate_camera_common
+         DESTINATION lib)
+ 
+diff --git a/flowstate_realsense/CMakeLists.txt b/flowstate_realsense/CMakeLists.txt
+index b5a52b2..8b0db5c 100644
+--- a/flowstate_realsense/CMakeLists.txt
++++ b/flowstate_realsense/CMakeLists.txt
+@@ -43,6 +43,7 @@ include_directories(include)
+ add_library(flowstate_realsense_helpers STATIC
+   src/helpers.cc
+ )
++set_target_properties(flowstate_realsense_helpers PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linked into a shared lib
+ target_link_libraries(flowstate_realsense_helpers
+   absl::status
+   absl::statusor
+@@ -79,13 +80,17 @@ target_link_libraries(flowstate_realsense
+   ${sensor_msgs_TARGETS}
+   ${snapshot_interfaces_TARGETS}
+ )
+-ament_target_dependencies(flowstate_realsense
+-  flowstate_camera_common
+-)
++# Lyrical removed ament_target_dependencies.
++target_include_directories(flowstate_realsense PUBLIC ${flowstate_camera_common_INCLUDE_DIRS})
++target_link_libraries(flowstate_realsense ${flowstate_camera_common_LIBRARIES})
+ 
+ add_executable(spawner_node src/ros_main.cc)
+ target_link_libraries(spawner_node flowstate_realsense)
+ 
++install(TARGETS flowstate_realsense
++        LIBRARY DESTINATION lib
++)
++
+ install(TARGETS spawner_node
+         DESTINATION lib/${PROJECT_NAME}
+ )
+diff --git a/flowstate_realsense/src/adapter_node.cc b/flowstate_realsense/src/adapter_node.cc
+index ffa788b..f68a599 100644
+--- a/flowstate_realsense/src/adapter_node.cc
++++ b/flowstate_realsense/src/adapter_node.cc
+@@ -299,6 +299,16 @@ void AdapterNode::StopDriver() {
+   driver_executor_.reset();
+   driver_.reset();
+   driver_factory_.reset();
++  // The cached frames were promoted from the vendor node's intra-process
++  // messages, so their buffers' vtables live in the vendor library too: drop
++  // them before it is unloaded, or ~AdapterNode frees them through unmapped
++  // vtables (segfault on every shutdown).
++  {
++    absl::MutexLock lock(&mutex_);
++    for (StreamState& stream : streams_) {
++      stream.image.reset();
++    }
++  }
+   driver_loader_.reset();
+ }
+ 

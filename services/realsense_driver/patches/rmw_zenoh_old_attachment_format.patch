@@ -1,0 +1,73 @@
+diff --git a/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp b/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
+index 356060b..6cc6fa4 100644
+--- a/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
++++ b/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include <array>
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+ #include <stdexcept>
+@@ -67,17 +68,54 @@ std::array<uint8_t, RMW_GID_STORAGE_SIZE> AttachmentData::copy_gid() const
+ zenoh::Bytes AttachmentData::serialize_to_zbytes()
+ {
+   auto serializer = zenoh::ext::Serializer();
+-  serializer.serialize(this->sequence_number_);
+-  serializer.serialize(this->source_timestamp_);
+-  serializer.serialize(this->source_gid_);
++  serializer.serialize(this->sequence_number_);   // 8 bytes
++  serializer.serialize(this->source_timestamp_);  // 8 bytes
++  serializer.serialize(this->source_gid_);        // 16+1 bytes array
++  // total length: 33 without strings or 77 bytes with strings
+   return std::move(serializer).finish();
+ }
+ 
+ AttachmentData::AttachmentData(const zenoh::Bytes & bytes)
+ {
++  this->sequence_number_ = 0;
++  this->source_timestamp_ = 0;
++
+   zenoh::ext::Deserializer deserializer(bytes);
+-  this->sequence_number_ = deserializer.deserialize<int64_t>();
+-  this->source_timestamp_ = deserializer.deserialize<int64_t>();
+-  this->source_gid_ = deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
++
++  if (bytes.size() == 77) {
++    const std::vector<uint8_t> bytes_vec = bytes.as_vector();
++    // The "old-style" metadata serialization with embedded strings is 77
++    // bytes long. The first string should be "sequence_number", 15 bytes.
++    if (bytes_vec[0] == 0x0f && bytes_vec[1] == 0x73) {
++      const auto sequence_number_str = deserializer.deserialize<std::string>();
++      if (sequence_number_str != "sequence_number") {
++        fprintf(stderr, "Did not see the expected 'sequence_number' string\n");
++        return;
++      }
++      this->sequence_number_ = deserializer.deserialize<int64_t>();
++      const auto source_timestamp_str = deserializer.deserialize<std::string>();
++      if (source_timestamp_str != "source_timestamp") {
++        fprintf(stderr, "Did not see the expected 'source_timestamp' string\n");
++        return;
++      }
++      this->source_timestamp_ = deserializer.deserialize<int64_t>();
++      const auto source_gid_str = deserializer.deserialize<std::string>();
++      if (source_gid_str != "source_gid") {
++        fprintf(stderr, "Did not see the expected 'source_gid' string\n");
++        return;
++      }
++      this->source_gid_ =
++          deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
++    }
++  } else if (bytes.size() == 33) {
++    // This is the "new-style" serialization. Parse the fields directly.
++    this->sequence_number_ = deserializer.deserialize<int64_t>();
++    this->source_timestamp_ = deserializer.deserialize<int64_t>();
++    this->source_gid_ =
++        deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
++  } else {
++    fprintf(stderr, "Unexpected metadata serialization length: %zu\n",
++            bytes.size());
++  }
+ }
+ }  // namespace rmw_zenoh_cpp
