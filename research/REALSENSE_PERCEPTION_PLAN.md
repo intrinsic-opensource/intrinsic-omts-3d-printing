@@ -242,6 +242,14 @@ Before the scene was settled, three runs put the box at x -0.079 and its long
 axis along the viewing direction, 27 degrees off the vertical: a wrong mode, on a
 box that was then standing upright. Plan a check that stands the box on each face.
 
+**3c closed (2026-12-10).** The estimates were checked by eye against the depth
+point cloud in RViz (`~/omts-tools/cube_scene.py`, the camera placed from
+`calibrate_scene`): the boxes sit on the cloud. One numeric check: the 40 mm
+cube's centre came out 18.1 mm above the table (20 mm expected). The ruler,
+protractor and tape checks were skipped (no ruler or protractor at hand), so the
+yaw and position accuracy in millimetres and degrees is not measured; repeat
+them if a later step needs those numbers (the grasp on the arm will show it).
+
 ## Camera pose from the depth image (2026-12-09)
 
 `bazel run //research/tools:calibrate_scene -- --out calibration.json` fits a
@@ -256,6 +264,56 @@ degree, yaw about 3 to 4 degrees to the wall, wall 0.425 m ahead, planes 90.0
 degrees apart. Two captures a little apart agree to about 0.3 degrees in pitch
 and 1.5 degrees in yaw (the camera may have moved). Rerun it whenever the tripod
 moves. `--depth_npy` fits a saved depth image.
+
+## Small cubes: too close for the stereo depth, not too few pixels (2026-12-10)
+
+The 25 and 40 mm cubes looked unreliable at 0.40 to 0.44 m. Pixels were not the
+limit: at that range a pixel is about 0.45 mm and the cubes span 52 and 85 to 93
+px per edge. Depth was. At 1280x720 the D415 measures nothing closer than
+f x B / 126 px = 895.7 px x 55 mm / 126 = 0.391 m (every capture has its floor at
+0.393 m), and coverage falls off well before that: on the table it is about 80% at
+0.50 m, 60 to 65% at 0.40 to 0.44 m and 33% at 0.38 to 0.40 m (under 1 mm error
+where present). On the cubes it was 3 to 30%, although the projector's dots are
+clearly on their faces. With little depth the estimate drifted along the viewing
+axis (17 and 54 mm ranges in two 40 mm series) and the 25 mm cube came out 4 to
+10 degrees off vertical.
+
+Camera moved back and levelled (cubes at about 0.58 m; `calibrate_scene`: 0.324 m
+high, 29.6 degrees down, roll -1.3 degrees). Depth on the cubes: 97% (25 mm) and
+100% (40 mm), with an edge blur of about 8 to 10 px (5 mm); the driver's depth
+filters are all off. Each cube is still 40 and 64 px per edge. Repeated estimates
+(rotation compared modulo the 24 symmetries of a cube):
+
+| | 25 mm at 0.40 to 0.44 m | 25 mm at 0.58 m | 40 mm at 0.40 to 0.43 m | 40 mm at 0.58 m |
+| :--- | :--- | :--- | :--- | :--- |
+| runs | 2 x 6 | 7 | 2 x 6 | 6 |
+| centre range along the view (z) | 2 to 4 mm | 1.4 mm | 17 and 54 mm | 0.3 mm |
+| rotation, mean / max pair difference | 2.5 to 3.2 / 6 degrees | 2.0 / 3.9 degrees | 1.5 to 2.8 / 5.4 degrees | 0.5 / 0.7 degrees |
+| tilt from the table normal | 4 to 10 degrees | 0.6 to 3.9 degrees | 1 to 4 degrees | 1.8 to 2.5 degrees |
+| heading about the table normal (mod 90) | | 48.2 to 49.1 degrees | | 50.0 to 50.6 degrees |
+
+So keep the parts at 0.5 m or more from the D415 at 1280x720. If a closer view is
+needed (the wrist camera), the options are depth at 848x480 (limit about 0.26 m,
+`depth_module.depth_profile` and `infra_profile` as camera settings), a disparity
+shift (advanced mode, unchecked through the adapter), or a D405. Still open: the
+yaw accuracy against a protractor (only repeatability is measured), on a part
+without the cube's 90 degree symmetry; and whether the 40 mm cube's steady 2
+degree tilt is the cube or the calibration (wall-table angle 88.9 degrees).
+
+## Status of 3e (2026-12-10): done
+
+`bazel build --nobuild //...` passes with `--//:camera=orbbec` and with
+`--//:camera=realsense` (484 targets), and `bazel test //tests/...` passes (38
+tests). `test_world_configs` had failed since `5529324`: its schema check did not
+know `configs/perception_check/realsense_device_config.textproto`; it now parses
+it as a `CameraConfig` with `driver_type: "realsense"` and a device id. Since
+`6cb5c09` the RealSense work changes nothing under `configs/omts`, `configs/rebot`,
+`configs/lab_bb_01`, `configs/common`, `src` or `skills`, and in the root `BUILD`
+only adds the flag's `config_setting`s and the perception-check targets.
+
+Left: 3d (the driver as a service bundle). A podman build of
+`Dockerfile.flowstate_service` was started on 2026-12-09 and stopped in the
+underlay stage; nothing was installed on the cluster.
 
 ## Open questions
 
