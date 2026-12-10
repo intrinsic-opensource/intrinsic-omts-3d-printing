@@ -173,6 +173,18 @@ image. `inbuild` accepted the plain `protoc` descriptor set, and the embedded
 manifest decodes to the PR's settings (privileged, `/dev/bus/usb`, host network
 in real mode).
 
+**Step 3 done, 3d done (2026-12-10).** `bazel/local_bundle.bzl` exposes the
+bundle as `@realsense_driver_bundle//:realsense_driver.bundle.tar` from
+`--repo_env=REALSENSE_DRIVER_BUNDLE=<file>`; unset, the label is a genrule that
+fails with that hint, so `bazel build --nobuild //...` passes with and without
+`--//:realsense_driver`. With `--//:camera=realsense --//:realsense_driver`,
+`perception_check_solution` carries `ai.intrinsic.realsense_driver` (instance
+`realsense_driver`). The deploy took about 90 s; the cluster admitted the
+privileged pod with the `/dev/bus/usb` host path (`rs-realsense-driver-0`), which
+found the D415 (USB 3.2). With no host process: the 40 mm cube estimate, three
+runs, centre within 0.1 mm of each other and 19.3 mm above the table (20 mm
+expected; the cube had been moved since the earlier runs).
+
 Later, not in 3d: the arm64 image for the Jetson (the same Dockerfile, built on
 the Jetson or with `--platform linux/arm64`), and publishing the bundle to GitHub
 Releases (outward-facing, needs a go-ahead).
