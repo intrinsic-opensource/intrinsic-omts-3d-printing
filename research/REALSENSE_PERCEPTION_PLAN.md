@@ -94,6 +94,80 @@ the host.
 * The PR's build script needs docker and an sdk-ros underlay; this host has podman.
   The Jetson target needs an arm64 build later.
 
+#### Plan (2026-12-10): a Lyrical image, not the PR's Jazzy one
+
+The PR's `Dockerfile.flowstate_service` builds on `ros:jazzy` and compiles
+`intrinsic_sdk_ros` with its vendored gRPC chain from source: hours with no cache
+(the base image its CI uses, `ghcr.io/intrinsic-dev/core-underlay`, is private).
+Jazzy is upstream's choice, not a platform requirement: the cluster needs zenoh
+with the old attachment format and the `snapshot_interfaces` services, which
+Lyrical already serves (3a, 3c). The target is Ubuntu 26.04 and Lyrical, so build
+that instead, from packages and the pieces already proven on the host:
+
+| Piece | Source | Build cost |
+| :--- | :--- | :--- |
+| Base | `ros:lyrical` (Ubuntu 26.04, pulled) | none |
+| librealsense, `realsense2_camera` | apt, `ros-lyrical-librealsense2` 2.58.4, `ros-lyrical-realsense2-camera` 4.58.4 | none |
+| `rmw_zenoh_cpp` | ros2/rmw_zenoh tag 0.10.6 + the old-attachment-format patch (3a) | seconds |
+| `snapshot_interfaces`, `flowstate_camera_common`, `flowstate_realsense` | PR #56 head `979c286` + the four local fixes (`lyrical-port.patch`) | minutes |
+| `flowstate_service` (the entry point) | the PR's `flowstate_service.cc` (70 lines: reads `/etc/intrinsic/runtime_config.pb`, unpacks the serials, starts the spawner), built against Ubuntu's `libprotobuf` with `protoc` stubs for `runtime_context.proto` (and its imports, from `intrinsic_apis` at `INTRINSIC_CORE_COMMIT`) and `realsense_driver_config.proto`, instead of `intrinsic_sdk_ros` | seconds |
+| Bundle | `inbuild service bundle` (sdk `v1.36.20260831`, as sdk-ros pins) with the PR's manifest (privileged, `/dev/bus/usb`, host network), the image from `podman save`, and a `protoc` descriptor set | seconds |
+
+Everything lives in this repo under `services/realsense_driver/`: the Dockerfile,
+the two patches, the small CMake for `flowstate_service`, and `build_bundle.sh`
+(podman and inbuild). The Dockerfile fetches the pinned upstream commits and
+applies the patches, so the image builds from this repo alone, not from the
+uncommitted fixes in `~/ros_cameras_ws`.
+
+Steps, each with a demo:
+
+1. **The image runs on the host.** Build it with podman and run it with
+   `--network host --privileged`, `/dev/bus/usb` mounted, a `runtime_config.pb`
+   made with `protoc --encode` (the serial in the Any), and zenoh pointed at the
+   cluster, in place of the host adapter. Demo: `capture_camera` gets all four
+   images through the cluster, as in 3a. Checks the image, the new
+   `flowstate_service` build and the zenoh endpoint before any Bazel or bundle work.
+2. **The bundle.** `build_bundle.sh` writes `realsense_driver.bundle.tar`. Demo:
+   `inbuild` accepts it and the embedded manifest decodes to the PR's settings.
+3. **The bundle in the solution.** A repository rule reads the bundle's path from
+   `--repo_env=REALSENSE_DRIVER_BUNDLE=<file>` (a placeholder when unset, so CI
+   and default builds are unchanged), an opt-in flag adds the asset (with
+   `configs/common/realsense_driver_manifest.textproto`, as for the Orbbec) and an
+   instance `realsense_driver` to `perception_check_solution` under
+   `--//:camera=realsense`. Stop the host adapter, deploy. Demo: 3c's estimate on
+   the 40 mm cube with no host process.
+
+Risks to check along the way:
+
+* **The zenoh endpoint.** The PR's image connects to `tcp/localhost:17447`. This
+  cluster exposes the router to host-network pods as `zenoh-router-host`, a k3s
+  LoadBalancer on 10.99.0.1:17447. Whether `localhost:17447` reaches it from the
+  host network is untested (step 1 shows it); if not, set the endpoint in the
+  manifest's `env_vars`.
+* **Privileged pods.** Not checked that the cluster admits a privileged pod with
+  a host path. The Orbbec driver only asks for host network.
+* **USB access from rootless podman** (step 1 only): `--privileged` in a rootless
+  container may not see the camera's device nodes; `--group-add keep-groups` or
+  running as root.
+* **`inbuild` with a plain `protoc` descriptor set**: expected to work (it only
+  needs the config proto's descriptors), not tried.
+* **Drift from upstream.** The image no longer follows the PR's Dockerfile, so a
+  change there must be ported by hand. Worth a note on the PR when it is commented.
+
+**Step 1 done (2026-12-10).** `services/realsense_driver/build_image.sh` builds
+the image in about 3 minutes (the five packages compile in 39 s); it is 2.97 GB,
+single stage with the build tools, to slim later. `run_on_host.sh` runs it in
+place of the host adapter: the service reads its runtime config, finds the D415
+over `/dev/bus/usb`, and `capture_camera` gets all four images through the
+cluster (depth median 0.580 m). Answers the zenoh risk: `localhost:17447`
+reaches the cluster's router from the host network, so the manifest needs no
+endpoint override. `flowstate_service` built against plain protobuf works, and
+its descriptor set holds `realsense_driver.RealSenseDriverConfig`.
+
+Later, not in 3d: the arm64 image for the Jetson (the same Dockerfile, built on
+the Jetson or with `--platform linux/arm64`), and publishing the bundle to GitHub
+Releases (outward-facing, needs a go-ahead).
+
 ### 3e. The flag is complete
 
 * **Demo:** `bazel build --nobuild //...` passes with `--//:camera=orbbec` and with
