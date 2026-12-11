@@ -1,0 +1,38 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "generate_arc_frames" }
+display_name: "Generate arc frames"
+vendor { display_name: "OMTS" }
+documentation { description: "Writes tool frames that swing a grip point along a circular arc about a pivot axis (for example a door handle about its hinge): <prefix>_pregrasp, <prefix>_grasp, <prefix>_wp_00.. and <prefix>_retreat, children of the root object, for move_robot to target. The tool's orientation does not turn with the pivot and has no roll about the approach axis, so the grip must be free to turn on the swinging part (a free-spinning bar, knob or crank); a rigid handle cannot be held through the swing. total_angle_deg must be non-zero with |total_angle_deg| <= 360, |total_angle_deg| / num_waypoints at most 10 deg, in RADIAL mode the tool azimuth changes at most 45 deg between neighbouring frames (2105; the bound is per step, so more waypoints help), grip_depth_m and approach_offset_m >= 0, and the input frames must not be root frames named <prefix>_*. Existing frames of the same names are moved; waypoint frames left by an earlier run with more waypoints are not removed (they keep their old poses), and frames of another prefix are never removed. Locks the universe: run it in a sequence, never in a parallel node (executive error 18201). Never moves a robot." }
+options {
+  # One instantaneous world update: nothing to cancel.
+  supports_cancellation: false
+  python_config {
+    skill_module: "skills.motion.arc_frames_skill"
+    proto_module: "skills.motion.generate_arc_frames_pb2"
+    create_skill: "skills.motion.arc_frames_skill.GenerateArcFrames"
+  }
+}
+parameter { message_full_name: "omts.motion.GenerateArcFramesParams" }
+return_type { message_full_name: "omts.motion.GenerateArcFramesResult" }
+status_info { code: 2101 title: "Invalid generate_arc_frames parameters" }
+status_info { code: 2102 title: "pivot_frame or grip_frame is not set" }
+status_info { code: 2103 title: "A referenced frame or object is missing" }
+status_info { code: 2104 title: "The grip point lies on the pivot axis" }
+status_info { code: 2105 title: "RADIAL: the tool azimuth is undefined or jumps" }
+status_info { code: 2106 title: "Reading or writing the world failed" }

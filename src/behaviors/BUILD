@@ -68,6 +68,19 @@ py_library(
 )
 
 py_library(
+    name = "outfeed",
+    srcs = ["outfeed.py"],
+    deps = [
+        ":load_machine",
+        ":motions",
+        "//src/core:config",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+    ],
+)
+
+py_library(
     name = "return_infeed",
     srcs = ["return_infeed.py"],
     deps = [
@@ -82,11 +95,45 @@ py_library(
 )
 
 py_library(
+    name = "open_door",
+    srcs = ["open_door.py"],
+    deps = [
+        ":motions",
+        "//src/core:config",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "//src/utils:math_utils",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
+        "@intrinsic_apis//intrinsic/icon/proto:joint_space_py_pb2",
+        "@intrinsic_apis//intrinsic/math/proto:point_py_pb2",
+        "@intrinsic_apis//intrinsic/math/proto:pose_py_pb2",
+        "@intrinsic_apis//intrinsic/math/proto:quaternion_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+    ],
+)
+
+py_library(
+    name = "printer_watch",
+    srcs = ["printer_watch.py"],
+    deps = [
+        ":open_door",
+        "//src/core:config",
+        "//src/core:printer_profiles",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "//src/utils:script_utils",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+    ],
+)
+
+py_library(
     name = "machine_tending_bt",
     srcs = ["machine_tending_bt.py"],
     deps = [
         ":load_machine",
         ":machining",
+        ":outfeed",
         ":pick",
         ":return_infeed",
         ":unload_machine",
@@ -109,6 +156,7 @@ py_library(
         ":machine_tending_bt",
         ":machining",
         ":motions",
+        ":outfeed",
         ":pick",
         ":return_infeed",
         ":unload_machine",

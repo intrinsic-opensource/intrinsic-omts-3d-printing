@@ -6,7 +6,9 @@ load("@intrinsic-core//bazel:python_oci_image.bzl", "python_oci_image")
 load("@intrinsic-core//intrinsic/assets/build_defs:solution.bzl", "intrinsic_solution")
 load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/build_defs:asset.bzl", "intrinsic_asset_instance")
 load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/services/build_defs:services.bzl", "intrinsic_service")
+load("@printer_profiles//:printers.bzl", "PRINTERS", "PROFILE_ERRORS")
 load(":config.bzl", "prusalink_config")
+load(":printers.bzl", "printer_instances")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -111,11 +113,23 @@ intrinsic_service(
 # --//:printer_unload_bed_max_c are optional. With no printer set the service looks for the mock printer.
 prusalink_config(
     name = "prusalink_instance_config",
+    errors = PROFILE_ERRORS,
     job_commands = "//:printer_job_commands",
     password = "//:printer_password",
     printer_url = "//:printer_url",
     unload_bed_max_c = "//:printer_unload_bed_max_c",
     username = "//:printer_username",
+)
+
+# One instance per printer registered with //tools/printer:setup_printer
+# (bazel/printer_profiles.bzl); none registered leaves only the default
+# instance below.
+printer_instances(
+    name = "printer_instances",
+    errors = PROFILE_ERRORS,
+    job_commands = "//:printer_job_commands",
+    printers = PRINTERS,
+    unload_bed_max_c = "//:printer_unload_bed_max_c",
 )
 
 intrinsic_asset_instance(

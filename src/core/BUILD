@@ -16,6 +16,11 @@ py_library(
 )
 
 py_library(
+    name = "door",
+    srcs = ["door.py"],
+)
+
+py_library(
     name = "tray",
     srcs = ["tray.py"],
     deps = [
@@ -36,6 +41,12 @@ py_library(
 py_library(
     name = "drop_off",
     srcs = ["drop_off.py"],
+)
+
+py_library(
+    name = "outfeed",
+    srcs = ["outfeed.py"],
+    deps = [":drop_off"],
 )
 
 py_library(
@@ -72,9 +83,15 @@ py_library(
         ":drop_off",
         ":grasp_math",
         ":infeed",
+        ":outfeed",
         ":tray",
         ":types",
         ":workcell",
         ":workpiece",
     ],
+)
+
+py_library(
+    name = "printer_profiles",
+    srcs = ["printer_profiles.py"],
 )

@@ -15,6 +15,7 @@
 """Cell configuration dataclasses and strict YAML loader for OMTS workcells."""
 
 import dataclasses
+import math
 import pathlib
 from typing import Any, TypeVar
 
@@ -382,6 +383,365 @@ class GraspConfig:
 
 
 @dataclasses.dataclass(frozen=True)
+class DoorMarkerConfig:
+  """One ArUco marker on the printer, for `ai.omts.detect_aruco_markers`.
+
+  Attributes:
+      id: ArUco marker id.
+      position: (x, y, z) of the marker frame in the printer object's base
+        frame, meters, with the door closed.
+      quaternion: (x, y, z, w) rotation of the marker frame (OpenCV axes: x
+        right, y down, z into the marker) in the printer object's base frame.
+  """
+
+  id: int
+  position: tuple[float, float, float]
+  quaternion: tuple[float, float, float, float]
+
+  def __post_init__(self) -> None:
+    if not _is_int(self.id):
+      raise ValueError(f"Marker id must be an integer, got {self.id!r}.")
+    for key, value in (
+      ("position", self.position),
+      ("quaternion", self.quaternion),
+    ):
+      if not _is_number_tuple(value):
+        raise ValueError(
+          f"Marker {self.id}: {key} must be a tuple of numbers, got {value!r}."
+        )
+      # NaN passes every comparison below (the unit-norm check included).
+      if not _is_finite_tuple(value):
+        raise ValueError(
+          f"Marker {self.id}: {key} must be finite, got {value!r}."
+        )
+    if len(self.position) != 3:
+      raise ValueError(
+        f"Marker {self.id}: position needs 3 values, got {self.position}."
+      )
+    if len(self.quaternion) != 4:
+      raise ValueError(
+        f"Marker {self.id}: quaternion needs 4 values (x, y, z, w), got "
+        f"{self.quaternion}."
+      )
+    norm = sum(v * v for v in self.quaternion) ** 0.5
+    if abs(norm - 1.0) > 1e-3:
+      raise ValueError(
+        f"Marker {self.id}: quaternion must be unit length, got norm {norm}."
+      )
+
+
+_DOOR_ORIENTATION_MODES = ("RADIAL", "FIXED_AZIMUTH")
+_FRAME_PREFIX_CHARS = frozenset(
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+)
+# Largest arc step (target_deg / num_waypoints), degrees. Mirrors
+# ai.omts.generate_arc_frames' MAX_STEP_DEG, which rejects coarser arcs, so a
+# config it would refuse fails at load time instead of mid-tree.
+DOOR_MAX_STEP_DEG = 10.0
+# The SDF's closed door joint is pi rounded to 3.14159; a 180 deg target must
+# still fit.
+_HINGE_Q_TOLERANCE_RAD = 1e-5
+
+
+def _is_int(value: Any) -> bool:
+  """True for an int that is not a bool (YAML's 45.0 or true are rejected)."""
+  return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value: Any) -> bool:
+  return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_number_tuple(value: Any) -> bool:
+  return isinstance(value, tuple) and all(_is_number(v) for v in value)
+
+
+def _is_finite_tuple(value: tuple[Any, ...]) -> bool:
+  """True when every number of `value` is finite (YAML has .nan and .inf)."""
+  return all(math.isfinite(v) for v in value)
+
+
+@dataclasses.dataclass(frozen=True)
+class DoorConfig:
+  """Opening a printer's door by its handle (`src/behaviors/open_door.py`).
+
+  Every geometric quantity is a world frame or a parameter of
+  `ai.omts.generate_arc_frames`; the tree computes no poses itself.
+
+  Attributes:
+      printer_object_name: World object of the printer.
+      hinge_frame_name: Frame of `printer_object_name` on the hinge axis, +z
+        along the axis (the arc's pivot).
+      grip_frame_name: Frame of `printer_object_name` at the handle's grip
+        point; read at the start of the arc, so with the door closed.
+      radial_origin_object_name: World object the tool points away from in
+        `RADIAL` orientation mode (the robot's base, or `'root'`).
+      hinge_joint_name: The printer's door joint.
+      hinge_closed_q: The door joint's position with the door closed, rad.
+        Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`,
+        so it must be at least `radians(target_deg)`.
+      look_joints: Arm joint positions from which the wrist camera sees the
+        door's marker(s), rad.
+      look_joints_fallbacks: More look poses (rad, each as long as
+        `look_joints`), tried in order when the marker cannot be located
+        from the previous one (marker not found, ambiguous or outside the
+        detector's viewing rule, or the look move fails). If none locates
+        it, the tree fails before the arm approaches the door. Unused when
+        `detect` is False.
+      camera_name: Camera resource for the marker detection.
+      rgb_sensor: The camera's RGB sensor name.
+      marker_size_m: Side of the markers' black square, meters.
+      markers: The markers on the printer and their poses in it.
+      target_deg: How far to open the door, degrees.
+      fallback_deg: Shorter swings, degrees, tried longest first (whatever
+        their order here), each only when every longer swing cannot be
+        planned. A swing that starts and then fails is not followed by a
+        shorter one: the tree releases the handle and fails. Each snaps to
+        the nearest waypoint of the full arc; angles at or beyond
+        `target_deg` are skipped.
+      num_waypoints: Waypoints of the full arc (1..100); waypoint i is at
+        `target_deg * (i + 1) / num_waypoints`. A step
+        `target_deg / num_waypoints` above `DOOR_MAX_STEP_DEG` is rejected.
+      grip_depth_m: How far past the grip point the tool goes along its
+        approach axis, meters.
+      approach_offset_m: Pre-grasp and retreat back-off along the approach
+        axis, meters.
+      detect: Whether to measure the printer's pose from its marker(s) before
+        opening. False keeps the configured pose.
+      handle_entity_name: The printer's entity the gripper holds; its contact
+        with the gripper is excluded from collision checking on the moves
+        that touch it. The Robot adapter checks it exists in the world.
+      orientation_mode: `'RADIAL'` (point away from the radial origin) or
+        `'FIXED_AZIMUTH'` (`azimuth_deg` for the whole arc).
+      azimuth_deg: `FIXED_AZIMUTH` only: the approach azimuth, degrees.
+      pitch_deg: Degrees below the horizontal the tool points, in (-90, 90).
+      joint_tightness_rad: Joint blending tightness of the swing.
+      frame_prefix: Prefix of the arc frames' names.
+  """
+
+  printer_object_name: str
+  hinge_frame_name: str
+  grip_frame_name: str
+  radial_origin_object_name: str
+  hinge_joint_name: str
+  hinge_closed_q: float
+  look_joints: tuple[float, ...]
+  camera_name: str
+  rgb_sensor: str
+  marker_size_m: float
+  markers: tuple[DoorMarkerConfig, ...]
+  target_deg: float
+  fallback_deg: tuple[float, ...]
+  num_waypoints: int
+  grip_depth_m: float
+  approach_offset_m: float
+  detect: bool = True
+  look_joints_fallbacks: tuple[tuple[float, ...], ...] = ()
+  handle_entity_name: str = "crank_handle"
+  orientation_mode: str = "RADIAL"
+  azimuth_deg: float = 0.0
+  pitch_deg: float = 0.0
+  joint_tightness_rad: float = 0.05
+  frame_prefix: str = "arc"
+
+  def __post_init__(self) -> None:
+    self._check_types()
+    if not self.look_joints:
+      raise ValueError("door.look_joints must not be empty.")
+    for index, pose in enumerate(self.look_joints_fallbacks):
+      if len(pose) != len(self.look_joints):
+        raise ValueError(
+          f"door.look_joints_fallbacks[{index}] needs "
+          f"{len(self.look_joints)} joints, as door.look_joints, got "
+          f"{len(pose)}."
+        )
+    poses = (self.look_joints, *self.look_joints_fallbacks)
+    if len(set(poses)) != len(poses):
+      raise ValueError(
+        "door.look_joints_fallbacks must differ from each other and from "
+        f"door.look_joints, got {[list(p) for p in poses]}."
+      )
+    if not 0.0 < self.target_deg <= 180.0:
+      raise ValueError(
+        f"door.target_deg must be in (0, 180], got {self.target_deg}."
+      )
+    if any(not 0.0 < angle <= 180.0 for angle in self.fallback_deg):
+      raise ValueError(
+        f"door.fallback_deg entries must be in (0, 180], got "
+        f"{list(self.fallback_deg)}."
+      )
+    if not 1 <= self.num_waypoints <= 100:
+      raise ValueError(
+        f"door.num_waypoints must be in 1..100, got {self.num_waypoints}."
+      )
+    step = self.target_deg / self.num_waypoints
+    if step > DOOR_MAX_STEP_DEG:
+      raise ValueError(
+        f"door.target_deg / door.num_waypoints must be at most "
+        f"{DOOR_MAX_STEP_DEG} deg, got {step:g} deg."
+      )
+    if (
+      self.hinge_closed_q
+      < math.radians(self.target_deg) - _HINGE_Q_TOLERANCE_RAD
+    ):
+      raise ValueError(
+        f"door.hinge_closed_q ({self.hinge_closed_q}) must be at least "
+        f"radians(door.target_deg) ({math.radians(self.target_deg):.5f}): "
+        "the opened door joint would go below 0."
+      )
+    if self.grip_depth_m < 0.0:
+      raise ValueError(
+        f"door.grip_depth_m must not be negative, got {self.grip_depth_m}."
+      )
+    if self.approach_offset_m <= 0.0:
+      raise ValueError(
+        f"door.approach_offset_m must be positive, got "
+        f"{self.approach_offset_m}."
+      )
+    if self.marker_size_m <= 0.0:
+      raise ValueError(
+        f"door.marker_size_m must be positive, got {self.marker_size_m}."
+      )
+    if self.detect and not self.markers:
+      raise ValueError("door.markers must not be empty when door.detect.")
+    ids = [marker.id for marker in self.markers]
+    if len(set(ids)) != len(ids):
+      raise ValueError(f"door.markers ids must be unique, got {ids}.")
+    if self.orientation_mode not in _DOOR_ORIENTATION_MODES:
+      raise ValueError(
+        f"door.orientation_mode must be one of {list(_DOOR_ORIENTATION_MODES)}"
+        f", got '{self.orientation_mode}'."
+      )
+    if not -90.0 < self.pitch_deg < 90.0:
+      raise ValueError(
+        f"door.pitch_deg must be in (-90, 90), got {self.pitch_deg}."
+      )
+    if self.joint_tightness_rad <= 0.0:
+      raise ValueError(
+        f"door.joint_tightness_rad must be positive, got "
+        f"{self.joint_tightness_rad}."
+      )
+    if (
+      not self.frame_prefix
+      or not self.frame_prefix[0].isalpha()
+      or not set(self.frame_prefix) <= _FRAME_PREFIX_CHARS
+    ):
+      raise ValueError(
+        "door.frame_prefix must be letters, digits and '_', starting with a "
+        f"letter, got '{self.frame_prefix}'."
+      )
+
+  def _check_types(self) -> None:
+    """Rejects YAML values of the wrong type (e.g. "false", 45.0, 0.5)."""
+    for name in (
+      "printer_object_name",
+      "hinge_frame_name",
+      "grip_frame_name",
+      "radial_origin_object_name",
+      "hinge_joint_name",
+      "camera_name",
+      "rgb_sensor",
+      "handle_entity_name",
+      "orientation_mode",
+      "frame_prefix",
+    ):
+      value = getattr(self, name)
+      if not isinstance(value, str) or not value:
+        raise ValueError(
+          f"door.{name} must be a non-empty string, got {value!r}."
+        )
+    # Joined as "object:entity" in a collision rule.
+    for name in ("printer_object_name", "handle_entity_name"):
+      if ":" in getattr(self, name):
+        raise ValueError(f"door.{name} must not contain ':'.")
+    for name in (
+      "hinge_closed_q",
+      "marker_size_m",
+      "target_deg",
+      "grip_depth_m",
+      "approach_offset_m",
+      "azimuth_deg",
+      "pitch_deg",
+      "joint_tightness_rad",
+    ):
+      value = getattr(self, name)
+      if not _is_number(value):
+        raise ValueError(f"door.{name} must be a number, got {value!r}.")
+      # NaN fails no range check below (e.g. a NaN hinge_closed_q would
+      # write the belief door fully open), and inf passes the sign checks.
+      if not math.isfinite(value):
+        raise ValueError(f"door.{name} must be finite, got {value!r}.")
+    for name in ("look_joints", "fallback_deg"):
+      value = getattr(self, name)
+      if not _is_number_tuple(value):
+        raise ValueError(
+          f"door.{name} must be a list of numbers, got {value!r}."
+        )
+      if not _is_finite_tuple(value):
+        raise ValueError(f"door.{name} must be finite, got {value!r}.")
+    poses = self.look_joints_fallbacks
+    if not isinstance(poses, tuple) or not all(
+      _is_number_tuple(pose) for pose in poses
+    ):
+      raise ValueError(
+        "door.look_joints_fallbacks must be a list of lists of numbers, got "
+        f"{poses!r}."
+      )
+    if not all(_is_finite_tuple(pose) for pose in poses):
+      raise ValueError(
+        f"door.look_joints_fallbacks must be finite, got {poses!r}."
+      )
+    if not _is_int(self.num_waypoints):
+      raise ValueError(
+        f"door.num_waypoints must be an integer, got {self.num_waypoints!r}."
+      )
+    if not isinstance(self.detect, bool):
+      raise ValueError(
+        f"door.detect must be true or false, got {self.detect!r}."
+      )
+    if not isinstance(self.markers, tuple) or not all(
+      isinstance(m, DoorMarkerConfig) for m in self.markers
+    ):
+      raise ValueError("door.markers must be a tuple of DoorMarkerConfig.")
+
+
+@dataclasses.dataclass(frozen=True)
+class OutfeedSpot:
+  """One spot of the outfeed line: the frames a released part is set down at.
+
+  Attributes:
+      place_frame: Frame of the tool holding the part at its resting height.
+      preplace_frame: Pre-place frame, backed off along the approach.
+      approach_frame: Entry frame above `preplace_frame`.
+  """
+
+  place_frame: str
+  preplace_frame: str
+  approach_frame: str
+
+
+@dataclasses.dataclass(frozen=True)
+class OutfeedConfig:
+  """The outfeed line: where finished parts are released, instead of the bed.
+
+  When set, a cycle picks the part from the infeed and releases it at an outfeed
+  spot, then goes back to `view`: no set-down at A, no machine steps, no return
+  to the bed.
+
+  Attributes:
+      spots: The line's spots, in the order they are filled. Only the first is
+        used for now.
+      transit_frame: Optional frame the arm passes through between `view` and a
+        spot, both ways: `view` turned about the robot's base so the tool faces
+        the outfeed. Without it the move from `view` to a spot is planned in one
+        go, which can sweep the held part past the printer's corner.
+  """
+
+  spots: tuple[OutfeedSpot, ...]
+  transit_frame: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
   """Top-level configuration for a machine tending cell deployment.
 
@@ -395,6 +755,9 @@ class AppConfig:
       machine: Optional CNC enclosure, vise, and handshake configuration.
       grasp: Grasp planner selection. Defaults to the built-in cuboid-center
         planner when the section is omitted.
+      door: Optional printer door opening configuration (`None` when the
+        section is omitted).
+      outfeed: Optional outfeed line. `None` keeps the machine tending cycle.
   """
 
   cell_name: str
@@ -405,6 +768,8 @@ class AppConfig:
   cycle: CycleConfig
   machine: MachineConfig | None = None
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
+  door: DoorConfig | None = None
+  outfeed: OutfeedConfig | None = None
 
   @property
   def pick_touchdown(self) -> Touchdown:
@@ -537,8 +902,104 @@ def _construct_section(
     section_dict["moveit_surfaces"] = tuple(
       int(x) for x in section_dict["moveit_surfaces"]
     )
+  elif section_name == "door":
+    for key in ("look_joints", "fallback_deg"):
+      if isinstance(section_dict.get(key), list):
+        section_dict[key] = _number_list_to_tuple(section_dict[key])
+    # A list of poses; anything else is kept for the type checks.
+    poses = section_dict.get("look_joints_fallbacks")
+    if isinstance(poses, list):
+      section_dict["look_joints_fallbacks"] = tuple(
+        _number_list_to_tuple(pose) if isinstance(pose, list) else pose
+        for pose in poses
+      )
+    section_dict["markers"] = _construct_door_markers(
+      section_dict["markers"], file_path
+    )
 
   return cls(**section_dict)
+
+
+def _construct_door_markers(
+  raw_markers: Any, file_path: pathlib.Path
+) -> tuple[DoorMarkerConfig, ...]:
+  """Builds `door.markers`, failing loudly on a missing marker field."""
+  if raw_markers is None:
+    return ()
+  if not isinstance(raw_markers, list):
+    raise ValueError(
+      f"Section 'door' field 'markers' of {file_path} must be a list."
+    )
+  required = {f.name for f in dataclasses.fields(DoorMarkerConfig)}
+  markers = []
+  for index, raw in enumerate(raw_markers):
+    if not isinstance(raw, dict):
+      raise ValueError(
+        f"Entry {index} of 'door.markers' in {file_path} must be a mapping."
+      )
+    missing = required - set(raw)
+    if missing:
+      raise KeyError(
+        f"Missing required configuration field(s) {sorted(missing)} in "
+        f"section 'door.markers[{index}]' of {file_path}"
+      )
+    # As in the other sections, an unknown (e.g. misspelled) key is an error.
+    unknown = set(raw) - required
+    if unknown:
+      raise ValueError(
+        f"Unknown field(s) {sorted(unknown)} in section "
+        f"'door.markers[{index}]' of {file_path}"
+      )
+    position, quaternion = raw["position"], raw["quaternion"]
+    markers.append(
+      DoorMarkerConfig(
+        id=raw["id"],
+        position=(
+          _number_list_to_tuple(position)
+          if isinstance(position, list)
+          else position
+        ),
+        quaternion=(
+          _number_list_to_tuple(quaternion)
+          if isinstance(quaternion, list)
+          else quaternion
+        ),
+      )
+    )
+  return tuple(markers)
+
+
+def _number_list_to_tuple(values: list[Any]) -> tuple[Any, ...]:
+  """Numbers become floats; anything else is kept for the type checks."""
+  return tuple(float(v) if _is_number(v) else v for v in values)
+
+
+def _load_outfeed(
+  raw_data: dict[str, Any], file_path: pathlib.Path
+) -> OutfeedConfig | None:
+  """Reads the optional `outfeed` section: a non-empty list of spots."""
+  section = raw_data.get("outfeed")
+  if section is None:
+    return None
+  spots = section.get("spots") if isinstance(section, dict) else None
+  if not isinstance(spots, list) or not spots:
+    raise KeyError(
+      f"Section 'outfeed' of {file_path} needs a non-empty 'spots' list"
+    )
+  required = {f.name for f in dataclasses.fields(OutfeedSpot)}
+  for index, spot in enumerate(spots):
+    missing = required - set(spot) if isinstance(spot, dict) else required
+    if missing:
+      raise KeyError(
+        f"Missing required configuration field(s) {sorted(missing)} in "
+        f"outfeed spot {index} of {file_path}"
+      )
+  return OutfeedConfig(
+    spots=tuple(
+      OutfeedSpot(**{k: spot[k] for k in required}) for spot in spots
+    ),
+    transit_frame=section.get("transit_frame"),
+  )
 
 
 def load_app_config(path: str | pathlib.Path) -> AppConfig:
@@ -573,6 +1034,13 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     if "grasp" in raw_data and raw_data["grasp"] is not None
     else GraspConfig()
   )
+  door_config = (
+    _construct_section(DoorConfig, raw_data, "door", file_path)
+    if "door" in raw_data and raw_data["door"] is not None
+    else None
+  )
+
+  outfeed_config = _load_outfeed(raw_data, file_path)
 
   return AppConfig(
     cell_name=str(raw_data["cell_name"]),
@@ -583,4 +1051,6 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     frames=_construct_section(FramesConfig, raw_data, "frames", file_path),
     cycle=_construct_section(CycleConfig, raw_data, "cycle", file_path),
     grasp=grasp_config,
+    door=door_config,
+    outfeed=outfeed_config,
   )
