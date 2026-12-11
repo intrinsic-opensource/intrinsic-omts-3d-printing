@@ -22,6 +22,7 @@ from unittest import mock
 import yaml
 from absl import app
 from absl.testing import absltest
+from intrinsic.executive.proto import run_metadata_pb2
 from intrinsic.solutions import execution, worlds
 
 from src import main as omts_main
@@ -82,7 +83,11 @@ class ConfigTest(absltest.TestCase):
   def test_rebot_cell_lists_supports_and_presses_without_force_sensing(self):
     config = load_app_config("configs/rebot/app_config.yaml")
     self.assertFalse(config.robot.force_sensing)
-    self.assertEqual(config.cycle.workpiece_support_objects, ("rebot_ground",))
+    self.assertIsNone(config.robot.enclosure_object_name)
+    self.assertEqual(
+      config.cycle.workpiece_support_objects,
+      ("printer/heatbed_link", "rebot_ground"),
+    )
     self.assertGreater(config.cycle.place_press_meters, 0.0)
     omts = load_app_config("configs/omts/app_config.yaml")
     self.assertTrue(omts.robot.force_sensing)
@@ -104,6 +109,33 @@ class ConfigTest(absltest.TestCase):
     self.assertIsNone(
       load_app_config("configs/lab_bb_01/app_config.yaml").vision.registration
     )
+
+  def test_rebot_cell_has_an_outfeed_line_and_the_others_do_not(self):
+    outfeed = load_app_config("configs/rebot/app_config.yaml").outfeed
+    assert outfeed is not None
+    self.assertEqual(outfeed.spots[0].place_frame, "outfeed_0_place")
+    self.assertEqual(outfeed.transit_frame, "outfeed_transit")
+    self.assertIsNone(load_app_config("configs/omts/app_config.yaml").outfeed)
+    self.assertIsNone(
+      load_app_config("configs/lab_bb_01/app_config.yaml").outfeed
+    )
+
+  def test_outfeed_needs_spots_with_all_three_frames(self):
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text()
+    )
+    for outfeed, expected in (
+      ({"spots": []}, "non-empty 'spots'"),
+      (
+        {"spots": [{"place_frame": "a", "preplace_frame": "b"}]},
+        "approach_frame",
+      ),
+    ):
+      raw["outfeed"] = outfeed
+      path = pathlib.Path(self.create_tempdir().full_path) / "app_config.yaml"
+      path.write_text(yaml.safe_dump(raw))
+      with self.assertRaisesRegex(KeyError, expected):
+        load_app_config(path)
 
   def test_omitted_grasp_section_defaults_to_cuboid_center(self):
     raw = yaml.safe_load(
@@ -216,6 +248,26 @@ gripper:
       no_cell_path = tmp.name
     with self.assertRaisesRegex(KeyError, "Missing required field 'cell_name'"):
       load_app_config(no_cell_path)
+
+  @mock.patch("src.main.deployments.connect")
+  @mock.patch("src.main.build_machine_tending_behavior_tree")
+  def test_a_canceled_or_suspended_run_is_an_error(
+    self, mock_build_bt: mock.MagicMock, mock_connect: mock.MagicMock
+  ):
+    mock_solution = mock.MagicMock()
+    mock_connect.return_value = mock_solution
+    config = load_app_config("configs/rebot/app_config.yaml")
+    state = run_metadata_pb2.RunMetadata
+    for final_state in (state.CANCELED, state.SUSPENDED):
+      mock_solution.executive.operation.metadata.operation_state = final_state
+      with self.assertRaisesRegex(RuntimeError, "did not complete"):
+        omts_main.run_machine_tending_pipeline(
+          solution_address="localhost:17080", config=config
+        )
+    mock_solution.executive.operation.metadata.operation_state = state.SUCCEEDED
+    omts_main.run_machine_tending_pipeline(
+      solution_address="localhost:17080", config=config
+    )
 
   @mock.patch("src.main.deployments.connect")
   @mock.patch("src.main.build_machine_tending_behavior_tree")

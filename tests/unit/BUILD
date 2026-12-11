@@ -349,6 +349,7 @@ py_test(
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl:app",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
     ],
 )
@@ -419,11 +420,32 @@ py_test(
         "//skills/cell:configure_cell",
         "//skills/cell:configure_cell_py_pb2",
         "//src/core:drop_off",
+        "//src/core:outfeed",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
         "@intrinsic_apis//intrinsic/math/proto:point_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_fill_outfeed",
+    srcs = ["test_fill_outfeed.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//research/tools:fill_outfeed",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_outfeed",
+    srcs = ["test_outfeed.py"],
+    deps = [
+        "//src/core:drop_off",
+        "//src/core:outfeed",
+        "@com_google_absl_py//absl/testing:absltest",
     ],
 )
 
@@ -501,5 +523,20 @@ py_test(
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/testing:skill_test_utils",
         "@intrinsic_apis//intrinsic/resources/proto:resource_handle_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_cell_checks",
+    srcs = ["test_cell_checks.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//research/tools:cell",
+        "//research/tools:cell_checks",
+        "//research/tools:configure_cell",
+        "//research/tools:fill_outfeed",
+        "//src/core:outfeed",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
     ],
 )

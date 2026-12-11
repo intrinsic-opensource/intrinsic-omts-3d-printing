@@ -11,9 +11,10 @@ robot:
   arm_part_name: "rebot"
   tool_object_name: "gripper"
   tool_frame_name: "tool_frame"
-  # The part rests on the printer's bed; excludes part<->printer contact once
-  # the part is attached, and gripper<->printer while placing it.
-  enclosure_object_name: "printer"
+  # No enclosure: the printer is not a machine the arm reaches into, so the
+  # planner checks it against the whole arm and gripper on every move. The part
+  # rests on its bed, declared under cycle.workpiece_support_objects.
+  enclosure_object_name: null
   # No force-torque sensor: touchdowns become linear moves to the grasp and
   # place poses.
   force_sensing: false
@@ -79,6 +80,19 @@ grasp:
   # may take whichever pair of faces leans away from the robot.
   yaw_symmetry_degrees: 90.0
 
+# The outfeed line (research/HANDOFF.md, section 5e): instead of setting the
+# part down at A and returning it to the bed, a cycle releases it at a spot on
+# the ground to the robot's right and goes back to view. The spot's frames are in
+# scene.updates.pbtxt. Only the first spot is used for now. The arm passes
+# through `transit_frame` between view and a spot, both ways, to stay clear of
+# the printer's corner.
+outfeed:
+  spots:
+    - place_frame: "outfeed_0_place"
+      preplace_frame: "outfeed_0_preplace"
+      approach_frame: "outfeed_0_approach"
+  transit_frame: "outfeed_transit"
+
 cycle:
   num_cycles: 1
   workpiece_id: "rebot_printed_part"
@@ -101,9 +115,10 @@ cycle:
   # along the tilted approach, so 6 mm at 75 deg presses about 1.5 mm down,
   # as 3 mm did at 60 deg.
   place_press_meters: 0.006
-  # The part rests on the ground at A; exclude that contact like the printer's
-  # so the press is not a collision.
-  workpiece_support_objects: ["rebot_ground"]
+  # The part rests on the printer's bed (its heatbed entity: the walls stay
+  # checked) and, at A, on the ground: exclude those contacts, and only those,
+  # so the press and the part's own resting interpenetration are not collisions.
+  workpiece_support_objects: ["printer/heatbed_link", "rebot_ground"]
   # Set the part back down within 4 x 2 cm of the bed centre, turned up to
   # +-5 deg, so the next cycle has to find it again. The gripper spans most of
   # the bed between the Prusa's towers: at +-1 cm and +-5 deg it clears them by

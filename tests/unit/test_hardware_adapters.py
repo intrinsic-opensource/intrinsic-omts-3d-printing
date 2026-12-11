@@ -560,6 +560,45 @@ class HardwareAdaptersTest(absltest.TestCase):
       cart_rule.right[0].object.by_name.object_name, "raw_stock_2x3x5"
     )
 
+  def test_a_collision_pair_can_name_one_entity_of_an_object(self):
+    mock_solution = mock.MagicMock()
+    mock_solution.world.list_object_names.return_value = [
+      "root",
+      "rebot",
+      "printer",
+      "part",
+    ]
+    mock_move_robot = mock.MagicMock()
+    mock_move_robot.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.intrinsic.move_robot = mock_move_robot
+    robot = Robot(
+      solution=mock_solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+
+    robot.build_move_cartesian_task(
+      target_frame_name="view",
+      target_object_name="root",
+      motion_type="ANY",
+      excluded_collision_pairs=[("printer/heatbed_link", "part")],
+    )
+
+    settings = (
+      mock_move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs[
+        "collision_settings"
+      ]
+    )
+    self.assertLen(settings.collision_rules, 1)
+    rule = settings.collision_rules[0]
+    left = rule.left[0].object_with_filter
+    self.assertEqual(left.reference.by_name.object_name, "printer")
+    self.assertEqual(list(left.entity_filter.entity_names), ["heatbed_link"])
+    self.assertEqual(rule.right[0].object.by_name.object_name, "part")
+
   def test_orbbec_vision_atomic_retryable_perception(self):
     mock_solution = mock.MagicMock()
     mock_camera_resource = mock.MagicMock()
