@@ -184,7 +184,7 @@ def _contact_pairs(
   door_cfg: DoorConfig, tool_object_name: str
 ) -> list[tuple[str, str]]:
   """The gripper may touch the handle it holds, nothing else."""
-  handle = f"{door_cfg.printer_object_name}:{door_cfg.handle_entity_name}"
+  handle = f"{door_cfg.printer_object_name}/{door_cfg.handle_entity_name}"
   return [(tool_object_name, handle)]
 
 

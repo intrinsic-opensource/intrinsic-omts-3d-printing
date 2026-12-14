@@ -1896,7 +1896,7 @@ gripper command.
 | Release, retreat | `ai.intrinsic.control_pinch_gripper`, `ai.intrinsic.move_robot` | Open, then back off 6 cm along the tool's -Z. |
 
 Only the grasp, the swings and the back-offs exclude gripper vs
-`printer:crank_handle` from collision checking; the look and the pre-grasp
+`printer/crank_handle` from collision checking; the look and the pre-grasp
 keep full checking. The handle entity's name is checked against the world when
 the tree is built (a misspelled entity would exclude nothing).
 `ai.intrinsic.preplan_motion` is installed with `rebot_solution`. A Fallback

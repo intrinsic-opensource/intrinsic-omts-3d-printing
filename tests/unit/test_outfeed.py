@@ -73,6 +73,21 @@ class OutfeedTest(absltest.TestCase):
       for a, b in zip(got[0], expected[key][0], strict=True):
         self.assertAlmostEqual(a, b)
 
+  def test_no_spots_are_refused(self):
+    for count in (0, -2):
+      with self.assertRaisesRegex(ValueError, "at least one spot"):
+        outfeed.line_spots(count, -0.5, 0.0, 0.1)
+      with self.assertRaisesRegex(ValueError, "at least one spot"):
+        outfeed.arc_spots(count, 0.55, 0.0, 20.0)
+
+  def test_stacked_spots_are_refused(self):
+    with self.assertRaisesRegex(ValueError, "coincide"):
+      outfeed.line_spots(3, -0.5, 0.0, 0.0)
+    with self.assertRaisesRegex(ValueError, "coincide"):
+      outfeed.arc_spots(3, 0.55, 0.0, 0.0)
+    # A single spot has no neighbour, so a zero spacing does not matter.
+    self.assertLen(outfeed.line_spots(1, -0.5, 0.0, 0.0), 1)
+
   def test_frame_names(self):
     self.assertEqual(
       outfeed.frame_names("outfeed", 2),

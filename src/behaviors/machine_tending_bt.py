@@ -92,8 +92,22 @@ def build_machine_tending_behavior_tree(
     grasp_planner=grasp_planner,
   )
 
+  num_cycles = (
+    num_cycles_override
+    if num_cycles_override is not None
+    else config.cycle.num_cycles
+  )
+
   cycle_sequence: bt.Node
   if config.outfeed is not None:
+    if num_cycles != 1:
+      raise ValueError(
+        f"num_cycles {num_cycles} is not supported with an 'outfeed' section:"
+        " a cycle releases at one spot, so a loop would repeat that spot with"
+        " nothing on the bed. Run one cycle per spot (--outfeed_spot,"
+        " research/tools:fill_outfeed), or remove the 'outfeed' section for"
+        " the set-down-at-A cycle."
+      )
     if not 0 <= outfeed_spot < len(config.outfeed.spots):
       raise ValueError(
         f"outfeed_spot {outfeed_spot} is outside the {len(config.outfeed.spots)}"
@@ -148,12 +162,6 @@ def build_machine_tending_behavior_tree(
         return_subtree,
       ],
     )
-
-  num_cycles = (
-    num_cycles_override
-    if num_cycles_override is not None
-    else config.cycle.num_cycles
-  )
 
   root_node: bt.Node
   if num_cycles > 1:

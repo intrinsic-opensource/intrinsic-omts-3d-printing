@@ -536,6 +536,7 @@ py_test(
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl:app",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
     ],
 )
@@ -708,6 +709,21 @@ py_test(
         "//research/tools:a_frames_lib",
         "//research/tools:cell",
         "//src/core:drop_off",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_cell_checks",
+    srcs = ["test_cell_checks.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//research/tools:cell",
+        "//research/tools:cell_checks",
+        "//research/tools:configure_cell",
+        "//research/tools:fill_outfeed",
+        "//src/core:outfeed",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )

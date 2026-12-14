@@ -110,6 +110,7 @@ py_library(
     deps = [
         ":a_frames_lib",
         ":cell",
+        ":cuboid_sweep",
         ":kin",
         "//src/core:outfeed",
         "@ai_intrinsic_sdks_pip_deps//numpy",
@@ -141,9 +142,11 @@ py_binary(
     main = "fill_outfeed.py",
     deps = [
         ":cell",
+        ":cell_checks",
         ":configure_cell",
         "//src:omts_app",
         "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
 

@@ -260,8 +260,8 @@ class Robot:
   ) -> collision_settings_pb2.CollisionSettings | None:
     """Builds scoped CollisionSettings for valid world object pairs.
 
-    Each name is an object, or "object:entity" to name one of its entities
-    (links), for example "printer:crank_handle". Pairs whose objects are not
+    Each name is an object, or "object/entity" to name one of its entities
+    (links), for example "printer/crank_handle". Pairs whose objects are not
     in the world are skipped; a named entity must exist in its object, since
     a misspelled one would exclude nothing and hide a needed exclusion.
 
@@ -272,11 +272,11 @@ class Robot:
       return None
 
     def split(name: str) -> tuple[str, str | None]:
-      obj, sep, entity = name.partition(":")
-      # "printer:" would silently widen the rule to the whole printer.
-      if not obj or (sep and not entity) or ":" in entity:
+      obj, sep, entity = name.partition("/")
+      # "printer/" would silently widen the rule to the whole printer.
+      if not obj or (sep and not entity) or "/" in entity:
         raise ValueError(
-          f"Collision name '{name}' must be 'object' or 'object:entity'."
+          f"Collision name '{name}' must be 'object' or 'object/entity'."
         )
       return obj, entity or None
 

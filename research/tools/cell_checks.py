@@ -23,7 +23,7 @@ import math
 
 import numpy as np
 
-from research.tools import a_frames, cell, kin
+from research.tools import a_frames, cell, cuboid_sweep, kin
 from src.core import outfeed
 
 # Minimum distance of the arm and camera from the printer, and from each other.
@@ -209,6 +209,81 @@ def _best_transit_leg(c: cell.Cell, from_qs, to_qs):
     key=lambda p: p[0],
   )[:4]
   return max((_transit_leg(c, a, b) for _, a, b in pairs), key=lambda r: r[0])
+
+
+# Gripper to a placed part: a tolerance for the sampled points only. The part is
+# taken as the circle around its footprint, which already overstates an elongated
+# one (the default 80 x 20 mm part's circle reaches 4.1 cm), so a margin on top
+# would refuse layouts that filled in simulation.
+OUTFEED_TOUCH_TOLERANCE = 0.003
+
+
+def _footprint_radius(target: dict) -> float:
+  """Radius of the disk around a resting part's footprint, whatever its yaw."""
+  sx, sy, sz = target["size_m"]
+  width = sz if target.get("lying", False) else sx
+  return math.hypot(width, sy) / 2
+
+
+def _gap_to_part(points: np.ndarray, spot: outfeed.Spot, target: dict) -> float:
+  """Smallest distance from `points` to the part resting at `spot`, taken as a
+  cylinder around its footprint: 0 when a point is inside it."""
+  sx, sy, sz = target["size_m"]
+  height = sx if target.get("lying", False) else sz
+  across = np.hypot(points[:, 0] - spot.x, points[:, 1] - spot.y)
+  d_xy = np.maximum(across - _footprint_radius(target), 0.0)
+  d_z = np.maximum(points[:, 2] - height, 0.0)
+  return float(np.hypot(d_xy, d_z).min())
+
+
+def check_outfeed_clearance(
+  tilt,
+  spots: list[outfeed.Spot],
+  parts: list[dict],
+  first_spot: int = 0,
+):
+  """Problems with the gripper against the parts already on the line.
+
+  `parts[i]` (a targets.yaml entry) is the part released at spot
+  `first_spot + i`; the parts before it were released first, so they are on the
+  line when its cycle puts the gripper at its approach, pre-place and place
+  frames. Spots before `first_spot` are taken as empty: their parts are not
+  known. The gripper's body (points on its collision mesh) and its open
+  fingers, which straddle the part and are what reaches a neighbour, are
+  compared with each
+  earlier part as a cylinder around its footprint, as tall as the part. The
+  footprint's yaw is not known offline, so the disk is the circle around it:
+  conservative."""
+  gripper = np.vstack(
+    [
+      cuboid_sweep.palm_points(),
+      cuboid_sweep.finger_points(cuboid_sweep.FINGER_OPEN),
+    ]
+  )
+  problems = []
+  for i, part in enumerate(parts):
+    k = first_spot + i
+    spot = spots[k]
+    half_height = (
+      part["size_m"][0] if part.get("lying", False) else part["size_m"][2]
+    ) / 2
+    frames = a_frames.frames(
+      tilt,
+      math.hypot(spot.x, spot.y),
+      math.degrees(math.atan2(spot.y, spot.x)),
+      half_height=half_height,
+      yaw=spot.yaw_degrees,
+    )
+    for name, goal in frames.items():
+      points = gripper @ goal[:3, :3].T + goal[:3, 3]
+      for j in range(i):
+        gap = _gap_to_part(points, spots[first_spot + j], parts[j])
+        if gap < OUTFEED_TOUCH_TOLERANCE:
+          problems.append(
+            f"outfeed {k} {name}: gripper {gap * 100:.1f} cm from the part "
+            f"at spot {first_spot + j}"
+          )
+  return problems
 
 
 def check_outfeed_transit(

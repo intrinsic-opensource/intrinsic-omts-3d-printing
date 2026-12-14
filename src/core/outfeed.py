@@ -25,6 +25,7 @@ the robot and the same orientation relative to it. Nothing here imports
 """
 
 import dataclasses
+import itertools
 import math
 
 from src.core import drop_off
@@ -32,6 +33,12 @@ from src.core import drop_off
 # The line's tool yaw: leaning along -y, away from a robot facing +x whose right
 # is -y.
 LINE_YAW_DEGREES = -90.0
+
+
+# Neighbouring spots closer than this are the same spot. It only catches a zero
+# spacing or step; the clearance a part and the gripper need between spots is
+# not measured yet (research/HANDOFF.md, section 5e).
+MIN_SPOT_DISTANCE_M = 0.001
 
 
 @dataclasses.dataclass(frozen=True)
@@ -50,6 +57,19 @@ class Spot:
   yaw_degrees: float | None = None
 
 
+def _checked(spots: list[Spot], count: int) -> list[Spot]:
+  """`spots`, or a ValueError if there are none or two neighbours coincide."""
+  if count < 1:
+    raise ValueError(f"an outfeed needs at least one spot, got {count}")
+  for a, b in itertools.pairwise(spots):
+    if math.hypot(b.x - a.x, b.y - a.y) < MIN_SPOT_DISTANCE_M:
+      raise ValueError(
+        f"outfeed spots at ({a.x:.3f}, {a.y:.3f}) and ({b.x:.3f}, {b.y:.3f}) "
+        "coincide: the spacing or step is zero"
+      )
+  return spots
+
+
 def line_spots(
   count: int,
   y: float,
@@ -59,7 +79,10 @@ def line_spots(
 ) -> list[Spot]:
   """`count` spots along x at `y`, `spacing` apart from `start_x`, all at one
   yaw."""
-  return [Spot(start_x + k * spacing, y, yaw_degrees) for k in range(count)]
+  spots = [
+    Spot(start_x + k * spacing, y, yaw_degrees) for k in range(max(count, 0))
+  ]
+  return _checked(spots, count)
 
 
 def arc_spots(
@@ -68,10 +91,10 @@ def arc_spots(
   """`count` spots on a circle of `radius` around the robot's base, from
   `start_bearing_degrees`, `step_degrees` apart, each leaning along its bearing."""
   spots = []
-  for k in range(count):
+  for k in range(max(count, 0)):
     bearing = math.radians(start_bearing_degrees + k * step_degrees)
     spots.append(Spot(radius * math.cos(bearing), radius * math.sin(bearing)))
-  return spots
+  return _checked(spots, count)
 
 
 def frame_names(prefix: str, index: int) -> tuple[str, str, str]:

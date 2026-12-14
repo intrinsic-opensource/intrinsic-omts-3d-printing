@@ -650,10 +650,10 @@ class DoorConfig:
         raise ValueError(
           f"door.{name} must be a non-empty string, got {value!r}."
         )
-    # Joined as "object:entity" in a collision rule.
+    # Joined as "object/entity" in a collision rule.
     for name in ("printer_object_name", "handle_entity_name"):
-      if ":" in getattr(self, name):
-        raise ValueError(f"door.{name} must not contain ':'.")
+      if "/" in getattr(self, name):
+        raise ValueError(f"door.{name} must not contain '/'.")
     for name in (
       "hinge_closed_q",
       "marker_size_m",

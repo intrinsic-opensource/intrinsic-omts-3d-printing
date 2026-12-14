@@ -54,7 +54,7 @@ from src.utils.math_utils import create_transform_node_ref
 from tools.printer import open_door_bt
 
 _REBOT_CONFIG = "configs/rebot/app_config.yaml"
-_CONTACT = [("gripper", "printer:crank_handle")]
+_CONTACT = [("gripper", "printer/crank_handle")]
 # Test-only fallback look poses (not the cell's).
 _LOOK_B = (-0.7, -0.6, -0.9, 0.3, -0.8, -1.5708)
 _LOOK_C = (-1.0, -0.5, -0.8, 0.2, -0.9, -1.5708)
@@ -819,8 +819,8 @@ class DoorConfigTest(absltest.TestCase):
       {"target_deg": "135"},
       {"hinge_closed_q": None},
       {"handle_entity_name": ""},
-      {"handle_entity_name": "printer:crank_handle"},
-      {"printer_object_name": "printer:"},
+      {"handle_entity_name": "printer/crank_handle"},
+      {"printer_object_name": "printer/"},
       {"camera_name": 3},
       # NaN passes every range check, inf the sign checks.
       {"hinge_closed_q": math.nan},

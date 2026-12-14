@@ -563,6 +563,48 @@ class HardwareAdaptersTest(absltest.TestCase):
       cart_rule.right[0].object.by_name.object_name, "raw_stock_2x3x5"
     )
 
+  def test_a_collision_pair_can_name_one_entity_of_an_object(self):
+    mock_solution = mock.MagicMock()
+    mock_solution.world.list_object_names.return_value = [
+      "root",
+      "rebot",
+      "printer",
+      "part",
+    ]
+    mock_solution.world.get_object.return_value.proto.entities = {
+      "e0": types.SimpleNamespace(name="heatbed_link")
+    }
+    mock_move_robot = mock.MagicMock()
+    mock_move_robot.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.intrinsic.move_robot = mock_move_robot
+    robot = Robot(
+      solution=mock_solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+
+    robot.build_move_cartesian_task(
+      target_frame_name="view",
+      target_object_name="root",
+      motion_type="ANY",
+      excluded_collision_pairs=[("printer/heatbed_link", "part")],
+    )
+
+    settings = (
+      mock_move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs[
+        "collision_settings"
+      ]
+    )
+    self.assertLen(settings.collision_rules, 1)
+    rule = settings.collision_rules[0]
+    left = rule.left[0].object_with_filter
+    self.assertEqual(left.reference.by_name.object_name, "printer")
+    self.assertEqual(list(left.entity_filter.entity_names), ["heatbed_link"])
+    self.assertEqual(rule.right[0].object.by_name.object_name, "part")
+
   def test_orbbec_vision_atomic_retryable_perception(self):
     mock_solution = mock.MagicMock()
     mock_camera_resource = mock.MagicMock()
@@ -909,7 +951,7 @@ class HardwareAdaptersTest(absltest.TestCase):
   def test_joint_move_carries_its_collision_exclusions(self):
     robot, move_robot = self._door_robot("crank_handle")
     robot.build_move_joint_task(
-      [0.0] * 6, excluded_collision_pairs=[("gripper", "printer:crank_handle")]
+      [0.0] * 6, excluded_collision_pairs=[("gripper", "printer/crank_handle")]
     )
     kwargs = move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs
     (rule,) = kwargs["collision_settings"].collision_rules
@@ -930,7 +972,7 @@ class HardwareAdaptersTest(absltest.TestCase):
     robot.build_move_blended_cartesian_task(
       [("root", "a"), ("root", "b")],
       motion_type="JOINT",
-      excluded_collision_pairs=[("gripper", "printer:crank_handle")],
+      excluded_collision_pairs=[("gripper", "printer/crank_handle")],
     )
     calls = move_robot.intrinsic_proto.skills.MotionSegment.call_args_list
     self.assertLen(calls, 2)
@@ -953,11 +995,11 @@ class HardwareAdaptersTest(absltest.TestCase):
   def test_malformed_or_unknown_entity_names_are_rejected(self):
     robot, _ = self._door_robot("door_link", "crank_handle")
     for name, pattern in (
-      ("printer:crank_handel", "no entity 'crank_handel'"),
+      ("printer/crank_handel", "no entity 'crank_handel'"),
       # would widen the rule to the whole printer
-      ("printer:", "must be 'object' or 'object:entity'"),
-      ("printer:a:b", "must be 'object' or 'object:entity'"),
-      (":crank_handle", "must be 'object' or 'object:entity'"),
+      ("printer/", "must be 'object' or 'object/entity'"),
+      ("printer/a/b", "must be 'object' or 'object/entity'"),
+      ("/crank_handle", "must be 'object' or 'object/entity'"),
     ):
       with self.subTest(name=name):
         with self.assertRaisesRegex(ValueError, pattern):
