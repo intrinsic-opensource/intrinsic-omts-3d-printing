@@ -1695,7 +1695,7 @@ Section numbers changed on 2026-12-01 (old -> new): 5f.1-5f.3 unchanged,
 * `skills/perception/aruco_pose.py` (numpy + OpenCV only): DICT_4X4_50 corners,
   IPPE pose with the two-solution error ratio, one viewing rule (incidence,
   side px, reprojection, ratio), and a synthetic renderer for tests.
-* `models/printer_markers/make_markers.py` writes `models/printer/aruco_1.glb`
+* `models/printer_markers/make_markers.py` writes `models/printer/doorHandle/aruco_1.glb`
   (a quad with an embedded PNG; the SDF material ignores texture maps).
 * **Embedded-texture GLBs render in Gazebo:** the wrist camera's image of the
   tiles was decoded with reprojection 0.01 px (measured with the earlier 50 mm
@@ -2135,7 +2135,7 @@ arms, a straight bar printed in place round a 10 mm core, and a 100 x 100 x
 printed or fitted; the door geometry is the original Core One STEP.
 
 * **Model** (`models/printer/3d_printer.sdf`, `src/core/door.py`): visuals are
-  the CAD meshes `models/printer/e_handle_{block,arms,hardware,bar}.obj`
+  the CAD meshes `models/printer/doorHandle/e_handle_{block,arms,hardware,bar}.obj`
   (metres, door_link frame, the +2.5 mm sim offset applied; the plate is in
   the block mesh, the "hardware" is the felt pad), generated once from the
   CAD and checked in (the generator is not in the repository: a backup is in

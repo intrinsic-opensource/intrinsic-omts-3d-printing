@@ -1,5 +1,13 @@
 # Design E rev 5: the door handle gizmo, ONE print, cylinder-core hinge (build document)
 
+> **2026-12-14:** the print files (3MF), the sim meshes and the marker tile now
+> live in `models/printer/doorHandle/` (see its README). The CAD folders
+> (`cad/`, `slicer/`), the other designs' documents (A to D) and the
+> generators were removed; the paths to `cad/...` and `slicer/...` below are
+> history and no longer exist in the tree (earlier commits, e.g. `a9527e7`,
+> still have most of them).
+
+
 > **Superseded (2026-12-10) by [design_G.md](design_G.md): G = this rev 5 + an ArUco marker plate.**
 
 Written 2026-12-08, rev 4 on 2026-12-09 (rev 1..3b text in

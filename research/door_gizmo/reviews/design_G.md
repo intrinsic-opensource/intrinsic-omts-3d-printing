@@ -1,5 +1,13 @@
 # Design G (formerly E rev 5) + ArUco marker plate: the door handle gizmo, ONE print (build document)
 
+> **2026-12-14:** the print files (3MF), the sim meshes and the marker tile now
+> live in `models/printer/doorHandle/` (see its README). The CAD folders
+> (`cad/`, `slicer/`), the other designs' documents (A to D) and the
+> generators were removed; the paths to `cad/...` and `slicer/...` below are
+> history and no longer exist in the tree (earlier commits, e.g. `a9527e7`,
+> still have most of them).
+
+
 Written 2026-12-08, rev 4 on 2026-12-09 (rev 1..3b text in
 `cad/E_final/out/design_E_rev*.md.txt`; rev 1 and rev 2 the same day, their text is in
 `cad/E_final/out/design_E_rev1.md.txt` and `design_E_rev2.md.txt`, rev 2's

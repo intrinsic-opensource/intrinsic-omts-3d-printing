@@ -241,13 +241,13 @@
        flange, a lift slides the rail up off the strip; the simulation cannot
        show either). -->
   <visual name="handle_block_v">
-    <geometry><mesh><uri>e_handle_block.obj</uri></mesh></geometry>
+    <geometry><mesh><uri>doorHandle/e_handle_block.obj</uri></mesh></geometry>
     <material><ambient>0.122 0.620 0.604 1</ambient><diffuse>0.122 0.620 0.604 1</diffuse></material></visual>
   <visual name="handle_arms_v">
-    <geometry><mesh><uri>e_handle_arms.obj</uri></mesh></geometry>
+    <geometry><mesh><uri>doorHandle/e_handle_arms.obj</uri></mesh></geometry>
     <material><ambient>0.169 0.710 0.690 1</ambient><diffuse>0.169 0.710 0.690 1</diffuse></material></visual>
   <visual name="handle_hardware_v">
-    <geometry><mesh><uri>e_handle_hardware.obj</uri></mesh></geometry>
+    <geometry><mesh><uri>doorHandle/e_handle_hardware.obj</uri></mesh></geometry>
     <material><ambient>0.075 0.435 0.420 1</ambient><diffuse>0.075 0.435 0.420 1</diffuse></material></visual>
   <!-- The rail's collision follows its plan profile (build_E.json
        block_profile): the block inboard of the 45 deg front face, a 12 mm
@@ -275,7 +275,7 @@
     <geometry><box><size>0.100 0.001 0.100</size></box></geometry></collision>
   <visual name="aruco_1_tile">
     <pose>-0.27695 0.0407 0.20069 -1.570796 -0.000000 3.141593</pose>
-    <geometry><mesh><uri>aruco_1.glb</uri></mesh></geometry>
+    <geometry><mesh><uri>doorHandle/aruco_1.glb</uri></mesh></geometry>
   </visual>
 
   <collision name="door_pane_col">
@@ -335,7 +335,7 @@
         </inertia>
       </inertial>
       <visual name="bar_v">
-        <geometry><mesh><uri>e_handle_bar.obj</uri></mesh></geometry>
+        <geometry><mesh><uri>doorHandle/e_handle_bar.obj</uri></mesh></geometry>
         <material><ambient>0.431 0.878 0.831 1</ambient><diffuse>0.431 0.878 0.831 1</diffuse></material>
       </visual>
       <collision name="bar_c">

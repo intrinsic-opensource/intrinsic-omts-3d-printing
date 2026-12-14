@@ -34,7 +34,7 @@ from src.core import door
 _MODELS = pathlib.Path("models/printer")
 _SDF = _MODELS / "3d_printer.sdf"
 _DOOR_OBJ = _MODELS / "door.obj"
-_TILE_GLB = pathlib.Path("models/printer/aruco_1.glb")
+_TILE_GLB = pathlib.Path("models/printer/doorHandle/aruco_1.glb")
 _GRIPPER_GLB = pathlib.Path(
   "models/rebot_b601_rs_gripper/gripper_end_collision.glb"
 )
@@ -346,7 +346,7 @@ class SdfHandleTest(absltest.TestCase):
       self.assertAlmostEqual(hi[i], size[i] / 2, places=6)
 
   def test_handle_is_design_e_moved_onto_the_sim_pane(self):
-    # G's CAD (research/door_gizmo/cad/E_final/out/build_E.json): bar
+    # the G CAD (`design_G.md`): bar
     # centre (-454, 30, 166.445) mm, 140.89 long, drawn on the real pane
     # face y 5 mm; here 2.5 mm further out, onto the simulated pane's face.
     self.assertAlmostEqual(
@@ -479,7 +479,7 @@ class SdfHandleTest(absltest.TestCase):
     colours = set()
     for vis in visuals:
       self.assertTrue(
-        vis.find("geometry/mesh/uri").text.startswith("e_handle_")
+        vis.find("geometry/mesh/uri").text.startswith("doorHandle/e_handle_")
       )
       ambient = vis.find("material/ambient").text
       self.assertEqual(ambient, vis.find("material/diffuse").text)
@@ -635,7 +635,7 @@ class SdfMarkerTest(absltest.TestCase):
     tiles = [
       v
       for v in _model().iter("visual")
-      if (v.findtext("geometry/mesh/uri") or "").startswith("aruco_")
+      if (v.findtext("geometry/mesh/uri") or "").startswith("doorHandle/aruco_")
     ]
     self.assertLen(tiles, 1)  # no second marker (on the pane) any more
     for a, b in zip(self.tile, self.frame, strict=True):

@@ -21,7 +21,7 @@ door handle's marker plate, design G). The SDF material ignores texture maps,
 so the texture has to be embedded in the mesh.
 
   bazel run //models/printer_markers:make_markers -- \
-      --out_dir=$PWD/models/printer
+      --out_dir=$PWD/models/printer/doorHandle
 """
 
 import argparse

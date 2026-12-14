@@ -1,4 +1,0 @@
-E_onepiece front_face_down {"size_mm": [195.0, 168.5, 34.6], "overhang_gt45_mm2": 1358.9, "grid_support_g": 2.54, "organic_support_g": 1.84, "time_h_no_support": 10.5, "layers": {"arm roots (x)": "in the layers", "tongues (u)": "45 deg to the layers", "hinge pins and bar (z)": "in the layers"}}
-E_onepiece standing_on_bottom_end {"size_mm": [195.0, 34.6, 168.5], "overhang_gt45_mm2": 2682.9, "grid_support_g": 71.68, "organic_support_g": 26.72, "time_h_no_support": 12.67, "layers": {"arm roots (x)": "in the layers", "tongues (u)": "in the layers", "hinge pins and bar (z)": "across the layers"}}
-E_onepiece standing_on_cap {"size_mm": [195.0, 34.6, 168.5], "overhang_gt45_mm2": 2897.0, "grid_support_g": 69.3, "organic_support_g": 25.82, "time_h_no_support": 12.7, "layers": {"arm roots (x)": "in the layers", "tongues (u)": "in the layers", "hinge pins and bar (z)": "across the layers"}}
-EXIT 0
