@@ -1,0 +1,136 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Hand calculations for design E, PULL ONLY (plain Python).
+
+Run:  python3 -I research/door_gizmo/cad/E_final/calc_E.py
+Reads out/build_E.json; writes out/calc_E.json and prints every number in
+reviews/design_E.md section 4. 2-D statics, beam formulas, datasheet
+strengths: all estimates [E]. Nothing was tested.
+"""
+
+import json
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+B = json.load(open(os.path.join(HERE, "out", "build_E.json")))
+P = B["params"]
+R = {}
+XB, YC, ZC = P["X_BAR"], P["Y_C"], P["Z_C"]
+XS = P["HOLE_X"]
+X_PAD = sum(P["PAD_X"]) / 2
+PAD_LEN = (B["rail_z"][1] - 4) - (B["rail_z"][0] + 4)
+PAD_W = P["PAD_X"][1] - P["PAD_X"][0]
+PETG_XY, PETG_Z, KT = 47.0, 18.0, 0.8
+FORCES = {"opening low": 1.6, "design pull (opening high)": 12.0,
+          "arm limit (software)": 30.0}
+PRELOAD = 0.08 / (0.2 * 0.003)          # 0.08 N m, K 0.2 -> 133 N
+
+
+def sf(stress, allow):
+  return {"MPa": round(stress, 2), "SF_raw": round(allow / stress, 1),
+          "SF_40C": round(KT * allow / stress, 1)}
+
+
+# 1. pull statics: screw tension T (holds the outboard end down) and the
+# felt pad (inboard pivot). Moments about the pad's centre, and about its
+# outboard edge (bound if the pad carries only at its edge).
+pull = {}
+for name, F in FORCES.items():
+  T = F * (X_PAD - XB) / (X_PAD - XS)
+  T_edge = F * (P["PAD_X"][0] - XB) / (P["PAD_X"][0] - XS)
+  Rp = T - F
+  m_pane = Rp * (X_PAD - XS)
+  pull[name] = {
+    "F_bar_N": F, "screw_T_N": round(T, 1),
+    "screw_T_bound_N(pad edge)": round(T_edge, 1),
+    "joint_stays_closed(preload 133 N)": T_edge < PRELOAD,
+    "pad_force_N": round(Rp, 1),
+    "pad_pressure_MPa": round(Rp / (PAD_W * PAD_LEN), 3),
+    "pane_at_hole_MPa(Roark, as A)": round(0.0955 * T, 1),
+    "pane_bending_hole_to_pad_MPa(b 240 .. 120)": [
+      round(6 * m_pane / (w * 9.0), 1) for w in (240.0, 120.0)]}
+R["pull"] = pull
+R["preload_N_at_0.08Nm"] = round(PRELOAD)
+
+# 2. screw on the 1.0 mm strip
+wd = P["WASHER"][0]
+a_head = math.pi / 4 * (wd ** 2 - 3.2 ** 2)
+R["strip"] = {
+  "head+washer bearing on the leg, preload (MPa)": round(PRELOAD / a_head, 1),
+  "shank bearing in the leg hole, in-plane 12 N / 30 N (MPa)": [
+    round(12 / (3.0 * 1.0), 1), round(30 / (3.0 * 1.0), 1)],
+  "pane hole bearing, in-plane 30 N (MPa)": round(30 / (3.0 * 3.0), 1),
+  "friction under the preload, mu 0.2 (N)": round(0.2 * PRELOAD, 0)}
+
+# 3. hook root: the hook is a guide (clearance 0.6..1.0); it is loaded only
+# by in-plane twisting about the screw (F_x / F_z at the bar) and, as a
+# bound, by the whole pull if the felt pad were missing.
+c45 = math.sqrt(0.5)
+bx, by = P["B"][0], P["B"][1] + P["STACK_DY"]
+tip = (bx + c45 * (24.5 - 3.0), by + c45 * (24.5 + 3.0))   # outer tip corner
+rx, ry = tip[0] - XS, tip[1] - 2.0
+arm_hook = abs(rx * (-c45) - ry * c45)          # force along -n at the tip
+L_rail = B["rail_z"][1] - B["rail_z"][0]
+hook = {}
+t_jaw, l_jaw = P["T_JAW"], 24.5 - P["S_JAW0"]
+for name, F in (("design 12 N", 12.0), ("arm limit 30 N", 30.0)):
+  # (a) twist: F_z = F at 108 mm from the screw, reacted at the rail ends
+  # (lever ~ the rail length) on 10 mm of jaw
+  Fend = F * (XS - XB) / L_rail
+  sig_a = 6 * Fend * l_jaw / (10.0 * t_jaw ** 2)
+  # (b) no pad: the hook carries the pull moment
+  Rh = F * (XS - XB) / arm_hook
+  sig_b_jaw = 6 * (Rh / L_rail) * l_jaw / t_jaw ** 2
+  sig_b_flange = 6 * Rh * 24.5 / (L_rail * 1.0 ** 2)
+  hook[name] = {
+    "twist: rail-end force N": round(Fend, 1),
+    "twist: jaw root (10 mm contact)": sf(sig_a, PETG_XY),
+    "no pad: hook force N": round(Rh, 0),
+    "no pad: jaw root": sf(sig_b_jaw, PETG_XY),
+    "no pad: steel flange root MPa (t 1.0)": round(sig_b_flange, 0)}
+R["hook"] = hook
+
+# 4. arms, axle, bar
+arm = {}
+for name, F in (("design 12 N", 12.0), ("arm limit 30 N", 30.0)):
+  M = F / 2 * (P["ARM_X_STEP"] - XB)        # at the step, 12 x 12 section
+  s_arm = 6 * M / (P["ARM_T"] * (P["ARM_Y"][1] - P["ARM_Y_ROOT"]) ** 2)
+  M_ax = F * (2 * B["z_arm"][0]) / 4
+  s_ax = 32 * M_ax / (math.pi * 4.13 ** 3)
+  arm[name] = {"arm at the step": sf(s_arm, PETG_XY),
+               "M5 rod bending MPa (A2-70 yield 450)": round(s_ax, 0)}
+R["arms_axle"] = arm
+R["bar_spin_friction_mNm(mu 0.3, 12 N, r 4.3)"] = round(0.3 * 12 * 4.3, 1)
+
+# 5. push (FORBIDDEN): pivot on the sole edge x -351, only the screw holds
+lev = XS - P["X_WO"]
+R["push_if_it_happened"] = {
+  "screw_T_per_N": round((P["X_WO"] - XB) / lev, 1),
+  "at 30 N push: screw N": round(30 * (P["X_WO"] - XB) / lev, 0),
+  "note": "the 30 N software limit does not protect push: the pane would "
+          "see ~50..60 MPa locally at the hole (A/D analysis); never push"}
+
+# 6. mass and hinge couple
+parts = B["parts"]
+hw = B["hardware_mass_g"]
+m_printed = sum(v["mass_g_4perim_25pct"] for v in parts.values())
+m_hw = sum(hw.values()) + 1.0                 # + felt
+tot = m_printed + m_hw
+R["mass"] = {"printed_g(4 perim, 25 %)": round(m_printed, 1),
+             "hardware_g": round(m_hw, 1), "total_g": round(tot, 0),
+             "hinge_couple_Nm(x 0.40 m)": round(tot * 9.81e-3 * 0.40, 2),
+             "door_own_couple_Nm": 1.56}
+print(json.dumps(R, indent=1))
+json.dump(R, open(os.path.join(HERE, "out", "calc_E.json"), "w"), indent=1)

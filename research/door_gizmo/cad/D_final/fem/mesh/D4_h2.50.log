@@ -1,0 +1,636 @@
+Info    : Running '/snap/freecad/current/usr/bin/gmsh /home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.geo -3 -nt 6 -o /home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.msh' [Gmsh 4.13.1-git-3862278e6, 1 node, max. 6 threads]
+Info    : Started on Tue Dec  8 11:43:35 2026
+Info    : Reading '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.geo'...
+Info    : Reading '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/geom/D4_bar.step'...
+Info    :  - Label 'Shapes/Open CASCADE STEP translator 7.8 4' (3D)
+Info    : Done reading '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/geom/D4_bar.step'
+Info    : Done reading '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.geo'
+Info    : Meshing 1D...
+Info    : [  0%] Meshing curve 1 (Line)
+Info    : [  0%] Meshing curve 2 (Line)
+Info    : [  0%] Meshing curve 3 (Line)
+Info    : [  0%] Meshing curve 4 (Line)
+Info    : [  0%] Meshing curve 5 (Circle)
+Info    : [  0%] Meshing curve 6 (Line)
+Info    : [ 10%] Meshing curve 7 (Circle)
+Info    : [ 10%] Meshing curve 8 (Line)
+Info    : [ 10%] Meshing curve 9 (Circle)
+Info    : [ 10%] Meshing curve 10 (Line)
+Info    : [ 10%] Meshing curve 11 (Circle)
+Info    : [ 10%] Meshing curve 12 (Line)
+Info    : [ 10%] Meshing curve 13 (Circle)
+Info    : [ 10%] Meshing curve 14 (Line)
+Info    : [ 10%] Meshing curve 15 (Circle)
+Info    : [ 10%] Meshing curve 16 (Circle)
+Info    : [ 10%] Meshing curve 17 (Line)
+Info    : [ 10%] Meshing curve 18 (Circle)
+Info    : [ 10%] Meshing curve 19 (Line)
+Info    : [ 10%] Meshing curve 20 (Circle)
+Info    : [ 10%] Meshing curve 21 (Line)
+Info    : [ 10%] Meshing curve 22 (Circle)
+Info    : [ 10%] Meshing curve 23 (Line)
+Info    : [ 10%] Meshing curve 24 (Circle)
+Info    : [ 10%] Meshing curve 25 (Line)
+Info    : [ 10%] Meshing curve 26 (Circle)
+Info    : [ 20%] Meshing curve 27 (Line)
+Info    : [ 20%] Meshing curve 28 (Line)
+Info    : [ 20%] Meshing curve 29 (Line)
+Info    : [ 20%] Meshing curve 30 (Line)
+Info    : [ 20%] Meshing curve 31 (Line)
+Info    : [ 20%] Meshing curve 32 (Line)
+Info    : [ 20%] Meshing curve 33 (Line)
+Info    : [ 20%] Meshing curve 34 (Line)
+Info    : [ 20%] Meshing curve 35 (Line)
+Info    : [ 20%] Meshing curve 36 (Line)
+Info    : [ 20%] Meshing curve 37 (Line)
+Info    : [ 20%] Meshing curve 38 (Line)
+Info    : [ 20%] Meshing curve 39 (Line)
+Info    : [ 20%] Meshing curve 40 (Line)
+Info    : [ 20%] Meshing curve 41 (Line)
+Info    : [ 20%] Meshing curve 42 (Line)
+Info    : [ 20%] Meshing curve 43 (Line)
+Info    : [ 20%] Meshing curve 44 (Line)
+Info    : [ 20%] Meshing curve 45 (Line)
+Info    : [ 20%] Meshing curve 46 (Line)
+Info    : [ 20%] Meshing curve 47 (Line)
+Info    : [ 30%] Meshing curve 48 (Line)
+Info    : [ 30%] Meshing curve 49 (Circle)
+Info    : [ 30%] Meshing curve 50 (Line)
+Info    : [ 30%] Meshing curve 51 (Line)
+Info    : [ 30%] Meshing curve 52 (Line)
+Info    : [ 30%] Meshing curve 53 (Line)
+Info    : [ 30%] Meshing curve 54 (Line)
+Info    : [ 30%] Meshing curve 55 (Line)
+Info    : [ 30%] Meshing curve 56 (Circle)
+Info    : [ 30%] Meshing curve 57 (Line)
+Info    : [ 30%] Meshing curve 58 (Line)
+Info    : [ 30%] Meshing curve 59 (Line)
+Info    : [ 30%] Meshing curve 60 (Line)
+Info    : [ 30%] Meshing curve 61 (Line)
+Info    : [ 30%] Meshing curve 62 (Line)
+Info    : [ 30%] Meshing curve 63 (Line)
+Info    : [ 30%] Meshing curve 64 (Circle)
+Info    : [ 30%] Meshing curve 65 (Line)
+Info    : [ 30%] Meshing curve 66 (Line)
+Info    : [ 30%] Meshing curve 67 (Line)
+Info    : [ 30%] Meshing curve 68 (Line)
+Info    : [ 30%] Meshing curve 69 (Line)
+Info    : [ 30%] Meshing curve 70 (Line)
+Info    : [ 40%] Meshing curve 71 (Circle)
+Info    : [ 40%] Meshing curve 72 (Line)
+Info    : [ 40%] Meshing curve 73 (Circle)
+Info    : [ 40%] Meshing curve 74 (Line)
+Info    : [ 40%] Meshing curve 75 (Circle)
+Info    : [ 40%] Meshing curve 76 (Line)
+Info    : [ 40%] Meshing curve 77 (Circle)
+Info    : [ 40%] Meshing curve 78 (Line)
+Info    : [ 40%] Meshing curve 79 (Line)
+Info    : [ 40%] Meshing curve 80 (Line)
+Info    : [ 40%] Meshing curve 81 (Line)
+Info    : [ 40%] Meshing curve 82 (Line)
+Info    : [ 40%] Meshing curve 83 (Line)
+Info    : [ 40%] Meshing curve 84 (Line)
+Info    : [ 40%] Meshing curve 85 (Line)
+Info    : [ 40%] Meshing curve 86 (Line)
+Info    : [ 40%] Meshing curve 87 (Line)
+Info    : [ 40%] Meshing curve 88 (Line)
+Info    : [ 40%] Meshing curve 89 (Line)
+Info    : [ 40%] Meshing curve 90 (Line)
+Info    : [ 40%] Meshing curve 91 (Line)
+Info    : [ 40%] Meshing curve 92 (Line)
+Info    : [ 40%] Meshing curve 93 (Line)
+Info    : [ 50%] Meshing curve 94 (Circle)
+Info    : [ 50%] Meshing curve 95 (Line)
+Info    : [ 50%] Meshing curve 96 (Circle)
+Info    : [ 50%] Meshing curve 97 (Line)
+Info    : [ 50%] Meshing curve 98 (Circle)
+Info    : [ 50%] Meshing curve 99 (Line)
+Info    : [ 50%] Meshing curve 100 (Circle)
+Info    : [ 50%] Meshing curve 101 (Line)
+Info    : [ 50%] Meshing curve 102 (Circle)
+Info    : [ 50%] Meshing curve 103 (Line)
+Info    : [ 50%] Meshing curve 104 (Circle)
+Info    : [ 50%] Meshing curve 105 (Line)
+Info    : [ 50%] Meshing curve 106 (Circle)
+Info    : [ 50%] Meshing curve 107 (Line)
+Info    : [ 50%] Meshing curve 108 (Circle)
+Info    : [ 50%] Meshing curve 109 (Circle)
+Info    : [ 50%] Meshing curve 110 (Line)
+Info    : [ 60%] Meshing curve 111 (Line)
+Info    : [ 60%] Meshing curve 112 (Line)
+Info    : [ 60%] Meshing curve 113 (Line)
+Info    : [ 60%] Meshing curve 114 (Line)
+Info    : [ 60%] Meshing curve 115 (Circle)
+Info    : [ 60%] Meshing curve 116 (Circle)
+Info    : [ 60%] Meshing curve 117 (Circle)
+Info    : [ 60%] Meshing curve 118 (Line)
+Info    : [ 60%] Meshing curve 119 (Line)
+Info    : [ 60%] Meshing curve 120 (Line)
+Info    : [ 60%] Meshing curve 121 (Circle)
+Info    : [ 60%] Meshing curve 122 (Circle)
+Info    : [ 60%] Meshing curve 123 (Line)
+Info    : [ 60%] Meshing curve 124 (Circle)
+Info    : [ 60%] Meshing curve 125 (Line)
+Info    : [ 60%] Meshing curve 126 (Circle)
+Info    : [ 60%] Meshing curve 127 (Line)
+Info    : [ 60%] Meshing curve 128 (Circle)
+Info    : [ 60%] Meshing curve 129 (Line)
+Info    : [ 60%] Meshing curve 130 (Circle)
+Info    : [ 60%] Meshing curve 131 (Line)
+Info    : [ 60%] Meshing curve 132 (Line)
+Info    : [ 70%] Meshing curve 133 (Line)
+Info    : [ 70%] Meshing curve 134 (Line)
+Info    : [ 70%] Meshing curve 135 (Line)
+Info    : [ 70%] Meshing curve 136 (Line)
+Info    : [ 70%] Meshing curve 137 (Line)
+Info    : [ 70%] Meshing curve 138 (Line)
+Info    : [ 70%] Meshing curve 139 (Line)
+Info    : [ 70%] Meshing curve 140 (Circle)
+Info    : [ 70%] Meshing curve 141 (Line)
+Info    : [ 70%] Meshing curve 142 (Circle)
+Info    : [ 70%] Meshing curve 143 (Circle)
+Info    : [ 70%] Meshing curve 144 (Line)
+Info    : [ 70%] Meshing curve 145 (Line)
+Info    : [ 70%] Meshing curve 146 (Line)
+Info    : [ 70%] Meshing curve 147 (Line)
+Info    : [ 70%] Meshing curve 148 (Line)
+Info    : [ 70%] Meshing curve 149 (Line)
+Info    : [ 70%] Meshing curve 150 (Line)
+Info    : [ 70%] Meshing curve 151 (Line)
+Info    : [ 70%] Meshing curve 152 (Line)
+Info    : [ 80%] Meshing curve 153 (Line)
+Info    : [ 80%] Meshing curve 154 (Line)
+Info    : [ 80%] Meshing curve 155 (Line)
+Info    : [ 80%] Meshing curve 156 (Line)
+Info    : [ 80%] Meshing curve 157 (Line)
+Info    : [ 80%] Meshing curve 158 (Line)
+Info    : [ 80%] Meshing curve 159 (Line)
+Info    : [ 80%] Meshing curve 160 (Line)
+Info    : [ 80%] Meshing curve 161 (Line)
+Info    : [ 80%] Meshing curve 162 (Line)
+Info    : [ 80%] Meshing curve 163 (Line)
+Info    : [ 80%] Meshing curve 164 (Line)
+Info    : [ 80%] Meshing curve 165 (Line)
+Info    : [ 80%] Meshing curve 166 (Line)
+Info    : [ 80%] Meshing curve 167 (Line)
+Info    : [ 80%] Meshing curve 168 (Line)
+Info    : [ 80%] Meshing curve 169 (Line)
+Info    : [ 80%] Meshing curve 170 (Line)
+Info    : [ 80%] Meshing curve 171 (Line)
+Info    : [ 80%] Meshing curve 172 (Line)
+Info    : [ 80%] Meshing curve 173 (Line)
+Info    : [ 80%] Meshing curve 174 (Line)
+Info    : [ 80%] Meshing curve 175 (Line)
+Info    : [ 90%] Meshing curve 176 (Line)
+Info    : [ 90%] Meshing curve 177 (Line)
+Info    : [ 90%] Meshing curve 178 (Line)
+Info    : [ 90%] Meshing curve 179 (Line)
+Info    : [ 90%] Meshing curve 180 (Line)
+Info    : [ 90%] Meshing curve 181 (Line)
+Info    : [ 90%] Meshing curve 182 (Line)
+Info    : [ 90%] Meshing curve 183 (Line)
+Info    : [ 90%] Meshing curve 184 (Line)
+Info    : [ 90%] Meshing curve 185 (Line)
+Info    : [ 90%] Meshing curve 186 (Line)
+Info    : [ 90%] Meshing curve 187 (Line)
+Info    : [ 90%] Meshing curve 188 (Line)
+Info    : [ 90%] Meshing curve 189 (Line)
+Info    : [ 90%] Meshing curve 190 (Line)
+Info    : [ 90%] Meshing curve 191 (Line)
+Info    : [ 90%] Meshing curve 192 (Line)
+Info    : [ 90%] Meshing curve 193 (Line)
+Info    : [100%] Meshing curve 194 (Line)
+Info    : [100%] Meshing curve 195 (Line)
+Info    : [100%] Meshing curve 196 (Line)
+Info    : [100%] Meshing curve 197 (Line)
+Info    : [100%] Meshing curve 198 (Line)
+Info    : [100%] Meshing curve 199 (Circle)
+Info    : [100%] Meshing curve 200 (Circle)
+Info    : [100%] Meshing curve 201 (Circle)
+Info    : [100%] Meshing curve 202 (Line)
+Info    : [100%] Meshing curve 203 (Circle)
+Info    : [100%] Meshing curve 204 (Circle)
+Info    : [100%] Meshing curve 205 (Circle)
+Info    : [100%] Meshing curve 206 (Circle)
+Info    : [100%] Meshing curve 207 (Line)
+Info    : [100%] Meshing curve 208 (Circle)
+Info    : Done meshing 1D (Wall 0.0315448s, CPU 0.181198s)
+Info    : Meshing 2D...
+Info    : [  0%] Meshing surface 1 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 2 (Cylinder, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 4 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 3 (Cylinder, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 5 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 6 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 7 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 8 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 9 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 10 (Cone, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 11 (Plane, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 12 (Cone, Frontal-Delaunay)
+Info    : [  0%] Meshing surface 13 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 14 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 15 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 16 (Cone, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 17 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 18 (Cone, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 19 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 20 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 21 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 22 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 23 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 24 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 25 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 26 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 27 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 28 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 29 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 30 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 31 (Cylinder, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 32 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 33 (Cylinder, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 34 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 35 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 36 (Cylinder, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 37 (Cone, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 38 (Cone, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 39 (Plane, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 40 (Plane, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 41 (Cone, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 42 (Cone, Frontal-Delaunay)
+Info    : [ 50%] Meshing surface 43 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 44 (Cylinder, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 45 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 46 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 47 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 48 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 49 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 50 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 51 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 52 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 53 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 54 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 55 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 56 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 57 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 58 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 59 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 60 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 61 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 62 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 63 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 64 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 65 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 66 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 67 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 68 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 69 (Cylinder, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 70 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 71 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 72 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 73 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 74 (Cylinder, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 75 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 76 (Plane, Frontal-Delaunay)
+Info    : Done meshing 2D (Wall 0.0435957s, CPU 0.247957s)
+Info    : Meshing 3D...
+Info    : 3D Meshing 1 volume with 1 connected component
+Info    : Tetrahedrizing 4158 nodes...
+Info    : Done tetrahedrizing 4166 nodes (Wall 0.03605s, CPU 0.033067s)
+Info    : Reconstructing mesh...
+Info    :  - Creating surface mesh
+Info    :  - Identifying boundary edges
+Info    :  - Recovering boundary
+Info    : Done reconstructing mesh (Wall 0.0823815s, CPU 0.075396s)
+Info    : Found volume 1
+Info    : It. 0 - 0 nodes created - worst tet radius 5.5509 (nodes removed 0 0)
+Info    : It. 500 - 500 nodes created - worst tet radius 1.71682 (nodes removed 0 0)
+Info    : It. 1000 - 1000 nodes created - worst tet radius 1.40941 (nodes removed 0 0)
+Info    : It. 1500 - 1500 nodes created - worst tet radius 1.26534 (nodes removed 0 0)
+Info    : It. 2000 - 2000 nodes created - worst tet radius 1.1589 (nodes removed 0 0)
+Info    : It. 2500 - 2500 nodes created - worst tet radius 1.08056 (nodes removed 0 0)
+Info    : It. 3000 - 3000 nodes created - worst tet radius 1.02426 (nodes removed 0 0)
+Info    : 3D refinement terminated (7419 nodes total):
+Info    :  - 5 Delaunay cavities modified for star shapeness
+Info    :  - 0 nodes could not be inserted
+Info    :  - 33513 tetrahedra created in 0.118459 sec. (282908 tets/s)
+Info    : 0 node relocations
+Info    : Done meshing 3D (Wall 0.339818s, CPU 0.332786s)
+Info    : Optimizing mesh...
+Info    : Optimizing volume 1
+Info    : Optimization starts (volume = 59955.3) with worst = 0.00838275 / average = 0.74894:
+Info    : 0.00 < quality < 0.10 :        91 elements
+Info    : 0.10 < quality < 0.20 :       254 elements
+Info    : 0.20 < quality < 0.30 :       445 elements
+Info    : 0.30 < quality < 0.40 :       750 elements
+Info    : 0.40 < quality < 0.50 :      1485 elements
+Info    : 0.50 < quality < 0.60 :      2275 elements
+Info    : 0.60 < quality < 0.70 :      4441 elements
+Info    : 0.70 < quality < 0.80 :      8231 elements
+Info    : 0.80 < quality < 0.90 :     10655 elements
+Info    : 0.90 < quality < 1.00 :      4886 elements
+Info    : 766 edge swaps, 18 node relocations (volume = 59955.3): worst = 0.158996 / average = 0.762458 (Wall 0.00871526s, CPU 0.008712s)
+Info    : 774 edge swaps, 18 node relocations (volume = 59955.3): worst = 0.158996 / average = 0.762555 (Wall 0.0101006s, CPU 0.010094s)
+Info    : No ill-shaped tets in the mesh :-)
+Info    : 0.00 < quality < 0.10 :         0 elements
+Info    : 0.10 < quality < 0.20 :         8 elements
+Info    : 0.20 < quality < 0.30 :         5 elements
+Info    : 0.30 < quality < 0.40 :       737 elements
+Info    : 0.40 < quality < 0.50 :      1451 elements
+Info    : 0.50 < quality < 0.60 :      2270 elements
+Info    : 0.60 < quality < 0.70 :      4436 elements
+Info    : 0.70 < quality < 0.80 :      8295 elements
+Info    : 0.80 < quality < 0.90 :     10738 elements
+Info    : 0.90 < quality < 1.00 :      4885 elements
+Info    : Done optimizing mesh (Wall 0.0373595s, CPU 0.033329s)
+Info    : Meshing order 2 (curvilinear off)...
+Info    : [  0%] Meshing curve 1 order 2
+Info    : [ 10%] Meshing curve 2 order 2
+Info    : [ 10%] Meshing curve 3 order 2
+Info    : [ 10%] Meshing curve 4 order 2
+Info    : [ 10%] Meshing curve 5 order 2
+Info    : [ 10%] Meshing curve 6 order 2
+Info    : [ 10%] Meshing curve 7 order 2
+Info    : [ 10%] Meshing curve 8 order 2
+Info    : [ 10%] Meshing curve 9 order 2
+Info    : [ 10%] Meshing curve 10 order 2
+Info    : [ 10%] Meshing curve 11 order 2
+Info    : [ 10%] Meshing curve 12 order 2
+Info    : [ 10%] Meshing curve 13 order 2
+Info    : [ 10%] Meshing curve 14 order 2
+Info    : [ 10%] Meshing curve 15 order 2
+Info    : [ 10%] Meshing curve 16 order 2
+Info    : [ 10%] Meshing curve 17 order 2
+Info    : [ 10%] Meshing curve 18 order 2
+Info    : [ 10%] Meshing curve 19 order 2
+Info    : [ 10%] Meshing curve 20 order 2
+Info    : [ 10%] Meshing curve 21 order 2
+Info    : [ 10%] Meshing curve 22 order 2
+Info    : [ 10%] Meshing curve 23 order 2
+Info    : [ 10%] Meshing curve 24 order 2
+Info    : [ 10%] Meshing curve 25 order 2
+Info    : [ 10%] Meshing curve 26 order 2
+Info    : [ 10%] Meshing curve 27 order 2
+Info    : [ 10%] Meshing curve 28 order 2
+Info    : [ 10%] Meshing curve 29 order 2
+Info    : [ 20%] Meshing curve 30 order 2
+Info    : [ 20%] Meshing curve 31 order 2
+Info    : [ 20%] Meshing curve 32 order 2
+Info    : [ 20%] Meshing curve 33 order 2
+Info    : [ 20%] Meshing curve 34 order 2
+Info    : [ 20%] Meshing curve 35 order 2
+Info    : [ 20%] Meshing curve 36 order 2
+Info    : [ 20%] Meshing curve 37 order 2
+Info    : [ 20%] Meshing curve 38 order 2
+Info    : [ 20%] Meshing curve 39 order 2
+Info    : [ 20%] Meshing curve 40 order 2
+Info    : [ 20%] Meshing curve 41 order 2
+Info    : [ 20%] Meshing curve 42 order 2
+Info    : [ 20%] Meshing curve 43 order 2
+Info    : [ 20%] Meshing curve 44 order 2
+Info    : [ 20%] Meshing curve 45 order 2
+Info    : [ 20%] Meshing curve 46 order 2
+Info    : [ 20%] Meshing curve 47 order 2
+Info    : [ 20%] Meshing curve 48 order 2
+Info    : [ 20%] Meshing curve 49 order 2
+Info    : [ 20%] Meshing curve 50 order 2
+Info    : [ 20%] Meshing curve 51 order 2
+Info    : [ 20%] Meshing curve 52 order 2
+Info    : [ 20%] Meshing curve 53 order 2
+Info    : [ 20%] Meshing curve 54 order 2
+Info    : [ 20%] Meshing curve 55 order 2
+Info    : [ 20%] Meshing curve 56 order 2
+Info    : [ 20%] Meshing curve 57 order 2
+Info    : [ 30%] Meshing curve 58 order 2
+Info    : [ 30%] Meshing curve 59 order 2
+Info    : [ 30%] Meshing curve 60 order 2
+Info    : [ 30%] Meshing curve 61 order 2
+Info    : [ 30%] Meshing curve 62 order 2
+Info    : [ 30%] Meshing curve 63 order 2
+Info    : [ 30%] Meshing curve 64 order 2
+Info    : [ 30%] Meshing curve 65 order 2
+Info    : [ 30%] Meshing curve 66 order 2
+Info    : [ 30%] Meshing curve 67 order 2
+Info    : [ 30%] Meshing curve 68 order 2
+Info    : [ 30%] Meshing curve 69 order 2
+Info    : [ 30%] Meshing curve 70 order 2
+Info    : [ 30%] Meshing curve 71 order 2
+Info    : [ 30%] Meshing curve 72 order 2
+Info    : [ 30%] Meshing curve 73 order 2
+Info    : [ 30%] Meshing curve 74 order 2
+Info    : [ 30%] Meshing curve 75 order 2
+Info    : [ 30%] Meshing curve 76 order 2
+Info    : [ 30%] Meshing curve 77 order 2
+Info    : [ 30%] Meshing curve 78 order 2
+Info    : [ 30%] Meshing curve 79 order 2
+Info    : [ 30%] Meshing curve 80 order 2
+Info    : [ 30%] Meshing curve 81 order 2
+Info    : [ 30%] Meshing curve 82 order 2
+Info    : [ 30%] Meshing curve 83 order 2
+Info    : [ 30%] Meshing curve 84 order 2
+Info    : [ 30%] Meshing curve 85 order 2
+Info    : [ 30%] Meshing curve 86 order 2
+Info    : [ 40%] Meshing curve 87 order 2
+Info    : [ 40%] Meshing curve 88 order 2
+Info    : [ 40%] Meshing curve 89 order 2
+Info    : [ 40%] Meshing curve 90 order 2
+Info    : [ 40%] Meshing curve 91 order 2
+Info    : [ 40%] Meshing curve 92 order 2
+Info    : [ 40%] Meshing curve 93 order 2
+Info    : [ 40%] Meshing curve 94 order 2
+Info    : [ 40%] Meshing curve 95 order 2
+Info    : [ 40%] Meshing curve 96 order 2
+Info    : [ 40%] Meshing curve 97 order 2
+Info    : [ 40%] Meshing curve 98 order 2
+Info    : [ 40%] Meshing curve 99 order 2
+Info    : [ 40%] Meshing curve 100 order 2
+Info    : [ 40%] Meshing curve 101 order 2
+Info    : [ 40%] Meshing curve 102 order 2
+Info    : [ 40%] Meshing curve 103 order 2
+Info    : [ 40%] Meshing curve 104 order 2
+Info    : [ 40%] Meshing curve 105 order 2
+Info    : [ 40%] Meshing curve 106 order 2
+Info    : [ 40%] Meshing curve 107 order 2
+Info    : [ 40%] Meshing curve 108 order 2
+Info    : [ 40%] Meshing curve 109 order 2
+Info    : [ 40%] Meshing curve 110 order 2
+Info    : [ 40%] Meshing curve 111 order 2
+Info    : [ 40%] Meshing curve 112 order 2
+Info    : [ 40%] Meshing curve 113 order 2
+Info    : [ 40%] Meshing curve 114 order 2
+Info    : [ 50%] Meshing curve 115 order 2
+Info    : [ 50%] Meshing curve 116 order 2
+Info    : [ 50%] Meshing curve 117 order 2
+Info    : [ 50%] Meshing curve 118 order 2
+Info    : [ 50%] Meshing curve 119 order 2
+Info    : [ 50%] Meshing curve 120 order 2
+Info    : [ 50%] Meshing curve 121 order 2
+Info    : [ 50%] Meshing curve 122 order 2
+Info    : [ 50%] Meshing curve 123 order 2
+Info    : [ 50%] Meshing curve 124 order 2
+Info    : [ 50%] Meshing curve 125 order 2
+Info    : [ 50%] Meshing curve 126 order 2
+Info    : [ 50%] Meshing curve 127 order 2
+Info    : [ 50%] Meshing curve 128 order 2
+Info    : [ 50%] Meshing curve 129 order 2
+Info    : [ 50%] Meshing curve 130 order 2
+Info    : [ 50%] Meshing curve 131 order 2
+Info    : [ 50%] Meshing curve 132 order 2
+Info    : [ 50%] Meshing curve 133 order 2
+Info    : [ 50%] Meshing curve 134 order 2
+Info    : [ 50%] Meshing curve 135 order 2
+Info    : [ 50%] Meshing curve 136 order 2
+Info    : [ 50%] Meshing curve 137 order 2
+Info    : [ 50%] Meshing curve 138 order 2
+Info    : [ 50%] Meshing curve 139 order 2
+Info    : [ 50%] Meshing curve 140 order 2
+Info    : [ 50%] Meshing curve 141 order 2
+Info    : [ 50%] Meshing curve 142 order 2
+Info    : [ 50%] Meshing curve 143 order 2
+Info    : [ 60%] Meshing curve 144 order 2
+Info    : [ 60%] Meshing curve 145 order 2
+Info    : [ 60%] Meshing curve 146 order 2
+Info    : [ 60%] Meshing curve 147 order 2
+Info    : [ 60%] Meshing curve 148 order 2
+Info    : [ 60%] Meshing curve 149 order 2
+Info    : [ 60%] Meshing curve 150 order 2
+Info    : [ 60%] Meshing curve 151 order 2
+Info    : [ 60%] Meshing curve 152 order 2
+Info    : [ 60%] Meshing curve 153 order 2
+Info    : [ 60%] Meshing curve 154 order 2
+Info    : [ 60%] Meshing curve 155 order 2
+Info    : [ 60%] Meshing curve 156 order 2
+Info    : [ 60%] Meshing curve 157 order 2
+Info    : [ 60%] Meshing curve 158 order 2
+Info    : [ 60%] Meshing curve 159 order 2
+Info    : [ 60%] Meshing curve 160 order 2
+Info    : [ 60%] Meshing curve 161 order 2
+Info    : [ 60%] Meshing curve 162 order 2
+Info    : [ 60%] Meshing curve 163 order 2
+Info    : [ 60%] Meshing curve 164 order 2
+Info    : [ 60%] Meshing curve 165 order 2
+Info    : [ 60%] Meshing curve 166 order 2
+Info    : [ 60%] Meshing curve 167 order 2
+Info    : [ 60%] Meshing curve 168 order 2
+Info    : [ 60%] Meshing curve 169 order 2
+Info    : [ 60%] Meshing curve 170 order 2
+Info    : [ 60%] Meshing curve 171 order 2
+Info    : [ 70%] Meshing curve 172 order 2
+Info    : [ 70%] Meshing curve 173 order 2
+Info    : [ 70%] Meshing curve 174 order 2
+Info    : [ 70%] Meshing curve 175 order 2
+Info    : [ 70%] Meshing curve 176 order 2
+Info    : [ 70%] Meshing curve 177 order 2
+Info    : [ 70%] Meshing curve 178 order 2
+Info    : [ 70%] Meshing curve 179 order 2
+Info    : [ 70%] Meshing curve 180 order 2
+Info    : [ 70%] Meshing curve 181 order 2
+Info    : [ 70%] Meshing curve 182 order 2
+Info    : [ 70%] Meshing curve 183 order 2
+Info    : [ 70%] Meshing curve 184 order 2
+Info    : [ 70%] Meshing curve 185 order 2
+Info    : [ 70%] Meshing curve 186 order 2
+Info    : [ 70%] Meshing curve 187 order 2
+Info    : [ 70%] Meshing curve 188 order 2
+Info    : [ 70%] Meshing curve 189 order 2
+Info    : [ 70%] Meshing curve 190 order 2
+Info    : [ 70%] Meshing curve 191 order 2
+Info    : [ 70%] Meshing curve 192 order 2
+Info    : [ 70%] Meshing curve 193 order 2
+Info    : [ 70%] Meshing curve 194 order 2
+Info    : [ 70%] Meshing curve 195 order 2
+Info    : [ 70%] Meshing curve 196 order 2
+Info    : [ 70%] Meshing curve 197 order 2
+Info    : [ 70%] Meshing curve 198 order 2
+Info    : [ 70%] Meshing curve 199 order 2
+Info    : [ 70%] Meshing curve 200 order 2
+Info    : [ 80%] Meshing curve 201 order 2
+Info    : [ 80%] Meshing curve 202 order 2
+Info    : [ 80%] Meshing curve 203 order 2
+Info    : [ 80%] Meshing curve 204 order 2
+Info    : [ 80%] Meshing curve 205 order 2
+Info    : [ 80%] Meshing curve 206 order 2
+Info    : [ 80%] Meshing curve 207 order 2
+Info    : [ 80%] Meshing curve 208 order 2
+Info    : [ 80%] Meshing surface 1 order 2
+Info    : [ 80%] Meshing surface 2 order 2
+Info    : [ 80%] Meshing surface 3 order 2
+Info    : [ 80%] Meshing surface 4 order 2
+Info    : [ 80%] Meshing surface 5 order 2
+Info    : [ 80%] Meshing surface 6 order 2
+Info    : [ 80%] Meshing surface 7 order 2
+Info    : [ 80%] Meshing surface 8 order 2
+Info    : [ 80%] Meshing surface 9 order 2
+Info    : [ 80%] Meshing surface 10 order 2
+Info    : [ 80%] Meshing surface 11 order 2
+Info    : [ 80%] Meshing surface 12 order 2
+Info    : [ 80%] Meshing surface 13 order 2
+Info    : [ 80%] Meshing surface 14 order 2
+Info    : [ 80%] Meshing surface 15 order 2
+Info    : [ 80%] Meshing surface 16 order 2
+Info    : [ 80%] Meshing surface 17 order 2
+Info    : [ 80%] Meshing surface 18 order 2
+Info    : [ 80%] Meshing surface 19 order 2
+Info    : [ 80%] Meshing surface 20 order 2
+Info    : [ 90%] Meshing surface 21 order 2
+Info    : [ 90%] Meshing surface 22 order 2
+Info    : [ 90%] Meshing surface 23 order 2
+Info    : [ 90%] Meshing surface 24 order 2
+Info    : [ 90%] Meshing surface 25 order 2
+Info    : [ 90%] Meshing surface 26 order 2
+Info    : [ 90%] Meshing surface 27 order 2
+Info    : [ 90%] Meshing surface 28 order 2
+Info    : [ 90%] Meshing surface 29 order 2
+Info    : [ 90%] Meshing surface 30 order 2
+Info    : [ 90%] Meshing surface 31 order 2
+Info    : [ 90%] Meshing surface 32 order 2
+Info    : [ 90%] Meshing surface 33 order 2
+Info    : [ 90%] Meshing surface 34 order 2
+Info    : [ 90%] Meshing surface 35 order 2
+Info    : [ 90%] Meshing surface 36 order 2
+Info    : [ 90%] Meshing surface 37 order 2
+Info    : [ 90%] Meshing surface 38 order 2
+Info    : [ 90%] Meshing surface 39 order 2
+Info    : [ 90%] Meshing surface 40 order 2
+Info    : [ 90%] Meshing surface 41 order 2
+Info    : [ 90%] Meshing surface 42 order 2
+Info    : [ 90%] Meshing surface 43 order 2
+Info    : [ 90%] Meshing surface 44 order 2
+Info    : [ 90%] Meshing surface 45 order 2
+Info    : [ 90%] Meshing surface 46 order 2
+Info    : [ 90%] Meshing surface 47 order 2
+Info    : [ 90%] Meshing surface 48 order 2
+Info    : [ 90%] Meshing surface 49 order 2
+Info    : [100%] Meshing surface 50 order 2
+Info    : [100%] Meshing surface 51 order 2
+Info    : [100%] Meshing surface 52 order 2
+Info    : [100%] Meshing surface 53 order 2
+Info    : [100%] Meshing surface 54 order 2
+Info    : [100%] Meshing surface 55 order 2
+Info    : [100%] Meshing surface 56 order 2
+Info    : [100%] Meshing surface 57 order 2
+Info    : [100%] Meshing surface 58 order 2
+Info    : [100%] Meshing surface 59 order 2
+Info    : [100%] Meshing surface 60 order 2
+Info    : [100%] Meshing surface 61 order 2
+Info    : [100%] Meshing surface 62 order 2
+Info    : [100%] Meshing surface 63 order 2
+Info    : [100%] Meshing surface 64 order 2
+Info    : [100%] Meshing surface 65 order 2
+Info    : [100%] Meshing surface 66 order 2
+Info    : [100%] Meshing surface 67 order 2
+Info    : [100%] Meshing surface 68 order 2
+Info    : [100%] Meshing surface 69 order 2
+Info    : [100%] Meshing surface 70 order 2
+Info    : [100%] Meshing surface 71 order 2
+Info    : [100%] Meshing surface 72 order 2
+Info    : [100%] Meshing surface 73 order 2
+Info    : [100%] Meshing surface 74 order 2
+Info    : [100%] Meshing surface 75 order 2
+Info    : [100%] Meshing surface 76 order 2
+Info    : [100%] Meshing volume 1 order 2
+Info    : Done meshing order 2 (Wall 0.207853s, CPU 0.205776s)
+Info    : 51832 nodes 42451 elements
+Info    : Writing '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.msh'...
+Info    : Done writing '/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/mesh/D4_h2.50.msh'
+Info    : Stopped on Tue Dec  8 11:43:35 2026 (From start: Wall 0.825603s, CPU 1.18076s)

@@ -1,0 +1,51 @@
+{
+ "T1_nominal": {
+  "interference_mm": 0.2,
+  "pimple_crest_n": 2.5999999999999996,
+  "volume_mm3": 35445.9
+ },
+ "T1_low": {
+  "interference_mm": 0.1,
+  "pimple_crest_n": 2.6999999999999997,
+  "volume_mm3": 35444.5
+ },
+ "T1_high": {
+  "interference_mm": 0.3,
+  "pimple_crest_n": 2.5,
+  "volume_mm3": 35447.4
+ },
+ "T1_strip_gauge": {
+  "height_mm": 47.0,
+  "flange_t_mm": 1.0,
+  "volume_mm3": 6327.0
+ },
+ "T2": {
+  "bar_piece": [
+   20.0,
+   16.0,
+   16.0
+  ],
+  "arm_inner_gap": 19.6,
+  "spine_clearance_to_bar_sweep": 2.5,
+  "variants": {
+   "T2_hinge_gap_0.30": {
+    "normal_gap": 0.3,
+    "radial_play": 0.424,
+    "notches": 1,
+    "cad_gap_check": 0.3
+   },
+   "T2_hinge_gap_0.40": {
+    "normal_gap": 0.4,
+    "radial_play": 0.566,
+    "notches": 2,
+    "cad_gap_check": 0.4
+   },
+   "T2_hinge_gap_0.50": {
+    "normal_gap": 0.5,
+    "radial_play": 0.707,
+    "notches": 3,
+    "cad_gap_check": 0.5
+   }
+  }
+ }
+}

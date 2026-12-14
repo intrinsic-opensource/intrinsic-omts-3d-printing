@@ -1,0 +1,310 @@
+{
+ "analytic_guided_beam_strain": 0.014886578449905482,
+ "analytic_k_one_stage_N_per_mm": 0.6780636146954878,
+ "runs": [
+  {
+   "tag": "sharp_h0.100_lin",
+   "nodes": 75472,
+   "elements": 36596,
+   "peak_anywhere": {
+    "strain_max": 0.03119,
+    "at": [
+     1.0,
+     0.02
+    ],
+    "vm_MPa": 45.81
+   },
+   "blades_all": {
+    "strain_max": 0.03119,
+    "at": [
+     1.0,
+     0.02
+    ],
+    "vm_MPa": 45.81
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.01368,
+    "at": [
+     0.0,
+     45.48
+    ],
+    "vm_MPa": 20.59
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.01365,
+    "at": [
+     22.0,
+     0.42
+    ],
+    "vm_MPa": 20.55
+   },
+   "stage_force_X_N(one stage, 2 blades)": 7.523
+  },
+  {
+   "tag": "sharp_h0.100_nl",
+   "nodes": 75472,
+   "elements": 36596,
+   "peak_anywhere": {
+    "strain_max": 0.1732,
+    "at": [
+     1.0,
+     0.02
+    ],
+    "vm_MPa": 341.08
+   },
+   "blades_all": {
+    "strain_max": 0.1732,
+    "at": [
+     1.0,
+     0.02
+    ],
+    "vm_MPa": 341.08
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.06334,
+    "at": [
+     1.0,
+     0.52
+    ],
+    "vm_MPa": 106.01
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.05933,
+    "at": [
+     22.0,
+     0.02
+    ],
+    "vm_MPa": 98.63
+   },
+   "stage_force_X_N(one stage, 2 blades)": 436.531
+  },
+  {
+   "tag": "sharp_h0.050_lin",
+   "nodes": 286706,
+   "elements": 141150,
+   "peak_anywhere": {
+    "strain_max": 0.04062,
+    "at": [
+     1.0,
+     0.01
+    ],
+    "vm_MPa": 59.63
+   },
+   "blades_all": {
+    "strain_max": 0.04062,
+    "at": [
+     1.0,
+     0.01
+    ],
+    "vm_MPa": 59.63
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.01368,
+    "at": [
+     0.0,
+     45.49
+    ],
+    "vm_MPa": 20.6
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.01365,
+    "at": [
+     0.0,
+     0.41
+    ],
+    "vm_MPa": 20.55
+   },
+   "stage_force_X_N(one stage, 2 blades)": 7.521
+  },
+  {
+   "tag": "sharp_h0.050_nl",
+   "nodes": 286706,
+   "elements": 141150,
+   "peak_anywhere": {
+    "strain_max": 0.22513,
+    "at": [
+     1.0,
+     0.01
+    ],
+    "vm_MPa": 480.26
+   },
+   "blades_all": {
+    "strain_max": 0.22513,
+    "at": [
+     1.0,
+     0.01
+    ],
+    "vm_MPa": 480.26
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.06354,
+    "at": [
+     1.0,
+     0.51
+    ],
+    "vm_MPa": 106.37
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.05942,
+    "at": [
+     22.0,
+     0.0
+    ],
+    "vm_MPa": 98.81
+   },
+   "stage_force_X_N(one stage, 2 blades)": 436.478
+  },
+  {
+   "tag": "r1.0_h0.100_lin",
+   "nodes": 77508,
+   "elements": 37638,
+   "peak_anywhere": {
+    "strain_max": 0.0175,
+    "at": [
+     20.99,
+     0.88
+    ],
+    "vm_MPa": 26.31
+   },
+   "blades_all": {
+    "strain_max": 0.01616,
+    "at": [
+     21.0,
+     1.0
+    ],
+    "vm_MPa": 24.33
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.01616,
+    "at": [
+     21.0,
+     1.0
+    ],
+    "vm_MPa": 24.33
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.01616,
+    "at": [
+     21.0,
+     1.0
+    ],
+    "vm_MPa": 24.33
+   },
+   "stage_force_X_N(one stage, 2 blades)": 8.158
+  },
+  {
+   "tag": "r1.0_h0.100_nl",
+   "nodes": 77508,
+   "elements": 37638,
+   "peak_anywhere": {
+    "strain_max": 0.08908,
+    "at": [
+     1.02,
+     0.83
+    ],
+    "vm_MPa": 155.27
+   },
+   "blades_all": {
+    "strain_max": 0.08259,
+    "at": [
+     1.0,
+     0.81
+    ],
+    "vm_MPa": 142.13
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.08259,
+    "at": [
+     1.0,
+     0.81
+    ],
+    "vm_MPa": 142.13
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.0785,
+    "at": [
+     1.0,
+     1.0
+    ],
+    "vm_MPa": 134.57
+   },
+   "stage_force_X_N(one stage, 2 blades)": 461.882
+  },
+  {
+   "tag": "r1.0_h0.050_lin",
+   "nodes": 293832,
+   "elements": 144764,
+   "peak_anywhere": {
+    "strain_max": 0.0175,
+    "at": [
+     1.01,
+     0.89
+    ],
+    "vm_MPa": 26.35
+   },
+   "blades_all": {
+    "strain_max": 0.01673,
+    "at": [
+     1.0,
+     0.88
+    ],
+    "vm_MPa": 25.11
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.01673,
+    "at": [
+     1.0,
+     0.88
+    ],
+    "vm_MPa": 25.11
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.01616,
+    "at": [
+     1.0,
+     1.0
+    ],
+    "vm_MPa": 24.33
+   },
+   "stage_force_X_N(one stage, 2 blades)": 8.158
+  },
+  {
+   "tag": "r1.0_h0.050_nl",
+   "nodes": 293832,
+   "elements": 144764,
+   "peak_anywhere": {
+    "strain_max": 0.08927,
+    "at": [
+     1.02,
+     0.81
+    ],
+    "vm_MPa": 155.76
+   },
+   "blades_all": {
+    "strain_max": 0.08536,
+    "at": [
+     1.0,
+     0.86
+    ],
+    "vm_MPa": 147.78
+   },
+   "blades_>=0.5mm_from_root_corners": {
+    "strain_max": 0.08536,
+    "at": [
+     1.0,
+     0.86
+    ],
+    "vm_MPa": 147.78
+   },
+   "blades_>=1.0mm_from_root_corners": {
+    "strain_max": 0.07847,
+    "at": [
+     1.0,
+     1.0
+    ],
+    "vm_MPa": 134.56
+   },
+   "stage_force_X_N(one stage, 2 blades)": 461.874
+  }
+ ]
+}

@@ -1,0 +1,275 @@
+{
+ "D1_mount": {
+  "args": [
+   "--perimeters=5",
+   "--fill-pattern=gyroid",
+   "--fill-density=30%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--brim-width=5"
+  ],
+  "stats": {
+   "filament used [mm]": "54653.11",
+   "filament used [cm3]": "131.46",
+   "filament used [g]": "166.95",
+   "estimated printing time (normal mode)": "8h 58m 41s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "56411.47",
+   "filament used [cm3]": "135.69",
+   "filament used [g]": "172.32",
+   "estimated printing time (normal mode)": "9h 14m 3s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "D1_mount_100pct": {
+  "args": [
+   "--perimeters=5",
+   "--fill-pattern=rectilinear",
+   "--fill-density=100%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--brim-width=5"
+  ],
+  "stats": {
+   "filament used [mm]": "71631.18",
+   "filament used [cm3]": "172.29",
+   "filament used [g]": "218.81",
+   "estimated printing time (normal mode)": "10h 17m 46s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "73389.53",
+   "filament used [cm3]": "176.52",
+   "filament used [g]": "224.18",
+   "estimated printing time (normal mode)": "10h 33m 10s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "D2_retainer": {
+  "args": [
+   "--perimeters=4",
+   "--fill-pattern=rectilinear",
+   "--fill-density=100%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5"
+  ],
+  "stats": {
+   "filament used [mm]": "3390.61",
+   "filament used [cm3]": "8.16",
+   "filament used [g]": "10.36",
+   "estimated printing time (normal mode)": "23m 19s",
+   "estimated first layer printing time (normal mode)": "1m 9s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "3390.61",
+   "filament used [cm3]": "8.16",
+   "filament used [g]": "10.36",
+   "estimated printing time (normal mode)": "23m 19s",
+   "estimated first layer printing time (normal mode)": "1m 9s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "D3_head_frame": {
+  "args": [
+   "--perimeters=4",
+   "--fill-pattern=gyroid",
+   "--fill-density=30%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--rotate=-90"
+  ],
+  "stats": {
+   "filament used [mm]": "41609.11",
+   "filament used [cm3]": "100.08",
+   "filament used [g]": "127.10",
+   "estimated printing time (normal mode)": "6h 27m 22s",
+   "estimated first layer printing time (normal mode)": "5m 48s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "41929.95",
+   "filament used [cm3]": "100.85",
+   "filament used [g]": "128.08",
+   "estimated printing time (normal mode)": "6h 32m 1s",
+   "estimated first layer printing time (normal mode)": "6m 59s"
+  },
+  "3mf_ok": true,
+  "warnings": [
+   "print warning: Detected print stability issues:"
+  ]
+ },
+ "D3_head_frame_3p15": {
+  "args": [
+   "--perimeters=3",
+   "--fill-pattern=gyroid",
+   "--fill-density=15%",
+   "--rotate=-90"
+  ],
+  "stats": {
+   "filament used [mm]": "31835.73",
+   "filament used [cm3]": "76.57",
+   "filament used [g]": "97.25",
+   "estimated printing time (normal mode)": "4h 47m 49s",
+   "estimated first layer printing time (normal mode)": "5m 51s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "32156.57",
+   "filament used [cm3]": "77.35",
+   "filament used [g]": "98.23",
+   "estimated printing time (normal mode)": "4h 52m 28s",
+   "estimated first layer printing time (normal mode)": "7m 3s"
+  },
+  "3mf_ok": true,
+  "warnings": [
+   "print warning: Detected print stability issues:"
+  ]
+ },
+ "D4_bar": {
+  "args": [
+   "--perimeters=4",
+   "--fill-pattern=gyroid",
+   "--fill-density=30%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5"
+  ],
+  "stats": {
+   "filament used [mm]": "13556.86",
+   "filament used [cm3]": "32.61",
+   "filament used [g]": "41.41",
+   "estimated printing time (normal mode)": "2h 15m 49s",
+   "estimated first layer printing time (normal mode)": "39s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "13757.70",
+   "filament used [cm3]": "33.09",
+   "filament used [g]": "42.03",
+   "estimated printing time (normal mode)": "2h 17m 50s",
+   "estimated first layer printing time (normal mode)": "51s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "D5_footpad": {
+  "args": [
+   "--perimeters=4",
+   "--fill-pattern=rectilinear",
+   "--fill-density=100%",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5"
+  ],
+  "stats": {
+   "filament used [mm]": "163.99",
+   "filament used [cm3]": "0.39",
+   "filament used [g]": "0.50",
+   "estimated printing time (normal mode)": "2m 4s",
+   "estimated first layer printing time (normal mode)": "22s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "163.99",
+   "filament used [cm3]": "0.39",
+   "filament used [g]": "0.50",
+   "estimated printing time (normal mode)": "2m 4s",
+   "estimated first layer printing time (normal mode)": "22s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "coupon_ribm0.10": {
+  "args": [
+   "--perimeters=3",
+   "--fill-pattern=gyroid",
+   "--fill-density=20%"
+  ],
+  "stats": {
+   "filament used [mm]": "3975.13",
+   "filament used [cm3]": "9.56",
+   "filament used [g]": "12.14",
+   "estimated printing time (normal mode)": "37m 44s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "3975.13",
+   "filament used [cm3]": "9.56",
+   "filament used [g]": "12.14",
+   "estimated printing time (normal mode)": "37m 44s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "coupon_ribp0.00": {
+  "args": [
+   "--perimeters=3",
+   "--fill-pattern=gyroid",
+   "--fill-density=20%"
+  ],
+  "stats": {
+   "filament used [mm]": "3971.13",
+   "filament used [cm3]": "9.55",
+   "filament used [g]": "12.13",
+   "estimated printing time (normal mode)": "37m 41s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "3971.13",
+   "filament used [cm3]": "9.55",
+   "filament used [g]": "12.13",
+   "estimated printing time (normal mode)": "37m 41s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "coupon_ribp0.15": {
+  "args": [
+   "--perimeters=3",
+   "--fill-pattern=gyroid",
+   "--fill-density=20%"
+  ],
+  "stats": {
+   "filament used [mm]": "3964.55",
+   "filament used [cm3]": "9.54",
+   "filament used [g]": "12.11",
+   "estimated printing time (normal mode)": "37m 38s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "3964.55",
+   "filament used [cm3]": "9.54",
+   "filament used [g]": "12.11",
+   "estimated printing time (normal mode)": "37m 38s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ },
+ "coupon_ribp0.30": {
+  "args": [
+   "--perimeters=3",
+   "--fill-pattern=gyroid",
+   "--fill-density=20%"
+  ],
+  "stats": {
+   "filament used [mm]": "3959.77",
+   "filament used [cm3]": "9.52",
+   "filament used [g]": "12.10",
+   "estimated printing time (normal mode)": "37m 35s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "with_auto_support": {
+   "filament used [mm]": "3959.77",
+   "filament used [cm3]": "9.52",
+   "filament used [g]": "12.10",
+   "estimated printing time (normal mode)": "37m 35s",
+   "estimated first layer printing time (normal mode)": "50s"
+  },
+  "3mf_ok": true,
+  "warnings": []
+ }
+}

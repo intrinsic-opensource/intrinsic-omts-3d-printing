@@ -1,0 +1,119 @@
+# Simulation changes for the door gizmo: design E (rev 3)
+
+Written 2026-12-04 for D, revised 2026-12-08 after `sim_review_D.md`, and
+**rewritten 2026-12-08 for design E** (`design_E.md`; D is superseded). No
+patch was applied to the repo; `reviews/sim_patch_D.diff` (unapplied) still
+carries the hinge-pin, pane, flange and marker changes of sections 1..2
+unchanged, but its handle boxes and masses are D's and must be replaced by
+section 3..4 below.
+
+Units: door_link frame (door closed; x from the sim hinge to the free edge,
+negative; y out of the pane; z up), metres. Tags: [S] Core One STEP
+(unverified on the Gen 2), [E-CAD] design E's CAD (`cad/E_final/out/
+build_E.json`), [E] estimate, [SR] sim review (ran the repo's math).
+
+## 0. Summary for E rev 3
+
+Rev 3 (2026-12-08): E1 is a rail threaded onto the strip from the door's top
+edge, held by shape (cap on the strip's top end, lip round the U-bend, two
+spring-tongue pimples); no screws. The part now runs z 0.0822..0.25069 (the
+cap is 2.5 mm above the strip's top, 0.24819). The bar is a plain straight
+bar: **its visual is yaw 0** (40 mm along door x); only the joint's initial
+angle may start at the approach angle. Rev 2's values are in
+`cad/E_final/out/sim_changes_rev2.md.txt`.
+
+| Constant | Old (repo) | E rev 2 | **E rev 3** |
+|---|---|---|---|
+| bar centre (`CRANK_PIVOT_POS` / `KNOB_POS`) | (−0.454, 0.016, 0.175) | (−0.454, 0.030, 0.16517) | **(−0.454, 0.030, 0.166445)** |
+| `HANDLE_PLANE_Y` | 0.016 | 0.030 | **0.030** |
+| `HANDLE_GRIP_Z` (nominal grasp: bar centre) | 0.175 | 0.16517 | **0.166445** (grasp zone ±0.028 along the bar, `design_E.md` 5) |
+| `HANDLE_BAR_LENGTH_M` | 0.100 | 0.13834 | **0.14089** |
+| `HANDLE_ARM_DZ_M` (arm centres from the bar centre) | 0.060 | 0.07697 | **0.078245** (arms z 0.0822..0.0942 and 0.23869..0.25069) |
+| bar visual yaw | — | 1.1017 | **0** (straight CAD mesh); joint initial angle: free (approach yaw 63.12 deg = 1.1017 rad if wanted) |
+| `HANDLE_GAP_M` | 0.002 | 0.0018 | 0.0018 |
+| `KNOB_APPROACH_AZ_DEG` | −26.3 | −26.9 | −26.9 (unchanged bar axis; recompute with `arc_math`) |
+| `OUTER_FACE_Y`, marker, hinge axis | | | unchanged (sections 1..2) |
+| `E_SIM_OFFSET_Y` | | +0.0025 | +0.0025 (meshes and boxes below are on the real pane; add it in the sim) |
+
+Meshes (rev 3b): `cad/E_final/out/sim_meshes/e_handle_{block,arms,hardware,bar}.obj`
+(metres, door_link, +0.0025 m sim pane offset applied; written by the
+removed `export_sim_meshes.py`, kept in the backup tarball
+`/home/berti/door_gizmo_generators_backup.tar.gz`). They differ from the rev 3
+meshes in `models/printer/` only by the rib's filled flank and the teardrop
+axle holes (block and arms); bar and hardware are identical. Copy them over
+the repo's files if wanted; no collision box, centre or offset changed.
+
+## 1. Hinge pin (unchanged from the D revision; sim review corrections)
+
+| Item | Old | New | Source |
+|---|---|---|---|
+| `door.py` `HINGE_PIN_DOOR` (new) | | (0.004446, 0.003276, 0.0) | [S] |
+| `door.py` `HINGE_AXIS_IN_PRINTER` (new) | | HINGE_IN_PRINTER **+** pin = **(0.178446, 0.208276, 0.279)** | [SR] (the earlier "minus" was a sign error) |
+| `door.py` `DOOR_LINK_POSE_AT_Q0` (new) | | HINGE_IN_PRINTER + 2 pin = (0.182892, 0.211552, 0.279) | [SR] |
+| `door.py` `point_in_printer` | `Rz(−θ) p + HINGE_IN_PRINTER` | `Rz(−θ)(p − pin) + pin + HINGE_IN_PRINTER` | [SR] |
+| SDF `door_link` pose | (0.174, 0.205, 0.279, 0, 0, −3.14159) | (0.182892, 0.211552, 0.279, 0, 0, −3.14159) | [SR] (the link pose is the pose at q = 0) |
+| SDF `door_hinge` | axis at the link origin | `<pose relative_to="door_link">0.004446 0.003276 0 0 0 0</pose>` | [S] |
+| SDF frame `door_hinge_axis` | (0.174, 0.205, 0.279) | (0.178446, 0.208276, 0.279) | [SR] |
+| the "pane enters col_right_wall past 136.3 deg" note | | 171.5 deg with the real pin (offline box sweep) | [SR] |
+
+Unverified: whether Intrinsic's importer and Gazebo honour `<joint><pose>`;
+fallback: move door_link's origin to the pin (all door-frame constants shift
+by (−4.446, −3.276) mm).
+
+## 2. Pane, flange, marker (unchanged)
+
+| Item | Old | New |
+|---|---|---|
+| `OUTER_FACE_Y` | 0.0075 | **0.005** |
+| `MARKERS[1]` / frame `aruco_1` / tile | y 0.0075 / 0.0075 / 0.008 | y 0.005 / 0.005 / 0.0055 |
+| config `door.markers[0].position` | [0.084, 0.2125, 0.459] | [0.084, 0.210, 0.459] |
+| `PANE_EDGE_X` | −0.354 | −0.353603 (`STRIP_EDGE_X` −0.356603 for the record; the glued handle sits 1 mm further in, −y) |
+| `door_pane_col` | 0.360 x 0.005 x 0.460 at (−0.174, 0.005, 0.02) | 0.3603 x 0.003 x 0.4609 at (−0.173453, 0.0035, 0.01769) |
+| flange collision (new) | | box 0.0245 x 0.001 x 0.4277 at (−0.34671, **0.01343**, 0.0177), yaw 0.7854 (glued: 1 mm lower than the sim review's 0.01443) |
+| bend collision (new) | | box 0.003 x 0.004 x 0.461 at (−0.3551, **0.004**, 0.0177) |
+
+## 3. Handle and mount geometry for E rev 3
+
+Collision boxes (door_link, m, real pane; centre, size) [E-CAD]:
+
+| Box | Centre | Size | Note |
+|---|---|---|---|
+| `handle_block` | (−0.31925, 0.02125, 0.166445) | 0.0805 x 0.0295 x 0.16849 | x −0.3595..−0.279, y 0.0065..0.036, z 0.0822..0.25069 (hull; overlaps the flange and U of the same link) |
+| `handle_lip` (new) | (−0.35675, 0.00495, 0.166445) | 0.0055 x 0.0031 x 0.16849 | x −0.3595..−0.354, y 0.0034..0.0065: the lip round the U-bend (stays clear of the pane, x ≥ −0.3536) |
+| `handle_cap` | inside `handle_block` (z 0.24819..0.25069) | — | no separate box needed |
+| `handle_arm_top` | (−0.4005, 0.030, 0.24469) | 0.119 x 0.012 x 0.012 | x −0.460..−0.341 (incl. the R4 fillet) |
+| `handle_arm_bottom` | (−0.4005, 0.030, 0.0882) | same | |
+| bar (`crank_handle`, `bar_c`) | (−0.454, 0.030, 0.166445) | 0.040 x 0.016 x 0.14089, **yaw 0 in the visual** | plain box (1 mm chamfers) |
+
+## 4. Mass properties (rev 3b: 15 % infill)
+
+Rev 3b (2026-12-09) prints E1 and the bar with 15 % instead of 25 % infill
+(`design_E.md` 6.2): the masses below changed; no dimension changed.
+
+| Item | Old | E rev 3b (rev 3) | Source |
+|---|---|---|---|
+| door_link mass | 0.45 kg | **0.940 kg** (0.968): door 0.758 + E1 0.138 sliced + sleeve, rod, nuts, washers, felt 0.044 | [S]/[E-CAD]/[E] |
+| door_link COM | (−0.174, 0.0235, 0.018) | **(−0.2339, 0.0079, 0.0465)** ((−0.2365, 0.0082, 0.0499)) | [E] |
+| door_link inertia about the COM (kg m2) | diag (0.0079, 0.0128, 0.0049) | **ixx 0.0167, iyy 0.0310, izz 0.0145, ixy 0.0004, ixz 0.0033, iyz −0.0004** | [E] |
+| izz about the real pin | ≈ 0.019 | ≈ 0.068 (0.071) | [E] |
+| `crank_handle` mass | 0.1 kg | **0.053 kg** (0.057), bar sliced | [E-CAD] |
+| `crank_handle` inertia (bar frame, 40 along x) | 9e-5, 9e-5, 4e-5 | **ixx 8.9e-5, iyy 9.5e-5, izz 8.2e-6** | [E] |
+| `crank_pivot` friction | 0 | 0.015 N m or 0 | [E] |
+
+## 5. Behaviour and config
+
+| Rule / key | Old | E |
+|---|---|---|
+| **direction** | — | **the robot only PULLS the door open; it never pushes the bar towards the printer and never closes the door with the arm.** The 30 N arm force limit (software) protects pull only: in rev 3 a push presses E1's outboard corner onto the pane's edge and pulls the flange off the pane through the rib: 12 N push ≈ 77 N on the pane edge and ≈ 51 MPa in the flange root, 30 N ≈ 190 N and 128..200 MPa (yield range) (`design_E.md` 1) |
+| lift | — | the gripper must not lift the bar: E1 is held down only by its weight and the pimples' friction (≈ 8..37 N, `design_E.md` 4.3) |
+| arm force limit | — | ≈ 30 N at the bar, in software (ICON force limit or a compliant mode: availability unverified) |
+| `door.target_deg` | 135 | **130** (5 mm box / 10 mm CAD door clearance at 130 deg; see `design_E.md` 5) |
+| grasp check | — | closed gripper width 16 ± 2 mm after the grasp, else open and retry |
+| `test_open_door_behavior` | | marker y 0.2125 -> 0.210; the 135-deg tuples if the target changes [SR] |
+
+## 6. Not modelled
+
+The felt pad, the hook clearances, the set-screw clamp preload, the glued tape, the
+door's magnets and seals, grip friction. The sim cannot show the pull/push
+asymmetry: in the sim a push costs nothing, on the real door it loads the pane's edge and
+can bend the handle's flange (rev 3); a lift can slide E1 up off the strip.

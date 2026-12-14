@@ -1,0 +1,89 @@
+{
+ "E_onepiece / front_face_down": {
+  "size_mm": [
+   195.0,
+   168.5,
+   34.6
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 1358.9,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "45 deg to the layers",
+   "hinge pins and bar (z)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "239.62",
+   "estimated printing time (normal mode)": "10h 30m 39s"
+  },
+  "grid": {
+   "filament used [g]": "242.16",
+   "estimated printing time (normal mode)": "10h 42m 30s"
+  },
+  "organic": {
+   "filament used [g]": "241.46",
+   "estimated printing time (normal mode)": "10h 48m 5s"
+  },
+  "grid_support_g": 2.54,
+  "organic_support_g": 1.84,
+  "time_h_no_support": 10.5
+ },
+ "E_onepiece / standing_on_bottom_end": {
+  "size_mm": [
+   195.0,
+   34.6,
+   168.5
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 2682.9,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "in the layers",
+   "hinge pins and bar (z)": "across the layers"
+  },
+  "no_support": {
+   "filament used [g]": "246.44",
+   "estimated printing time (normal mode)": "12h 40m 59s"
+  },
+  "grid": {
+   "filament used [g]": "318.12",
+   "estimated printing time (normal mode)": "14h 31m 30s"
+  },
+  "organic": {
+   "filament used [g]": "273.16",
+   "estimated printing time (normal mode)": "14h 35m 22s"
+  },
+  "grid_support_g": 71.68,
+  "organic_support_g": 26.72,
+  "time_h_no_support": 12.67
+ },
+ "E_onepiece / standing_on_cap": {
+  "size_mm": [
+   195.0,
+   34.6,
+   168.5
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 2897.0,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "in the layers",
+   "hinge pins and bar (z)": "across the layers"
+  },
+  "no_support": {
+   "filament used [g]": "246.46",
+   "estimated printing time (normal mode)": "12h 42m 9s"
+  },
+  "grid": {
+   "filament used [g]": "315.76",
+   "estimated printing time (normal mode)": "14h 26m 6s"
+  },
+  "organic": {
+   "filament used [g]": "272.28",
+   "estimated printing time (normal mode)": "14h 31m 51s"
+  },
+  "grid_support_g": 69.3,
+  "organic_support_g": 25.82,
+  "time_h_no_support": 12.7
+ }
+}

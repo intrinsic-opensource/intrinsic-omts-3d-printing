@@ -1,0 +1,361 @@
+{
+ "E1_mount / front_face_down": {
+  "size_mm": [
+   181.0,
+   168.5,
+   32.6
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 0.0,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "45 deg to the layers"
+  },
+  "no_support": {
+   "filament used [g]": "167.14",
+   "estimated printing time (normal mode)": "7h 25m 43s"
+  },
+  "grid": {
+   "filament used [g]": "169.12",
+   "estimated printing time (normal mode)": "7h 34m 25s"
+  },
+  "organic": {
+   "filament used [g]": "168.61",
+   "estimated printing time (normal mode)": "7h 40m 59s"
+  },
+  "grid_support_g": 1.98,
+  "organic_support_g": 1.47,
+  "time_h_no_support": 7.42
+ },
+ "E1_mount / underside_down": {
+  "size_mm": [
+   181.0,
+   168.5,
+   32.6
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 14669.1,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "45 deg to the layers"
+  },
+  "no_support": {
+   "filament used [g]": "164.29",
+   "estimated printing time (normal mode)": "7h 19m 11s"
+  },
+  "grid": {
+   "filament used [g]": "193.84",
+   "estimated printing time (normal mode)": "8h 35m 49s"
+  },
+  "organic": {
+   "filament used [g]": "192.12",
+   "estimated printing time (normal mode)": "10h 27m 39s"
+  },
+  "grid_support_g": 29.55,
+  "organic_support_g": 27.83,
+  "time_h_no_support": 7.32
+ },
+ "E1_mount / standing_on_bottom_end": {
+  "size_mm": [
+   181.0,
+   32.6,
+   168.5
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 1783.8,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "170.74",
+   "estimated printing time (normal mode)": "8h 28m 27s"
+  },
+  "grid": {
+   "filament used [g]": "224.04",
+   "estimated printing time (normal mode)": "9h 56m 4s"
+  },
+  "organic": {
+   "filament used [g]": "193.29",
+   "estimated printing time (normal mode)": "10h 6m 30s"
+  },
+  "grid_support_g": 53.3,
+  "organic_support_g": 22.55,
+  "time_h_no_support": 8.47
+ },
+ "E1_mount / standing_on_cap": {
+  "size_mm": [
+   181.0,
+   32.6,
+   168.5
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 1995.7,
+  "layers": {
+   "arm roots (x)": "in the layers",
+   "tongues (u)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "170.69",
+   "estimated printing time (normal mode)": "8h 29m 47s"
+  },
+  "grid": {
+   "filament used [g]": "222.51",
+   "estimated printing time (normal mode)": "9h 59m 34s"
+  },
+  "organic": {
+   "filament used [g]": "190.29",
+   "estimated printing time (normal mode)": "9h 57m 10s"
+  },
+  "grid_support_g": 51.82,
+  "organic_support_g": 19.6,
+  "time_h_no_support": 8.48
+ },
+ "E1_mount / on_arm_ends": {
+  "size_mm": [
+   32.6,
+   168.5,
+   181.0
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 1238.7,
+  "layers": {
+   "arm roots (x)": "across the layers",
+   "tongues (u)": "45 deg to the layers"
+  },
+  "no_support": {
+   "filament used [g]": "174.83",
+   "estimated printing time (normal mode)": "8h 44m 25s"
+  },
+  "grid": {
+   "filament used [g]": "215.95",
+   "estimated printing time (normal mode)": "10h 37m 45s"
+  },
+  "organic": {
+   "filament used [g]": "195.33",
+   "estimated printing time (normal mode)": "10h 26m 24s"
+  },
+  "grid_support_g": 41.12,
+  "organic_support_g": 20.5,
+  "time_h_no_support": 8.73
+ },
+ "E1_mount / on_pad_end": {
+  "size_mm": [
+   32.6,
+   168.5,
+   181.0
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 923.5,
+  "layers": {
+   "arm roots (x)": "across the layers",
+   "tongues (u)": "45 deg to the layers"
+  },
+  "no_support": {
+   "filament used [g]": "175.34",
+   "estimated printing time (normal mode)": "8h 47m 56s"
+  },
+  "grid": {
+   "filament used [g]": "190.23",
+   "estimated printing time (normal mode)": "9h 48m 3s"
+  },
+  "organic": {
+   "filament used [g]": "199.08",
+   "estimated printing time (normal mode)": "10h 18m 42s"
+  },
+  "grid_support_g": 14.89,
+  "organic_support_g": 23.74,
+  "time_h_no_support": 8.78
+ },
+ "E1_mount / on_roof_45": {
+  "size_mm": [
+   146.3,
+   168.5,
+   118.2
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 849.0,
+  "layers": {
+   "arm roots (x)": "45 deg to the layers",
+   "tongues (u)": "across the layers"
+  },
+  "no_support": {
+   "filament used [g]": "173.47",
+   "estimated printing time (normal mode)": "8h 27m 28s"
+  },
+  "grid": {
+   "filament used [g]": "179.66",
+   "estimated printing time (normal mode)": "9h 0m 17s"
+  },
+  "organic": {
+   "filament used [g]": "182.38",
+   "estimated printing time (normal mode)": "9h 14m 52s"
+  },
+  "grid_support_g": 6.19,
+  "organic_support_g": 8.91,
+  "time_h_no_support": 8.45
+ },
+ "E1_mount / on_outer_wall_45": {
+  "size_mm": [
+   118.2,
+   168.5,
+   146.3
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 10567.4,
+  "layers": {
+   "arm roots (x)": "45 deg to the layers",
+   "tongues (u)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "172.89",
+   "estimated printing time (normal mode)": "8h 16m 14s"
+  },
+  "grid": {
+   "filament used [g]": "308.75",
+   "estimated printing time (normal mode)": "11h 58m 54s"
+  },
+  "organic": {
+   "filament used [g]": "219.99",
+   "estimated printing time (normal mode)": "12h 50m 26s"
+  },
+  "grid_support_g": 135.86,
+  "organic_support_g": 47.1,
+  "time_h_no_support": 8.27
+ },
+ "E2_bar / standing": {
+  "size_mm": [
+   40.0,
+   16.0,
+   140.9
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 0.0,
+  "layers": {
+   "bar bending (z)": "across the layers"
+  },
+  "no_support": {
+   "filament used [g]": "57.96",
+   "estimated printing time (normal mode)": "3h 5m 17s"
+  },
+  "grid": {
+   "filament used [g]": "57.96",
+   "estimated printing time (normal mode)": "3h 5m 17s"
+  },
+  "organic": {
+   "filament used [g]": "57.96",
+   "estimated printing time (normal mode)": "3h 5m 17s"
+  },
+  "grid_support_g": 0.0,
+  "organic_support_g": 0.0,
+  "time_h_no_support": 3.08
+ },
+ "E2_bar / flat_on_40_face": {
+  "size_mm": [
+   40.0,
+   140.9,
+   16.0
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 906.1,
+  "layers": {
+   "bar bending (z)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "52.61",
+   "estimated printing time (normal mode)": "2h 12m 5s"
+  },
+  "grid": {
+   "filament used [g]": "54.68",
+   "estimated printing time (normal mode)": "2h 17m 59s"
+  },
+  "organic": {
+   "filament used [g]": "54.00",
+   "estimated printing time (normal mode)": "2h 24m 28s"
+  },
+  "grid_support_g": 2.07,
+  "organic_support_g": 1.39,
+  "time_h_no_support": 2.2
+ },
+ "E2_bar / on_16_edge": {
+  "size_mm": [
+   16.0,
+   140.9,
+   40.0
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 906.1,
+  "layers": {
+   "bar bending (z)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "57.29",
+   "estimated printing time (normal mode)": "2h 35m 44s"
+  },
+  "grid": {
+   "filament used [g]": "59.36",
+   "estimated printing time (normal mode)": "2h 41m 39s"
+  },
+  "organic": {
+   "filament used [g]": "58.85",
+   "estimated printing time (normal mode)": "2h 50m 15s"
+  },
+  "grid_support_g": 2.07,
+  "organic_support_g": 1.56,
+  "time_h_no_support": 2.58
+ },
+ "E3_sleeve / standing": {
+  "size_mm": [
+   8.0,
+   8.0,
+   144.5
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 0.0,
+  "layers": {
+   "sleeve (z)": "across the layers"
+  },
+  "no_support": {
+   "filament used [g]": "4.78",
+   "estimated printing time (normal mode)": "51m 53s"
+  },
+  "grid": {
+   "filament used [g]": "4.78",
+   "estimated printing time (normal mode)": "51m 53s"
+  },
+  "organic": {
+   "filament used [g]": "4.78",
+   "estimated printing time (normal mode)": "51m 53s"
+  },
+  "grid_support_g": 0.0,
+  "organic_support_g": 0.0,
+  "time_h_no_support": 0.85
+ },
+ "E3_sleeve / lying": {
+  "size_mm": [
+   8.0,
+   144.5,
+   8.0
+  ],
+  "fits_bed": true,
+  "overhang_gt45_mm2": 1285.8,
+  "layers": {
+   "sleeve (z)": "in the layers"
+  },
+  "no_support": {
+   "filament used [g]": "5.03",
+   "estimated printing time (normal mode)": "16m 1s"
+  },
+  "grid": {
+   "filament used [g]": "6.41",
+   "estimated printing time (normal mode)": "20m 48s"
+  },
+  "organic": {
+   "filament used [g]": "5.98",
+   "estimated printing time (normal mode)": "24m 47s"
+  },
+  "grid_support_g": 1.38,
+  "organic_support_g": 0.95,
+  "time_h_no_support": 0.27
+ }
+}

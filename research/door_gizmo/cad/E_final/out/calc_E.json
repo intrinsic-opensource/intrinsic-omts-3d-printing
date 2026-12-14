@@ -1,0 +1,296 @@
+{
+ "geometry": {
+  "rib_contact": [
+   -346.53,
+   12.9
+  ],
+  "lip_contact_170deg": [
+   -356.56,
+   3.52
+  ],
+  "pad": [
+   -285.0,
+   5.0
+  ],
+  "bar": [
+   -454.0,
+   30.0
+  ]
+ },
+ "pull": {
+  "opening low": {
+   "F_bar_N": 1.6,
+   "rib_N": 9.7,
+   "lip_N": 6.9,
+   "pad_N": 4.0,
+   "all_contacts_compressive": true,
+   "net_on_strip_N(x, y)": [
+    -0.0,
+    5.6
+   ],
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    4.4,
+    6.9
+   ],
+   "rib_line_load_N_per_mm": 0.06,
+   "lip_line_load_N_per_mm": 0.04,
+   "tape_compression_MPa(1420 / upper pad 710 mm2)": [
+    0.004,
+    0.008
+   ],
+   "tape_shear_MPa(x, 1420 mm2)": 0.0,
+   "pad_pressure_MPa": 0.0021,
+   "pane_bending_pad_to_leg_MPa(b 250 / 150)": [
+    0.7,
+    1.1
+   ]
+  },
+  "design pull (opening high)": {
+   "F_bar_N": 12.0,
+   "rib_N": 72.5,
+   "lip_N": 52.1,
+   "pad_N": 30.3,
+   "all_contacts_compressive": true,
+   "net_on_strip_N(x, y)": [
+    -0.0,
+    42.3
+   ],
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    33.1,
+    51.7
+   ],
+   "rib_line_load_N_per_mm": 0.46,
+   "lip_line_load_N_per_mm": 0.31,
+   "tape_compression_MPa(1420 / upper pad 710 mm2)": [
+    0.03,
+    0.06
+   ],
+   "tape_shear_MPa(x, 1420 mm2)": 0.0,
+   "pad_pressure_MPa": 0.016,
+   "pane_bending_pad_to_leg_MPa(b 250 / 150)": [
+    4.9,
+    8.2
+   ]
+  },
+  "arm limit (software)": {
+   "F_bar_N": 30.0,
+   "rib_N": 181.4,
+   "lip_N": 130.2,
+   "pad_N": 75.6,
+   "all_contacts_compressive": true,
+   "net_on_strip_N(x, y)": [
+    -0.0,
+    105.6
+   ],
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    82.7,
+    129.3
+   ],
+   "rib_line_load_N_per_mm": 1.15,
+   "lip_line_load_N_per_mm": 0.78,
+   "tape_compression_MPa(1420 / upper pad 710 mm2)": [
+    0.074,
+    0.149
+   ],
+   "tape_shear_MPa(x, 1420 mm2)": 0.0,
+   "pad_pressure_MPa": 0.0399,
+   "pane_bending_pad_to_leg_MPa(b 250 / 150)": [
+    12.3,
+    20.5
+   ]
+  }
+ },
+ "no_pad_12N": {
+  "note": "without felt the hard underside corner (1.5 mm off the pane) lands on the pane after a 1.5 mm rock: same forces, point contact; keep the felt",
+  "rib_N": 72.5,
+  "lip_N": 52.1,
+  "corner_N": 30.3
+ },
+ "push_if_it_happened": {
+  "5 N": {
+   "rib_N": 46.7,
+   "lip_N": 33.5,
+   "pane_corner_N": 32.2,
+   "contacts_compressive": true,
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    21.0,
+    33.0
+   ],
+   "pane_edge_line_load_N_per_mm": 0.19
+  },
+  "12 N": {
+   "rib_N": 112.0,
+   "lip_N": 80.4,
+   "pane_corner_N": 77.2,
+   "contacts_compressive": true,
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    51.0,
+    80.0
+   ],
+   "pane_edge_line_load_N_per_mm": 0.47
+  },
+  "30 N": {
+   "rib_N": 280.0,
+   "lip_N": 201.0,
+   "pane_corner_N": 193.1,
+   "contacts_compressive": true,
+   "flange_root_MPa(t 1.0 / 0.8)": [
+    128.0,
+    200.0
+   ],
+   "pane_edge_line_load_N_per_mm": 1.16
+  }
+ },
+ "grip": {
+  "tongue": {
+   "t_mm": 2.5,
+   "width_mm": 12.0,
+   "length_to_pimple_mm": 11.0,
+   "k_N_per_mm(E 2000)": 70.4
+  },
+  "interference_mm": {
+   "CAD": 0.2,
+   "range": [
+    0.1,
+    0.65
+   ],
+   "stack": "flange 1.0 +/-0.1; pimple and rib crests print 0..+0.1 each; slot faces shrink 0..0.15"
+  },
+  "cases": {
+   "min": {
+    "delta_mm": 0.1,
+    "N_per_tongue": 7.0,
+    "strain_pct": 0.31,
+    "stress_MPa": 6.2,
+    "hold_against_lift_N(mu 0.2 / 0.35, 2 tongues, + weight)": [
+     7.6,
+     11.8
+    ],
+    "threading_force_N(mu 0.35, 1 / 2 tongues engaged)": [
+     4.9,
+     9.9
+    ],
+    "pimple_hertz_pmax_MPa(line 6 mm, R 0.5 crest)": 41.0
+   },
+   "expected": {
+    "delta_mm": 0.35,
+    "N_per_tongue": 24.7,
+    "strain_pct": 1.08,
+    "stress_MPa": 21.7,
+    "hold_against_lift_N(mu 0.2 / 0.35, 2 tongues, + weight)": [
+     21.7,
+     36.5
+    ],
+    "threading_force_N(mu 0.35, 1 / 2 tongues engaged)": [
+     17.3,
+     34.5
+    ],
+    "pimple_hertz_pmax_MPa(line 6 mm, R 0.5 crest)": 76.0
+   },
+   "max": {
+    "delta_mm": 0.65,
+    "N_per_tongue": 45.8,
+    "strain_pct": 2.01,
+    "stress_MPa": 40.3,
+    "hold_against_lift_N(mu 0.2 / 0.35, 2 tongues, + weight)": [
+     38.6,
+     66.1
+    ],
+    "threading_force_N(mu 0.35, 1 / 2 tongues engaged)": [
+     32.0,
+     64.1
+    ],
+    "pimple_hertz_pmax_MPa(line 6 mm, R 0.5 crest)": 103.0
+   }
+  },
+  "note": "strain <= 2 % at the max interference (one install); the sustained strain relaxes the grip over months at 35..45 C (PETG creep) [unverified]; too loose: one layer of 0.06..0.1 mm Kapton or aluminium tape on each pimple; too tight: file the pimple 0.1 mm at a time"
+ },
+ "cap_seat": {
+  "area_mm2": 1.68,
+  "weight_N": 1.96,
+  "bearing_MPa(weight / +20 N down)": [
+   1.2,
+   13.1
+  ]
+ },
+ "arms_hinge": {
+  "design 12 N": {
+   "arm root (R4, Kt 1.3, in-layer)": {
+    "MPa": 1.72,
+    "SF_40C": 21.8
+   },
+   "core bending, load at mid-span, simply supported MPa (in-layer)": 4.4,
+   "core SF vs PETG XY 47 MPa at 40 C": 8.5,
+   "core bending, realistic (bar stiff, load at the bar ends) MPa": 0.22,
+   "core shear MPa": 0.08,
+   "core deflection worst case mm (E 2000)": 0.77,
+   "bearing pressure on the core MPa (projected, 140.9 x 10)": 0.009,
+   "bar bending MPa (40 x 16 with the bore, in-layer)": 0.26,
+   "spin friction mNm (mu 0.3, r 5)": 18.0
+  },
+  "arm limit 30 N": {
+   "arm root (R4, Kt 1.3, in-layer)": {
+    "MPa": 4.3,
+    "SF_40C": 8.7
+   },
+   "core bending, load at mid-span, simply supported MPa (in-layer)": 11.0,
+   "core SF vs PETG XY 47 MPa at 40 C": 3.4,
+   "core bending, realistic (bar stiff, load at the bar ends) MPa": 0.55,
+   "core shear MPa": 0.19,
+   "core deflection worst case mm (E 2000)": 1.92,
+   "bearing pressure on the core MPa (projected, 140.9 x 10)": 0.021,
+   "bar bending MPa (40 x 16 with the bore, in-layer)": 0.65,
+   "spin friction mNm (mu 0.3, r 5)": 45.0
+  },
+  "grip squeeze 40 N": {
+   "wall mm": 2.6,
+   "wall deflection mm": 0.003,
+   "note": "vs the 0.40 radial gap: the squeeze cannot bind the bar"
+  },
+  "bar wall": {
+   "16 side, round bore mm": 2.6,
+   "at the bore roof flat mm": 2.4,
+   "40 side mm": 14.6
+  },
+  "break-away tabs": {
+   "count": 11,
+   "neck area mm2": 0.2,
+   "break torque N m (PETG 30 MPa across layers, r 5.4)": 0.36,
+   "force at the bar edge N (20 mm lever)": 18.0,
+   "note": "the neck is at the bar's bore floor: the tabs break there; the stubs stay on the core's flat, 0.7 mm inside the bearing circle"
+  },
+  "axial": "bar ends 1.8 mm from the arms; the bore mouth meets the root cones after \u2248 0.7 mm: axial play \u2248 1.4 mm total"
+ },
+ "marker_plate": {
+  "plate": {
+   "x": [
+    -326.947,
+    -226.947
+   ],
+   "y": [
+    37.0,
+    38.0
+   ],
+   "z": [
+    150.69,
+    250.69
+   ],
+   "volume_mm3": 17907.3
+  },
+  "free cantilever from the gusset mm": 57.2,
+  "stiffness at the free edge N/mm": 0.267,
+  "free-edge deflection under 1 N mm": 3.8,
+  "mass of the free part g (solid 1 mm)": 7.3,
+  "sag under its own weight in use": "0: the plate is vertical, gravity acts in its plane",
+  "door-swing inertia (3 rad/s2 at 0.28 m) tip deflection mm": 0.023,
+  "label (paper 80 g/m2 + tape) mass g": 1.2,
+  "print flatness": "PETG 1 mm on PEI: \u00b10.1..0.2 mm over 100 mm typical [E]: marker normal error \u2264 0.1 deg",
+  "optional back rib (2 x 3 mm along the free and lower edges)": "\u2248 6 x stiffer; not in the default (user set 1.0 mm flat)",
+  "camera occlusion": "only rays from the arm side (-x) grazing the plate at < 7.3 deg can touch the bar's sweep; the arms (y <= 38) never stand in front of the plate"
+ },
+ "mass_estimate": {
+  "printed_g(shell model)": 287.7,
+  "hardware_g": 1.5,
+  "note": "rev 4: hardware = felt only"
+ }
+}

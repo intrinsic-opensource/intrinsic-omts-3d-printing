@@ -1,0 +1,21 @@
+# Bulky, regenerable outputs (G-code, FEM meshes and results, caches).
+*.gcode
+*.bgcode
+*.frd
+*.msh
+*.inp
+*.dat
+*.sta
+*.cvg
+*.12d
+fem/runs/
+fem/mesh/
+__pycache__/
+# Prusa's original CAD (not ours to redistribute) and superseded revisions.
+cad/reference/
+cad/*/out/rev*/
+cad/D_final/out/
+cad/A_wedge/
+cad/B_tipclip/
+cad/C_head/
+cad/D_final/work/

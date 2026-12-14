@@ -1,0 +1,400 @@
+# Design E rev 3: the simple door handle gizmo (build document)
+
+Written 2026-12-08 (rev 1 and rev 2 the same day; their text is in
+`cad/E_final/out/design_E_rev1.md.txt` and `design_E_rev2.md.txt`, rev 2's
+files in `cad/E_final/out/rev2/` and `*_rev2.*`). Replaces design D
+(`design_D.md`, superseded). **Nothing here has been printed, fitted, loaded
+or tried on a printer.** Door geometry is the original Core One STEP
+(`facts/door_cad_forensics.md`), **unverified on the Core One+ (Gen 2)**.
+
+## Changes in rev 3
+
+| # | User decision | Rev 2 | **Rev 3** |
+|---|---|---|---|
+| 1 | No screws, inserts or pucks; hold by shape | 2 x M3 set screws in heat-set inserts, pucks | **E1 is a rail threaded onto the strip**: a channel round the flange *and* the front half of the U-bend (outer wall + lip round the U, bridge round the flange tip, wedge under the flange). The **rib "pimple" under the flange stays, 0.6 mm tall (was 0.7)**; the grip comes from **two spring tongues** in the outer wall, each with a small pimple that presses the flange onto the rib. No bought part touches the door |
+| 2 | Top cap | top flush with the pane, z 248.14 | the channel stops at the strip's top end (z 248.19); above it a **2.5 mm cap** rests on that end, over the U-bend's curve and the flange root, top at **z 250.69**. Installed **from above**: slide E1 down over the strip's top end until the cap sits on it (section 7 says why not from below) |
+| 3 | Printability | 3 lightening pockets (bridges), steps, 45 deg junction notch filled by a gusset | **one flat face on the bed** (door y 36), no pockets, no steps (flat underside y 6.5, the felt pad on it), every plan corner R3 except the two bed corners (a fillet there is an overhang), arm/block junction R4 in plan and R4 along the arm's inner face, arm edges R3, end faces R3 where OCC could do it. Overhang check by script: 306 mm2 above 45 deg (the rib's underside and the axle-hole roof); auto-support adds 0.6 g |
+| 4 | Plain straight bar | bar built at the approach yaw (63 deg) | bar built **straight** (40 mm along door x), printed standing; the sim visual is yaw 0 |
+| 3b | print optimisation (2026-12-09) | — | rib flank filled (crest unchanged), teardrop axle holes, E1/E2 infill 15 %: **0 mm2 of overhang > 45 deg**, supports off; E1 138 g / 5 h 33, one plate 196 g / 8 h 49 (section 6); test prints (section 11) |
+| — | corrections | rev 2 said the glued strip's tape is in tension in a pull, and that the bridge bears if the pinch slips | **both wrong**: the leg is behind the pane, so a pull **compresses** the tape; and the bridge cannot take the along-flange force. Rev 3's lip round the U takes it |
+
+**Generators removed (2026-12-09, user request):** `build_E.py` (the
+parametric CAD of E1/E2/E3), `make_tests_E.py` (test prints),
+`export_sim_meshes.py` (sim meshes) and every older `build_*.py`, plus the
+`cad/work/` cache, are deleted from the repo; backup with all scripts and the
+cache: `/home/berti/door_gizmo_generators_backup.tar.gz` (outside the repo).
+The parts are kept as files: `cad/E_final/out/` (STEP/STL in door_link,
+`build_E.json` with every parameter), `out/print/` (print STEP/STL/3MF),
+`out/sim_meshes/` (.obj). `calc_E.py` and `overhang_E.py` still run on the
+kept files; `check_E.py` and `render_E.py` read `cad/work/` and need it
+restored from the backup first. A new pimple interference other than
+0.10 / 0.20 / 0.30 needs `build_E.py` from the backup (`PIMPLE_N` = 2.8 −
+interference).
+
+Tags: **[S]** STEP; **[CAD]** `check_E.py`; **[C]** `calc_E.py`; **[SL]**
+PrusaSlicer; **[DS]** datasheet / standard; **[F]** fact sheet; **[E]**
+estimate.
+
+Files: `cad/E_final/` (`check_E.py`, `calc_E.py`, `overhang_E.py`,
+`render_E.py`; `out/*.step|stl` in door_link, `out/print/*_print.step|stl` in print orientation,
+`out/E_assembly.step|stl`, `out/check_E.txt`, `out/calc_E.txt`,
+`out/overhang_E.json`, `out/img/*.png`), `slicer/E_final/` (`slice_E.py`,
+`slice_stats.json`, G-code).
+
+![E](../cad/E_final/out/img/E_oblique_outer.png)
+
+Renders in `cad/E_final/out/img/`: `E_oblique_outer.png`,
+`E_gripper_view_side.png`, **`E_top_cap.png` / `E_top_cap_seat.png`** (the
+cap on the strip's top end), **`E_tongue_pimple.png`** (spring tongue),
+`E_junction_bottom.png` (arm/block R4), `E_section_pimple_z118.png`,
+`E_section_cap_z249.4.png`, `E_section_bar_centre.png`.
+
+![section through a tongue](../cad/E_final/out/img/E_section_pimple_z118.png)
+![cap](../cad/E_final/out/img/E_top_cap_seat.png)
+
+## 0. The design in one paragraph
+
+**One PETG block is threaded onto the handle strip from the door's top
+edge.** Its channel wraps the flange (outer wall, bridge round the tip,
+wedge and the rib pimple under it) and the front half of the U-bend (a lip),
+so the strip cannot leave the channel sideways; a **cap** closes the channel
+at the top and rests on the strip's top end, so the block cannot slide down;
+**two spring tongues** with a pimple each pinch the flange against the rib,
+and that friction keeps the block from creeping up. A felt pad on the pane is
+the pivot for the pull. Two seamless arms carry a plain **40 x 16 x 140.9
+bar** on a PETG sleeve round an M5 rod. **No screw, insert or clamp; nothing
+pierces or clamps the pane. Total ≈ 235 g. The robot only pulls.**
+
+## 1. Operating rule (read first)
+
+* **The robot only PULLS the door open.** It never pushes the bar towards the
+  printer, never presses the closed door, never closes the door with the arm,
+  **and never lifts the bar** (E1 is held down by its weight and the pimples'
+  friction only, ≈ 8..67 N, section 4.3).
+* **Protection is the arm's force limit, ≈ 30 N at the bar, in software**
+  (unverified on the reBot). The door needs **1.6..12 N** [F].
+* **Push (rev 3, honest):** in a push the felt lifts, E1's outboard
+  underside corner lands on the pane's edge (1.5 mm gap) and the rib pulls the
+  flange off the pane. 12 N push: ≈ 77 N on the pane edge and ≈ 51 MPa in the
+  flange root (80 MPa if the sheet is 0.8 mm); **30 N push: ≈ 190 N and
+  128..200 MPa, the flange may bend.** The tape is compressed, not peeled.
+  Rev 2's "push peels the handle" no longer applies; push is still
+  forbidden.
+* Swing target **130 deg**.
+
+## 2. Dimensions (door_link, mm, door closed, glued handle)
+
+Glued strip: leg behind the pane on 1 mm foam tape, U-bend round the pane's
+free edge, centre C (−353.603, 3.0), inner / outer radius 2 / 3; flange from
+the bend at 45 deg (s along it, n across: inner face n 2, outer n 3), tip
+s 24.5; strip top z 248.19, pane top 248.14 [S]. Print shrink: holes −0.25,
+outsides +0.05..0.1 per face [F].
+
+| Feature | Nominal (CAD) | Fit / purpose |
+|---|---|---|
+| E1 length | z 82.2..250.69 (168.5) | bottom as rev 2 |
+| cap | z 248.19..250.69 (2.5), seat on the strip's top end: 1.68 mm2 of the U-bend / flange root under it [CAD] | carries E1's weight |
+| channel (cut z 81.2..248.19) | outer wall inner face 0.4 off the flange / U (n 3.4, R 3.4 round C), wedge 0.8 under the flange (n 1.2), bridge 0.8 past the tip | rail clearances |
+| lip | outer wall continued round the U to y 3.4 (R 5.9 outside) | takes the along-flange part of the pull; 1.2 mm from the frame |
+| **rib (grip pimple)** | along the full channel at s 12: R1.2 on the bend side, a 1.2 mm flat crest at n 1.8 (**0.2 under the flange**, 0.6 tall above the wedge face; rev 2 0.7), 45 deg tip-side flank (rev 3b, for printing) | anvil for the pinch, carries the pull |
+| **spring tongues** | 2 x, in the outer wall: 2.5 thick, 12 wide (z 112..124 and 214..226), free length 12 (s 11..23, root at the bridge), cut free by 1 mm slits | spring for the grip |
+| **tongue pimples** | capsule R 1 x 8 long at s 12 (opposite the rib), crest n 2.6 | **interference 0.2 mm CAD** (gap pimple-rib 0.8 for a 1.0 flange) |
+| underside | y 6.5, flat, 1.5 mm off the pane; 0.86 at the U next to the pane corner | |
+| felt pad | 1.5 x 12 x 158 at x −291..−279 (on the underside) | inboard pivot on the pane |
+| arms | 12 x 12 (y 24..36), z 82.2..94.2 and 238.69..250.69, x −460..block; R4 plan fillet into the outer wall + R4 along the inner face; edges R3; arm end R4 (top) and 3 mm 45 deg chamfer (bed) | |
+| axle holes | Ø5.4 at (−454, 30), teardrop apex towards −y (rev 3b: no bridge in the print) | M5 rod |
+| bar (E2) | 40 x 16 x 140.89, straight (yaw 0), 1 mm chamfers, bore Ø8.6 | spins freely |
+| sleeve (E3) | Ø8 / Ø5.5 x 144.49 | clamped between the arms |
+| **bar centre / HANDLE_GRIP_Z** | **(−454, 30, 166.445)** | sim (`sim_changes.md`) |
+
+## 3. Bill of materials
+
+| Qty | Part | Standard / size | Note |
+|---|---|---|---|
+| — | PETG | Prusament PETG, ≈ 200 g + ≈ 90 g for the test prints | E1, E2, E3 |
+| 1 | Threaded rod | **DIN 976-1 M5, A2, cut to 182 mm** | axle |
+| 2 | Lock nut | **DIN 985 M5** (nyloc) | |
+| 2 | Washer | **DIN 125-1 A 5.3** | under the nuts |
+| 2 | Thrust washer | **DIN 125-1 A 8.4** (8.4 x 16 x 1.6) | bar ends |
+| 1 | Felt strip | 12 x 158 x 1.5 mm, self-adhesive | stuck to E1's underside (kept: section 4.1) |
+| — | Tools | 8 mm spanner; a fine file; Kapton or aluminium tape (only if tuning is needed, section 7) | |
+
+**Removed from rev 2:** ISO 4026 set screws, heat-set inserts, pucks.
+
+## 4. Hand checks, pull only [C] (`calc_E.py`, `out/calc_E.txt`)
+
+### 4.1 Pull: load path and statics
+
+Contacts: the rib pushes the flange out (+n), the lip pushes the U-bend in
+(+x), the felt pushes the pane (pivot). The strip then gets a net outward
+pull, which presses its leg onto the pane through the tape (compression) -
+the same path as a hand pulling the handle, about 3.5 x larger per N because
+of the pad lever.
+
+| Bar pull | Rib / lip / pad (N) | Strip net pull | Flange root (t 1.0 / 0.8) | Tape compression (both pads / upper only) | Pane bending (pad to leg) |
+|---|---|---|---|---|---|
+| 1.6 N | 9.7 / 6.9 / 4.0 | 5.6 N | 4.4 / 6.9 MPa | 0.004 / 0.008 MPa | 0.7..1.1 MPa |
+| **12 N** | 72.5 / 52.1 / 30.3 | **42 N** | **33 / 52 MPa** | 0.03 / 0.06 MPa | 4.9..8.2 MPa |
+| 30 N | 181 / 130 / 76 | 106 N | 83 / 129 MPa | 0.07 / 0.15 MPa | 12..21 MPa |
+
+* All three contacts stay in compression (the solution is statically
+  determinate). Rib line load ≤ 1.2 N/mm, lip ≤ 0.8 N/mm.
+* Steel flange (yield ≥ 140 MPa for DC01-class sheet [E]): fine at 12 N; at
+  the 30 N limit 83 MPa (129 if the sheet is only 0.8 mm). The rib at s 12 is
+  the lever: a hand pulling 12 N at the tip gives ≈ 16 MPa.
+* **Tape: compression only** (≤ 0.15 MPa); no peel, no shear in pull.
+* **Felt pad: kept.** Without it the hard underside corner lands on the pane
+  after a 1.5 mm rock with the same 30 N; the felt spreads it (≤ 0.04 MPa).
+* PMMA: pane bending ≤ 8 MPa at 12 N, 12..21 MPa at 30 N (crazing from
+  ≈ 10..15 MPa sustained, 20 short-term [F]): **keep 12 N as the design
+  pull; 30 N is the never-exceed limit.**
+
+### 4.2 What holds E1 in place
+
+| Direction | Held by |
+|---|---|
+| down | the cap on the strip's top end (1.68 mm2: 1.6 MPa under the weight, 13.5 MPa with 20 N pushed down) |
+| sideways / off the flange / outwards | the channel itself (rail): outer wall, lip and bridge round the strip; nothing can come off except along z |
+| up | **friction of the two pimples only** (section 4.3); no positive stop. Hence "never lift the bar" |
+| pull | rib + lip + felt (4.1) |
+
+### 4.3 Grip: spring tongues, interference, tolerance
+
+Tongue: cantilever 2.5 x 12, 11 mm to the pimple, PETG E ≈ 2000 MPa: k ≈ 70
+N/mm. Interference CAD 0.20 mm; tolerance stack (flange 1.0 ± 0.1, pimple and
+rib crests print 0..+0.1 each, channel faces shrink 0..0.15): **0.10..0.65
+mm, expected ≈ 0.35**.
+
+| Case | δ | Force per tongue | Strain / stress at the root | Hold against lift (μ 0.2..0.35, + weight) | Threading force (1 / 2 tongues engaged, μ 0.35) |
+|---|---|---|---|---|---|
+| min | 0.10 | 7 N | 0.3 % / 6 MPa | 8..13 N | 5 / 10 N |
+| expected | 0.35 | 25 N | 1.1 % / 22 MPa | 22..37 N | 17 / 35 N |
+| max | 0.65 | 46 N | **2.0 %** / 40 MPa | 39..67 N | 32 / 64 N |
+
+* Strain ≤ 2 % at the worst tolerance: inside a conservative PETG limit for
+  an occasional install (≤ 2..3 %). The tongue bends partly across the layers
+  (45 deg): flagged. The grip is a **sustained** strain: PETG relaxes at
+  35..45 C, so the grip falls over months [unverified]; the lift rule does not
+  rely on it.
+* Pimple contact on the paint: line contact ≈ 30..70 MPa peak (Hertz): the
+  crest flattens a little, which also lowers the grip [E].
+* The bottom tongue engages for the last 122 mm of threading, the top one for
+  the last 20 mm (the flange's sloped top end is the lead-in).
+* **Tuning without a coupon print:** fit it; if E1 lifts with less than
+  ≈ 15 N at the bar (luggage scale) put one layer of Kapton (0.06 mm) or
+  aluminium tape (0.1 mm) on each pimple and re-test; if threading takes
+  more than ≈ 60 N, file each pimple 0.1 mm and re-test.
+
+### 4.4 Arms and axle
+
+| Check | 12 N | 30 N |
+|---|---|---|
+| arm root at the R4 junction (12 x 12, Kt 1.3, in-layer) | 3.1 MPa, SF 12 at 40 C | 7.7 MPa, SF 4.9 |
+| M5 rod bending (A2-70, 450 MPa) | 63 MPa | 157 MPa |
+
+### 4.5 FEM
+
+Not run. [Unverified by FEM.]
+
+## 5. Clearances [CAD] (`check_E.py`, `out/check_E.txt`, run 2026-12-08)
+
+* **Door closed: unintended interference 0.000 mm3.** Designed: the two
+  pimples press 6.25 mm3 into the flange (the CAD interference); E1 without
+  the pimples never overlaps the strip. Gaps: rib crest 0.200, outer wall
+  0.400, lip 0.400 (150..172 deg), wedge 0.800, bridge 0.800, **E1 to the
+  pane 0.86** (at the U next to the pane's corner; 1.5 under the flat
+  underside), felt to pane 0 (designed), **E1 to the frame 1.22** (front
+  profile, at the lip), bar to arms 1.8, bar sweep to E1 1.8.
+* **Door top / cap:** the cap sits on the strip's top end (z gap 0, seat
+  1.68 mm2); the frame above the door is 1.22 mm away (closed).
+* **Swing 0..130 deg about the real pin: no contact**; minimum **1.22 mm at
+  0 deg** (front-right profile), 2.8 at 0.25 deg, 7.4 at 1 deg, > 13 from
+  2 deg.
+* **Sim gripper** (fingers closed on the bar centre, radial approach):
+
+| deg | 0 | 30 | 60 | 90 | 115 | 120 | 125 | **130** |
+|---|---|---|---|---|---|---|---|---|
+| to E1 + arms | 14.9 | 58.3 | 61.0 | 61.1 | 32.8 | 25.2 | 18.2 | **11.8** |
+| to door | 19.3 | 66.2 | > 80 | > 80 | 30.5 | 22.3 | 14.6 | **7.6** |
+
+  Entry with the fingers open (door closed): lateral 0: 14.9 (dz 0..±12),
+  5.6 (dz ±28); lateral +10: 3.5..5.4; lateral −10: ≥ 9.5. **Grasp zone: z
+  166.4 ± 28 along the bar, lateral −10..+10 mm.** The arms' inner faces are
+  at ± 72.2 from the bar centre.
+* **Threading from above (door closed):** E1 without the pimples never
+  overlaps the strip on the way down (170 mm to seated); pimples engage as
+  in 4.3; **0.95 mm from the frame's top profile while sliding down past the
+  door top**: thread it with the door open.
+
+## 6. Printing [SL] (rev 3b: orientation study and final settings)
+
+### 6.1 Orientation study
+
+`slicer/E_final/orient/orient_study.json`: every part in candidate
+orientations, sliced with supports off and with PrusaSlicer's auto supports
+(own threshold) in the grid and organic styles; support mass = with − without;
+overhang area > 45 deg from `overhang_E.py`'s method; whether the layers
+contain the bending stress (E1's arm roots bend along door x, the tongues
+along the flange, u; the bar and sleeve along their axis). 25 % gyroid,
+4 perimeters for the comparison.
+
+| Part / orientation | Fits | Overhang > 45 deg (mm2) | Support g (grid / organic) | Time, no support | Arm roots / tongues in the layers? | Verdict |
+|---|---|---|---|---|---|---|
+| **E1 front face down (door y 36)** | yes | **0** | 2.0 / 1.5 (in the channel: unremovable, not used) | **7.4 h** | **in** / 45 deg | **chosen** |
+| E1 underside down | yes (lip in the air) | 14 669 | 29.6 / 27.8 | 7.3 h | in / 45 deg | no |
+| E1 standing on the bottom end | yes | 1 784 | 53.3 / 22.6 | 8.5 h | in / in | no: top arm overhangs 100 mm |
+| E1 standing on the cap | yes | 1 996 | 51.8 / 19.6 | 8.5 h | in / in | no |
+| E1 on the arm ends | yes | 1 239 | 41.1 / 20.5 | 8.7 h | **across** / 45 deg | no |
+| E1 on the pad end | yes | 924 | 14.9 / 23.7 | 8.8 h | **across** / 45 deg | no |
+| E1 on the 45 deg roof | yes | 849 | 6.2 / 8.9 | 8.5 h | 45 deg / across | no |
+| E1 on the outer wall (45 deg) | yes | 10 567 | 135.9 / 47.1 | 8.3 h | 45 deg / in | no |
+| **E2 standing** | yes | **0** | 0 / 0 | 3.1 h | across (bar stress ≤ 1 MPa) | **chosen**: round, smooth bore for the running fit |
+| E2 flat on the 40 face | yes | 906 | 2.1 / 1.4 | 2.2 h | in | no: horizontal bore (supports in the bore, stepped running surface) |
+| E2 on the 16 edge | yes | 906 | 2.1 / 1.6 | 2.6 h | in | no |
+| **E3 standing** | yes | **0** | 0 / 0 | 0.85 h | across (clamped, no bending) | **chosen**: round running surface |
+| E3 lying | yes | 1 286 | 1.4 / 1.0 | 0.27 h | in | no: faceted underside where the bar runs |
+
+**E1 front face down** is the only orientation with no overhang at all, the
+arm roots bending in the layers, and the shortest time. Its weak point: the
+tongues bend at 45 deg to the layers (strain ≤ 2 %, flagged in 4.3); the two
+orientations that put the tongues in the layers need 20..136 g of support,
+partly inside the channel. PrusaSlicer's auto support would still add 1.5..2
+g, all of it at the channel's 45 deg wedge face inside a 0.8 mm gap where it
+could never be removed: **print with supports off** (45 deg faces print clean
+at 0.20 mm layers).
+
+**Print-in-place (bar + sleeve between the arms): rejected.** In E1's
+orientation the bar's axis is horizontal (a 0.3 mm clearance round a
+horizontal axis sags and fuses), the bar (y 22..38) would stick below the bed
+face (y 36), and the M5 rod still has to go through: no gain, real risk.
+
+### 6.2 Geometry changes for printing (rev 3b; no fit or function dimension changed)
+
+* The rib's tip-side flank is filled with a block: the crest is a 1.2 mm flat
+  at the same height (n 1.8) and both flanks are 45 deg in the print (was a
+  Ø2.4 cylinder with ≈ 210 mm2 of > 45 deg underside).
+* The axle holes are teardrops (apex up in the print, 45 deg roof); the
+  Ø5.4 round part that fits the rod is unchanged (was ≈ 96 mm2 of bridged
+  roof).
+* Result: **0 mm2 of overhang steeper than 45 deg** on E1, E2 and E3
+  (`cad/E_final/out/overhang_E.json`). `check_E` re-run: identical clearances
+  (section 5); `calc_E` unchanged (rib crest and pimples unchanged).
+* Infill 25 % -> **15 % gyroid** (4 perimeters kept: every thin feature -
+  tongues, lip, walls - is solid perimeters anyway): E1 167 g / 7 h 26 ->
+  138 g / 5 h 33. Body stresses are ≤ 8 MPa (4.1, 4.4).
+
+### 6.3 Final files and settings
+
+PrusaSlicer 2.8.1 CLI, **2.9.7 profiles flattened** ("Prusa CORE One 0.4
+nozzle", "0.20mm STRUCTURAL @COREONE 0.4", "Prusament PETG @COREONE";
+`slicer/D_final/coreone_petg_structural_0.20_flat_2.9.7.ini`) plus:
+**supports off**, seam rear, arachne, 250 / 250 C, top 6 / bottom 5 layers,
+gyroid; E1 and E2: 4 perimeters, 15 %, brim 3 mm; E3: 3 perimeters, 100 %,
+brim 4 mm; one plate: 4 perimeters, 15 %, brim 4 mm. The full resolved
+settings are inside each 3MF (`Metadata/Slic3r_PE.config`) and next to it as
+`slicer/E_final/3mf/*.ini`. Not printed.
+
+| 3MF (`cad/E_final/out/print/` and `slicer/E_final/3mf/`) | Orientation | Mass | Time |
+|---|---|---|---|
+| **`E_all_one_plate.3mf`** (E1 + E2 + E3 on one Core One plate) | as below | **196 g** | **8 h 49** |
+| `E1_mount.3mf` | front face down, 181 x 168.5 x 32.6 | 138 g | 5 h 33 |
+| `E2_bar.3mf` | standing, 40 x 16 x 140.9 | 53 g | 2 h 42 |
+| `E3_sleeve.3mf` | standing, Ø8 x 144.5 | 4.8 g | 0 h 52 |
+| `variants/E1_mount_interference_low_0.10.3mf`, `..._high_0.30.3mf` | as E1, pimple interference 0.10 / 0.30 (choose with test 1) | 138 g | 5 h 33 |
+
+Recommended: print the two tests (section 11) first, then
+`E_all_one_plate.3mf` (or the three part 3MFs) with the XY size compensation
+and pimple interference the tests gave. The sleeve is tall and slim (Ø8 x
+144.5): watch the first print; if it wobbles, print it alone with a larger
+brim.
+
+## 7. Install, tuning, removal
+
+Printer cold, arm parked.
+
+1. Stick the felt on E1's underside at the pad (x −291..−279). Assemble the
+   handle: thrust washer, bar, thrust washer on the sleeve; sleeve between
+   the arms; M5 rod; washers and nyloc nuts, snug until the bar spins with a
+   flick.
+2. **Door open ≈ 90 deg** (the frame is 0.95 mm from E1 if threaded with the
+   door closed).
+3. **Thread E1 from above:** hold it above the door's top edge, bar outwards,
+   channel over the strip's top end (lip round the U-bend, slot over the
+   flange); slide it **down** about 168 mm. The flange's sloped top end leads
+   the pimples in; expect ≈ 17..35 N for the last part. **It is seated when
+   the cap sits on the strip's top end** (look along the top edge: no gap).
+   (From below is not possible: the strip runs to the door's bottom edge, the
+   channel is closed at the top by the cap, and the cap has to land on the
+   strip's top.)
+4. Check the grip: pull the bar **up** with a luggage scale: E1 should not
+   move below ≈ 15 N. Too loose: Kapton / aluminium tape on the pimples (4.3);
+   too tight to seat: file the pimples 0.1 mm at a time.
+5. Close the door slowly: it must latch with nothing touching (1.22 mm to the
+   frame [CAD]).
+6. Re-check after 24 h and 1 week that the cap still sits on the strip.
+
+Removal: hold the door, **pull E1 straight up** (≈ 8..67 N) until it leaves
+the strip's top end. Nothing stays on the door.
+
+## 8. Measure before printing
+
+| # | What | How | Pass |
+|---|---|---|---|
+| M1 | handle version glued (foam tape); screw-mounted: rebuild with `STACK_DY = 0` | look | glued |
+| M2 | strip top end flush with the pane top (248.19 vs 248.14), U-bend's top end clean (no burr), free | ruler, finger | ±0.3 |
+| M3 | **strip thickness 0.9..1.1** (sets the grip, 4.3) and flange angle 45 ± 1 deg | calipers, clinometer | |
+| M4 | U-bend outer radius ≈ 3 (the lip has 0.4 clearance) | radius gauge / photo | 2.8..3.2 |
+| M5 | gap between the U-bend and the frame's front-right profile with the door closed (≥ 1.2 needed for the lip) | feelers | ≥ 1.5 |
+| M6 | free height above the door's top edge with the door open (≥ 175 mm for threading) | ruler | |
+| M7 | pane material (PC / PMMA) | Prusa support | |
+| M8 | pane - display bar gap (0.25 [S]) with 270 g hung at the handle | feelers | ≥ 0.15 |
+| M9 | free space ≈ 95 mm beside the printer for the bar | ruler | |
+| M10 | breakaway force at the handle | luggage scale | ≤ 1.6 kg |
+
+## 9. Kill criteria
+
+* **K1** E1 cannot be threaded by hand (> ≈ 60 N) even after filing the
+  pimples, or rocks > 1 mm on the strip.
+* **K2** the door does not close and latch with E fitted, the lip or cap
+  touches the frame, or the pane touches the display bar.
+* **K3** the robot cell cannot guarantee pull-only, no lift and a ≈ 30 N
+  limit.
+* **K4** the cap lifts off the strip's top end in use, or the glued strip
+  moves on the pane.
+* **K5** a tongue whitens or cracks at its root, or the pimples leave marks
+  through the paint.
+* **K6** the bar does not spin freely, or the gripper cannot grasp it within
+  the grasp zone in the real cell.
+
+## 10. Unverified (all of it)
+
+* Gen 2 handle version, the U-bend radius, strip and pane top heights, the
+  frame and top seal: from the original Core One STEP.
+* **The grip:** PETG tongue stiffness across layers, the interference after
+  printing, friction on the painted strip, creep at 35..45 C (the grip may
+  fall over months).
+* Strip steel strength and thickness; pane stresses (beam hand values); the
+  foam tape's compression behaviour.
+* Masses and times: slicer estimates; nothing printed.
+* The arm's force limit and "no lift" in the real cell; the sim gripper has no
+  wrist.
+* **No physical test of any kind**, no FEM.
+
+## 11. Test prints (before the full print)
+
+`cad/E_final/out/print/test/` (STL, STEP, 3MF, `README.md` with the
+procedure, pass/fail and slicer fixes) and `slicer/E_final/test/` (3MF,
+G-code, `slice_stats_test.json`). Same orientation, perimeters and supports
+(off) as the real print, 10 % infill.
+
+| Print | What it tests | Time / PETG |
+|---|---|---|
+| **T1a** door-end coupon (top 40.7 mm of E1, pimple 0.20) | channel and lip clearances (0.4), wedge (0.8), bridge (0.8), rib crest (0.2), the snap interference (0.20), the cap seat, tongue strain | 54 min / 19.6 g |
+| **T1b** strip gauge (U-bend + 45 deg flange with its sloped top, tape, pane stub; 1.0 mm printed flange) | lets the coupon be tried without the door; exact shape, but the PETG flange is softer than steel (grip feels weaker) | 38 min / 7.6 g |
+| T1c / T1d coupons, pimple 0.10 / 0.30 | only if T1a is too loose or too tight | 54 min each |
+| **T2** handle coupon (arm bracket with the real teardrop Ø5.4 holes 33.6 apart, 40 x 16 x 30 bar piece with the Ø8.6 bore, Ø8 / Ø5.5 sleeve) | bore 8.6 printing ≈ 8.35 on the Ø8 sleeve (free spin), thrust play 1.6 + 0.2, the M5 rod and nyloc in the real hole; XY size compensation | 1 h 07 / 22.0 g |
+
+Outcome -> full print: one XY size compensation value (default 0; −0.05 if
+the channel or bore is tight, +0.05 if loose) and one pimple interference
+(0.20 default; 0.10 or 0.30 full-part variants are sliced).
+

@@ -1,0 +1,166 @@
+{
+ "pinch": {
+  "all": {
+   "vm": 0.1,
+   "vm_at": [
+    -446.2,
+    27.7,
+    146.3
+   ],
+   "s_axial_across_layers": 0.09,
+   "s_axial_at": [
+    -473.4,
+    26.7,
+    145.4
+   ],
+   "z_index": 0.005,
+   "SF_xy_40C": 367.5,
+   "SF_z_40C": 149.0
+  },
+  "away_from_screw_ends": {
+   "vm": 0.1,
+   "vm_at": [
+    -446.2,
+    27.7,
+    146.3
+   ],
+   "s_axial_across_layers": 0.09,
+   "s_axial_at": [
+    -473.4,
+    26.7,
+    145.4
+   ],
+   "z_index": 0.005,
+   "SF_xy_40C": 367.5,
+   "SF_z_40C": 149.0
+  },
+  "centre_disp_mm": [
+   0.0,
+   0.0,
+   -0.0002
+  ]
+ },
+ "design_30_across": {
+  "all": {
+   "vm": 1.94,
+   "vm_at": [
+    -454.9,
+    31.1,
+    96.5
+   ],
+   "s_axial_across_layers": 1.18,
+   "s_axial_at": [
+    -454.0,
+    24.8,
+    193.0
+   ],
+   "z_index": 0.097,
+   "SF_xy_40C": 19.4,
+   "SF_z_40C": 8.2
+  },
+  "away_from_screw_ends": {
+   "vm": 0.67,
+   "vm_at": [
+    -454.8,
+    23.6,
+    100.0
+   ],
+   "s_axial_across_layers": 0.74,
+   "s_axial_at": [
+    -454.8,
+    32.4,
+    100.0
+   ],
+   "z_index": 0.042,
+   "SF_xy_40C": 56.1,
+   "SF_z_40C": 19.2
+  },
+  "centre_disp_mm": [
+   0.0,
+   0.0663,
+   -0.0003
+  ]
+ },
+ "proof_45_across": {
+  "all": {
+   "vm": 2.9,
+   "vm_at": [
+    -454.9,
+    31.1,
+    96.5
+   ],
+   "s_axial_across_layers": 1.78,
+   "s_axial_at": [
+    -454.0,
+    24.8,
+    193.0
+   ],
+   "z_index": 0.146,
+   "SF_xy_40C": 13.0,
+   "SF_z_40C": 5.5
+  },
+  "away_from_screw_ends": {
+   "vm": 1.01,
+   "vm_at": [
+    -454.8,
+    23.6,
+    100.0
+   ],
+   "s_axial_across_layers": 1.11,
+   "s_axial_at": [
+    -454.8,
+    32.4,
+    100.0
+   ],
+   "z_index": 0.062,
+   "SF_xy_40C": 37.3,
+   "SF_z_40C": 12.8
+  },
+  "centre_disp_mm": [
+   0.0,
+   0.0994,
+   -0.0003
+  ]
+ },
+ "proof_45_along_width": {
+  "all": {
+   "vm": 3.68,
+   "vm_at": [
+    -451.1,
+    26.7,
+    96.5
+   ],
+   "s_axial_across_layers": 2.04,
+   "s_axial_at": [
+    -451.1,
+    29.4,
+    196.0
+   ],
+   "z_index": 0.156,
+   "SF_xy_40C": 10.2,
+   "SF_z_40C": 5.1
+  },
+  "away_from_screw_ends": {
+   "vm": 0.81,
+   "vm_at": [
+    -458.2,
+    28.6,
+    192.0
+   ],
+   "s_axial_across_layers": 0.82,
+   "s_axial_at": [
+    -449.8,
+    28.6,
+    100.0
+   ],
+   "z_index": 0.048,
+   "SF_xy_40C": 46.2,
+   "SF_z_40C": 16.5
+  },
+  "centre_disp_mm": [
+   0.0326,
+   0.0,
+   -0.002
+  ]
+ }
+}

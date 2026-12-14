@@ -1,0 +1,19 @@
+D1 seated s 119065 nodes 68396 tets
+strip 13680 nodes 8814 el; pane 17936 nodes 12987 el
+D_SOLE 864 faces
+D_RIB 5052 faces
+D_JAW 2072 faces
+D_BRIDGE 224 faces
+D_WEDGE 3799 faces
+RB_NUT 80 nodes
+RB_HEAD 8 nodes
+RB_SHANK 12 nodes
+RB_D2 10 nodes
+RB_JB0 351 nodes
+RB_JP0 27 nodes
+RB_JB1 352 nodes
+RB_JP1 27 nodes
+seat resultant on D1 per case (N): {"design_push": [0.0, -25.0, -4.0]}
+ccx 2341 s
+design_push screw 752 N jacks 0.0 0.0 | flange vm 68 sss -74 | D1 vm max 55.2 | sole p 41.2 | bar [-1.5, -16.7, -0.95]
+FINISHED

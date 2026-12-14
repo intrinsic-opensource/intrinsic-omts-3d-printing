@@ -1,0 +1,83 @@
+== 1. door closed (glued stack)
+  designed E1_mount x handle_strip_sheet_1mm: 4.087 mm3
+  E1_mount                 nearest non-designed body   0.856 [door_pane]
+  felt_pad                 nearest non-designed body   6.503 [Těsnění dveří horní A1 v1__Box assembly]
+  unintended interference volume: 0.0000 mm3
+== 2. designed gaps (mm)
+  E1 without pimples to strip, z < strip top - 0.5 (min clearance)         0.200
+  E1 without pimples x strip overlap volume (mm3, want 0)                  0.000
+  pimples x strip overlap volume (mm3, designed)                           4.086
+  E1 to pane (no contact by design)                                        0.856
+  felt pad to pane (designed contact)                                      0.000
+  bar to E1: hinge gap at the core (min, facet corners)                    0.284
+  bar to strip                                                            79.847
+  E1 to the frame (closed)                                                 1.222
+  wedge face (s 6) to the flange                                           0.800
+  rib crest (s 12) to the flange                                           0.200
+  outer wall inner face (s 20) to the flange                               0.400
+  bridge face to the flange                                                0.800
+  lip inner face (150 deg) to the U-bend                                   0.400
+  lip inner face (165 deg) to the U-bend                                   0.400
+  lip inner face (172 deg) to the U-bend                                   0.400
+  cap seat: strip top-end area under the cap (mm2)                         1.681
+  cap underside to strip top (z gap)                                       0.000
+  E1 top to the frame above the door (closed)                              1.222
+  marker plate to the pane (y)                                            32.000
+  marker plate to the frame (closed)                                      34.858
+  bar swept volume (any yaw) to E1 without the core                        1.800
+  bar to E1 without the core (bar end to arm face)                         1.800
+== 3. swing 0..130 deg about the real pin
+    0.00 deg  min    1.222 [SOLID001__Profil přední pravý A4 v15]
+    0.25 deg  min    2.808 [SOLID001__Profil přední pravý A4 v15]
+    0.50 deg  min    4.307 [SOLID001__Profil přední pravý A4 v15]
+    1.00 deg  min    7.409 [SOLID001__Profil přední pravý A4 v15]
+    2.00 deg  min   13.191 [parts/seal_top]
+    3.00 deg  min   18.132 [parts/seal_top]
+    5.00 deg  min   27.997 [parts/seal_top]
+   10.00 deg  min   52.494 [parts/seal_top]
+   20.00 deg  min   99.992 [parts/profile_front_top]
+   45.00 deg  min  188.616 [parts/profile_front_top]
+   90.00 deg  min  230.293 [hinge_frame_half_top]
+  130.00 deg  min  228.519 [parts/profile_front_left]
+  overall minimum 1.222 mm at 0.0 deg against SOLID001__Profil přední pravý A4 v15
+== 4. sim gripper
+    0 deg  E1+arms (core inside the bar excluded)  14.85  plate 17.71  door  19.28  frame  38.97
+    5 deg  E1+arms (core inside the bar excluded)  20.28  plate 21.57  door  25.98  frame  75.94
+   10 deg  E1+arms (core inside the bar excluded)  26.21  plate 26.42  door  33.09  frame  80.00
+   15 deg  E1+arms (core inside the bar excluded)  32.71  plate 32.71  door  40.61  frame  80.00
+   20 deg  E1+arms (core inside the bar excluded)  40.05  plate 40.05  door  48.57  frame  80.00
+   25 deg  E1+arms (core inside the bar excluded)  48.32  plate 48.32  door  57.06  frame  80.00
+   30 deg  E1+arms (core inside the bar excluded)  56.64  plate 57.54  door  66.24  frame  80.00
+   35 deg  E1+arms (core inside the bar excluded)  59.04  plate 67.85  door  76.29  frame  80.00
+   40 deg  E1+arms (core inside the bar excluded)  58.68  plate 79.52  door  80.00  frame  80.00
+   45 deg  E1+arms (core inside the bar excluded)  58.36  plate 80.0  door  80.00  frame  80.00
+   50 deg  E1+arms (core inside the bar excluded)  58.13  plate 80.0  door  80.00  frame  80.00
+   55 deg  E1+arms (core inside the bar excluded)  58.10  plate 80.0  door  80.00  frame  80.00
+   60 deg  E1+arms (core inside the bar excluded)  58.42  plate 80.0  door  80.00  frame  80.00
+   65 deg  E1+arms (core inside the bar excluded)  58.99  plate 80.0  door  80.00  frame  80.00
+   70 deg  E1+arms (core inside the bar excluded)  60.04  plate 80.0  door  80.00  frame  80.00
+   75 deg  E1+arms (core inside the bar excluded)  59.72  plate 80.0  door  80.00  frame  80.00
+   80 deg  E1+arms (core inside the bar excluded)  59.18  plate 80.0  door  80.00  frame  80.00
+   85 deg  E1+arms (core inside the bar excluded)  59.05  plate 80.0  door  80.00  frame  80.00
+   90 deg  E1+arms (core inside the bar excluded)  59.14  plate 80.0  door  80.00  frame  80.00
+   95 deg  E1+arms (core inside the bar excluded)  59.33  plate 80.0  door  73.74  frame  80.00
+  100 deg  E1+arms (core inside the bar excluded)  59.58  plate 80.0  door  60.81  frame  80.00
+  105 deg  E1+arms (core inside the bar excluded)  50.82  plate 80.0  door  49.56  frame  80.00
+  110 deg  E1+arms (core inside the bar excluded)  41.32  plate 80.0  door  39.57  frame  80.00
+  115 deg  E1+arms (core inside the bar excluded)  32.84  plate 75.31  door  30.54  frame  80.00
+  120 deg  E1+arms (core inside the bar excluded)  25.23  plate 66.65  door  22.27  frame  80.00
+  125 deg  E1+arms (core inside the bar excluded)  18.15  plate 58.6  door  14.64  frame  80.00
+  130 deg  E1+arms (core inside the bar excluded)  11.82  plate 51.06  door   7.58  frame  80.00
+  entry, fingers open (lat, dz, gap to E1): [[-10, -28, 7.7], [-10, -12, 20.71], [-10, 0, 24.35], [-10, 12, 20.71], [-10, 28, 7.7], [-5, -28, 5.79], [-5, -12, 19.6], [-5, 0, 19.6], [-5, 12, 19.6], [-5, 28, 5.79], [0, -28, 4.23], [0, -12, 14.85], [0, 0, 14.85], [0, 12, 14.85], [0, 28, 4.23], [5, -28, 3.55], [5, -12, 10.09], [5, 0, 10.09], [5, 12, 10.09], [5, 28, 3.55], [10, -28, 3.54], [10, -12, 5.34], [10, 0, 5.34], [10, 12, 5.34], [10, 28, 3.55]]
+== 5. threading E1 down from above the door top (door closed)
+  raised  170.0: E1(no pimples) x strip 0.0000 mm3, to pane 4.793, to frame 0.952, pimples x strip 0.000 mm3
+  raised  100.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 0.952, pimples x strip 2.043 mm3
+  raised   50.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 0.952, pimples x strip 2.043 mm3
+  raised   20.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 0.952, pimples x strip 2.936 mm3
+  raised   10.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 0.952, pimples x strip 4.086 mm3
+  raised    5.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 0.952, pimples x strip 4.086 mm3
+  raised    2.0: E1(no pimples) x strip 0.0000 mm3, to pane 1.500, to frame 1.030, pimples x strip 4.086 mm3
+  raised    0.5: E1(no pimples) x strip 0.0000 mm3, to pane 1.151, to frame 1.222, pimples x strip 4.086 mm3
+  raised    0.0: E1(no pimples) x strip 0.0004 mm3, to pane 0.856, to frame 1.222, pimples x strip 4.086 mm3
+
+EXIT 0

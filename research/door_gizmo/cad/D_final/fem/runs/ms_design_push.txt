@@ -1,0 +1,143 @@
+D1 seated s 119065 nodes 68396 tets
+strip 13680 nodes 8814 el; pane 17936 nodes 12987 el
+D_SOLE 864 faces
+D_RIB 5052 faces
+D_JAW 2072 faces
+D_BRIDGE 224 faces
+D_WEDGE 3799 faces
+RB_NUT 80 nodes
+RB_HEAD 8 nodes
+RB_SHANK 12 nodes
+RB_D2 10 nodes
+RB_JB0 351 nodes
+RB_JP0 27 nodes
+RB_JB1 352 nodes
+RB_JP1 27 nodes
+seat resultant on D1 per case (N): {"design_push": [0.0, -25.0, -4.0]}
+Traceback (most recent call last):
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/run_mount.py", line 445, in <module>
+    if os.environ.get("D_NO_RUN"):
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/femlib.py", line 200, in run_ccx
+    raise RuntimeError("ccx failed in %s: %s" % (job_dir, r.stdout[-3000:]))
+RuntimeError: ccx failed in /home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/runs/mount_seated_s_design_push: ng up to 1 cpu(s) for spooles.
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+line search factor=1.000000
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ average force= 0.216613
+ time avg. forc= 0.240348
+ largest residual force= 0.000000 in node 3004302 and dof 2
+ largest increment of disp= 2.165573e+00
+ largest correction to disp= 6.330212e-03 in node 1013357 and dof 2
+
+ no convergence
+
+ iteration 29
+
+ Number of contact spring elements=16757
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ Using up to 4 cpu(s) for the symmetric stiffness/mass contributions.
+
+ Factoring the system of equations using the symmetric spooles solver
+ Using up to 1 cpu(s) for spooles.
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+line search factor=1.000000
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ average force= 0.217702
+ time avg. forc= 0.240892
+ largest residual force= 0.000000 in node 3000008 and dof 1
+ largest increment of disp= 2.165573e+00
+ largest correction to disp= 1.315940e-02 in node 1000139 and dof 2
+
+ no convergence
+
+ iteration 30
+
+ Number of contact spring elements=16383
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ Using up to 4 cpu(s) for the symmetric stiffness/mass contributions.
+
+ Factoring the system of equations using the symmetric spooles solver
+ Using up to 1 cpu(s) for spooles.
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+line search factor=1.000000
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ average force= 0.218447
+ time avg. forc= 0.241265
+ largest residual force= 0.000000 in node 3000008 and dof 1
+ largest increment of disp= 2.165573e+00
+ largest correction to disp= 4.556259e-03 in node 1013357 and dof 2
+
+ no convergence
+
+ iteration 31
+
+ Number of contact spring elements=16123
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ Using up to 4 cpu(s) for the symmetric stiffness/mass contributions.
+
+ Factoring the system of equations using the symmetric spooles solver
+ Using up to 1 cpu(s) for spooles.
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+line search factor=1.000000
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ average force= 0.218936
+ time avg. forc= 0.241510
+ largest residual force= 0.000000 in node 3005664 and dof 2
+ largest increment of disp= 2.165573e+00
+ largest correction to disp= 6.105986e-04 in node 2000137 and dof 2
+
+ no convergence
+
+ iteration 32
+
+ Number of contact spring elements=16049
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ Using up to 4 cpu(s) for the symmetric stiffness/mass contributions.
+
+ Factoring the system of equations using the symmetric spooles solver
+ Using up to 1 cpu(s) for spooles.
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+line search factor=1.000000
+
+ Using up to 4 cpu(s) for the stress calculation.
+
+ average force= 0.219077
+ time avg. forc= 0.241580
+ largest residual force= 0.000000 in node 3005637 and dof 2
+ largest increment of disp= 2.165573e+00
+ largest correction to disp= 3.119069e-04 in node 2000137 and dof 2
+
+
+Traceback (most recent call last):
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/post_mount.py", line 183, in <module>
+    assert len(steps) == len(CASES), (len(steps), len(CASES))
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: (0, 1)
+FINISHED

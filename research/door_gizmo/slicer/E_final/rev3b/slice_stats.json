@@ -1,0 +1,155 @@
+{
+ "E1_mount": {
+  "files": [
+   "E1_mount_print"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "45231.18",
+   "filament used [cm3]": "108.79",
+   "filament used [g]": "138.17",
+   "estimated printing time (normal mode)": "5h 32m 35s"
+  }
+ },
+ "E2_bar": {
+  "files": [
+   "E2_bar_print"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "17333.79",
+   "filament used [cm3]": "41.69",
+   "filament used [g]": "52.95",
+   "estimated printing time (normal mode)": "2h 42m 4s"
+  }
+ },
+ "E3_sleeve": {
+  "files": [
+   "E3_sleeve_print"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=3",
+   "--fill-density=100%",
+   "--fill-pattern=rectilinear",
+   "--brim-width=4"
+  ],
+  "stats": {
+   "filament used [mm]": "1566.74",
+   "filament used [cm3]": "3.77",
+   "filament used [g]": "4.79",
+   "estimated printing time (normal mode)": "51m 53s"
+  }
+ },
+ "E1_mount_interference_low_0.10": {
+  "files": [
+   "variants/E1_mount_print_interference_low_0.10"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "45229.67",
+   "filament used [cm3]": "108.79",
+   "filament used [g]": "138.16",
+   "estimated printing time (normal mode)": "5h 32m 32s"
+  }
+ },
+ "E1_mount_interference_high_0.30": {
+  "files": [
+   "variants/E1_mount_print_interference_high_0.30"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "45232.38",
+   "filament used [cm3]": "108.80",
+   "filament used [g]": "138.17",
+   "estimated printing time (normal mode)": "5h 32m 35s"
+  }
+ },
+ "E_all_one_plate": {
+  "files": [
+   "E1_mount_print",
+   "E2_bar_print",
+   "E3_sleeve_print"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=4"
+  ],
+  "stats": {
+   "filament used [mm]": "64172.66",
+   "filament used [cm3]": "154.35",
+   "filament used [g]": "196.03",
+   "estimated printing time (normal mode)": "8h 48m 36s"
+  }
+ }
+}

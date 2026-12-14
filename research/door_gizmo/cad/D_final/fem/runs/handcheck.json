@@ -1,0 +1,61 @@
+{
+ "pull_30": {
+  "jacks_total": 36.4,
+  "screw": 66.4,
+  "J1": 25.7,
+  "J2": 10.7
+ },
+ "pull_45": {
+  "jacks_total": 54.6,
+  "screw": 99.6,
+  "J1": 38.6,
+  "J2": 16.0
+ },
+ "flange_ribs_only_push_25": {
+  "V_rib_N": {
+   "12.0": 157.0,
+   "19.0": 70.0
+  },
+  "root_line_moment_Nmm_per_mm": 19.09,
+  "sigma_root_t1.0_MPa": 115.0
+ },
+ "flange_ribs_only_push_35": {
+  "V_rib_N": {
+   "12.0": 219.0,
+   "19.0": 98.0
+  },
+  "root_line_moment_Nmm_per_mm": 26.73,
+  "sigma_root_t1.0_MPa": 160.0
+ },
+ "pads_Fy_+30": {
+  "pad_lo": 55.4,
+  "pad_hi": 239.6
+ },
+ "pads_Fy_-25": {
+  "pad_lo": 264.0,
+  "pad_hi": 31.0
+ },
+ "pads_Fy_+45": {
+  "pad_lo": -1.5,
+  "pad_hi": 296.5
+ },
+ "pads_Fy_-35": {
+  "pad_lo": 302.0,
+  "pad_hi": -7.0
+ },
+ "blade": {
+  "strain_at_stop": 0.01489,
+  "stress_at_stop_MPa(E 1500)": 22.3,
+  "k_stage_N_per_mm": 0.678
+ },
+ "strip_prying": {
+  "rib_s12": {
+   "leg_tip_compression_per_V": 1.62,
+   "screw_tension_per_V": 0.91
+  },
+  "rib_s19": {
+   "leg_tip_compression_per_V": 3.11,
+   "screw_tension_per_V": 2.4
+  }
+ }
+}

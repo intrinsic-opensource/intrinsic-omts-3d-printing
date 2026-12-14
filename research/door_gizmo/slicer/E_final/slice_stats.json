@@ -1,0 +1,137 @@
+{
+ "G_onepiece": {
+  "files": [
+   "G_onepiece_print"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=0",
+   "--skirts=0",
+   "--center=125,110"
+  ],
+  "stats": {
+   "filament used [mm]": "70005.86",
+   "filament used [cm3]": "168.38",
+   "filament used [g]": "213.85",
+   "estimated printing time (normal mode)": "8h 27m 12s"
+  }
+ },
+ "G_onepiece_hinge_I_gap_0.30": {
+  "files": [
+   "variants/G_onepiece_print_hinge_I_gap_0.30"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=0",
+   "--skirts=0",
+   "--center=125,110"
+  ],
+  "stats": {
+   "filament used [mm]": "70093.93",
+   "filament used [cm3]": "168.60",
+   "filament used [g]": "214.12",
+   "estimated printing time (normal mode)": "8h 28m 11s"
+  }
+ },
+ "G_onepiece_hinge_III_gap_0.50": {
+  "files": [
+   "variants/G_onepiece_print_hinge_III_gap_0.50"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=0",
+   "--skirts=0",
+   "--center=125,110"
+  ],
+  "stats": {
+   "filament used [mm]": "69896.41",
+   "filament used [cm3]": "168.12",
+   "filament used [g]": "213.51",
+   "estimated printing time (normal mode)": "8h 26m 30s"
+  }
+ },
+ "G_onepiece_snap_0.10": {
+  "files": [
+   "variants/G_onepiece_print_snap_0.10"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=0",
+   "--skirts=0",
+   "--center=125,110"
+  ],
+  "stats": {
+   "filament used [mm]": "70005.03",
+   "filament used [cm3]": "168.38",
+   "filament used [g]": "213.84",
+   "estimated printing time (normal mode)": "8h 27m 11s"
+  }
+ },
+ "G_onepiece_snap_0.30": {
+  "files": [
+   "variants/G_onepiece_print_snap_0.30"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=15%",
+   "--brim-width=0",
+   "--skirts=0",
+   "--center=125,110"
+  ],
+  "stats": {
+   "filament used [mm]": "70006.61",
+   "filament used [cm3]": "168.39",
+   "filament used [g]": "213.85",
+   "estimated printing time (normal mode)": "8h 27m 13s"
+  }
+ }
+}

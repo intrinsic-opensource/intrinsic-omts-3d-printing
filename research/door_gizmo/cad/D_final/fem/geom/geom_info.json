@@ -1,0 +1,150 @@
+{
+ "B": [
+  -353.603,
+  4.0
+ ],
+ "FLANGE_DEG": 45.0,
+ "R_IN": 2.0,
+ "SHEET_T": 1.0,
+ "S_TIP": 24.5,
+ "PANE_Y": 5.0,
+ "HOLE_X": -344.9,
+ "HOLE_Z": 131.5,
+ "SLOT_Z": -106.93,
+ "Z0": 58.0,
+ "Z1": 226.0,
+ "X_WO": -352.0,
+ "RIB_S": [
+  12.0,
+  19.0
+ ],
+ "RIB_R": 1.5,
+ "X_BAR": -454.0,
+ "Y_C": 28.0,
+ "Z_C": 146.0,
+ "X_I": -325.0,
+ "SPINE_T": 8.0,
+ "SPINE_Y0": 11.0,
+ "SPINE_H": 140.0,
+ "PAD_W": 3.0,
+ "SEAT_RELIEF": 0.3,
+ "MAG_Y": 27.0,
+ "MAG_DZ": [
+  -60.0,
+  -36.0,
+  -12.0,
+  12.0,
+  36.0,
+  60.0
+ ],
+ "MAG_D": 15.0,
+ "MAG_H": 8.0,
+ "DISC_T": 3.0,
+ "CONES": [
+  [
+   18.0,
+   48.0
+  ],
+  [
+   38.0,
+   -48.0
+  ]
+ ],
+ "LOCKS": [
+  [
+   18.0,
+   -48.0
+  ],
+  [
+   38.0,
+   48.0
+  ]
+ ],
+ "X_JACK": -255.0,
+ "Z_JACK": [
+  82.0,
+  210.0
+ ],
+ "BOSS_Y1": 25.5,
+ "OUT_Y": [
+  9.5,
+  14.5
+ ],
+ "FLOOR": 3.0,
+ "NUT_S": 5.5,
+ "CORNER_R": 11.0,
+ "BLADE_T": 1.0,
+ "BLADE_L": 46.0,
+ "TRAVEL": 10.5,
+ "BRIDGE_T": 6.0,
+ "TAB_T": 5.0,
+ "POST_T": 6.0,
+ "FLEX_Y0_OFF": -2.0,
+ "ARM_SPACING": 124.0,
+ "ARM_H": 13.0,
+ "ARM_W": 20.0,
+ "BAR_L": 100.0,
+ "BAR_W": 40.0,
+ "BAR_T": 16.0,
+ "GAP": 3.5,
+ "BRG_D": 12.0,
+ "BRG_B": 4.0,
+ "BRG_RECESS": 0.3,
+ "C_JAW": 0.4,
+ "T_JAW": 1.8,
+ "S_JAW0": 15.0,
+ "C_TIP": 0.6,
+ "Y_CLIP": 26.5,
+ "X_SOLE_IN": -338.0,
+ "BOSS_X": [
+  -264.0,
+  -246.0
+ ],
+ "levels": {
+  "Z_BLK_IN": 53.5,
+  "Z_BRG_TOP": 57.8,
+  "Z_ARM_OUT": 68.5,
+  "Z_ARM_IN": 55.5,
+  "Z_LIP_TOP": 61.199999999999996,
+  "FIT": {
+   "brg_bore_cad": 12.4,
+   "brg_rib_crest_cad": 12.1,
+   "lip_hole_cad": 6.85,
+   "cbore_cad": 11.85,
+   "bar_shoulder_hole_cad": 6.4,
+   "bar_thread_hole_cad": 5.6,
+   "nut_af_cad": 8.45,
+   "nut_pocket_h_cad": 4.2,
+   "mag_pocket_cad": 15.3,
+   "disc_pocket_cad": 15.3,
+   "lock_hole_cad": 3.4,
+   "lock_cbore_cad": 6.2,
+   "m3_insert_cad": 4.2,
+   "m4_insert_cad": 5.6,
+   "m3_clear_floor_cad": 3.6,
+   "nut_pocket_cad": [
+    7.3,
+    5.75
+   ],
+   "cone_recess_face_d": 5.95
+  }
+ },
+ "D1_bbox": [
+  -352.0,
+  -246.0,
+  5.0,
+  48.0,
+  58.0,
+  226.0
+ ],
+ "D1_volume": 171077.25077860476,
+ "D3_bbox": [
+  -480.5,
+  -325.0,
+  11.0,
+  48.0,
+  25.5,
+  266.5
+ ],
+ "D3_volume": 147793.10462286178
+}

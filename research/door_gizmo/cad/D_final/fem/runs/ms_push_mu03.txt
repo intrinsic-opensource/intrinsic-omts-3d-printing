@@ -1,0 +1,85 @@
+D1 seated s 119065 nodes 68396 tets
+strip 13680 nodes 8814 el; pane 17936 nodes 12987 el
+D_SOLE 864 faces
+D_RIB 5052 faces
+D_JAW 2072 faces
+D_BRIDGE 224 faces
+D_WEDGE 3799 faces
+RB_NUT 80 nodes
+RB_HEAD 8 nodes
+RB_SHANK 12 nodes
+RB_D2 10 nodes
+RB_JB0 351 nodes
+RB_JP0 27 nodes
+RB_JB1 352 nodes
+RB_JP1 27 nodes
+seat resultant on D1 per case (N): {"design_push": [0.0, -25.0, -4.0]}
+Traceback (most recent call last):
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/run_mount.py", line 447, in <module>
+    t = time.time()
+    ^^^^^^^^^^^^^^^^
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/femlib.py", line 200, in run_ccx
+    raise RuntimeError("ccx failed in %s: %s" % (job_dir, r.stdout[-3000:]))
+RuntimeError: ccx failed in /home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/runs/mount_seated_s_design_push_mu03: 
+************************************************************
+
+CalculiX Version 2.21, Copyright(C) 1998-2023 Guido Dhondt
+CalculiX comes with ABSOLUTELY NO WARRANTY. This is free
+software, and you are welcome to redistribute it under
+certain conditions, see gpl.htm
+
+************************************************************
+
+You are using an executable made on Sat Jul 29 10:52:01 CEST 2023
+
+  The numbers below are estimated upper bounds
+
+  number of:
+
+   nodes:      3066302
+   elements:      4000145
+   one-dimensional elements:            0
+   two-dimensional elements:            0
+   integration points per element:            8
+   degrees of freedom per node:            3
+   layers per element:            1
+
+   distributed facial loads:            0
+   distributed volumetric loads:            0
+   concentrated loads:         2356
+   single point constraints:         4017
+   multiple point constraints:         2602
+   terms in all multiple point constraints:        15607
+   tie constraints:            5
+   dependent nodes tied by cyclic constraints:            0
+   dependent nodes in pre-tension constraints:            0
+
+   sets:           30
+   terms in all sets:       174242
+
+   materials:           11
+   constants per material and temperature:            9
+   temperature points per material:            2
+   plastic data points per material:            0
+
+   orientations:            0
+   amplitudes:            2
+   data points in all amplitudes:            2
+   print requests:            1
+   transformations:            0
+   property cards:            0
+
+
+ STEP            1
+
+ Static analysis was selected
+
+ Newton-Raphson iterative procedure is active
+
+
+Traceback (most recent call last):
+  File "/home/berti/gits/intrinsic-omts/research/door_gizmo/cad/D_final/fem/scripts/post_mount.py", line 183, in <module>
+    assert len(steps) == len(CASES), (len(steps), len(CASES))
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: (0, 1)
+FINISHED

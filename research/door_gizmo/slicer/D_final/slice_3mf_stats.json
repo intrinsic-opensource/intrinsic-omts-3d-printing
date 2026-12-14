@@ -1,0 +1,112 @@
+{
+ "D1_mount": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "63483.40",
+   "filament used [cm3]": "152.70",
+   "filament used [g]": "193.92",
+   "estimated printing time (normal mode)": "9h 41m 16s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  }
+ },
+ "D1_mount_100pct": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "71631.50",
+   "filament used [cm3]": "172.29",
+   "filament used [g]": "218.81",
+   "estimated printing time (normal mode)": "10h 17m 43s",
+   "estimated first layer printing time (normal mode)": "2m 31s"
+  }
+ },
+ "D2_retainer": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "3390.45",
+   "filament used [cm3]": "8.15",
+   "filament used [g]": "10.36",
+   "estimated printing time (normal mode)": "23m 18s",
+   "estimated first layer printing time (normal mode)": "1m 9s"
+  }
+ },
+ "D3_head_frame": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "41621.97",
+   "filament used [cm3]": "100.11",
+   "filament used [g]": "127.14",
+   "estimated printing time (normal mode)": "6h 29m 19s",
+   "estimated first layer printing time (normal mode)": "5m 48s"
+  }
+ },
+ "D3_head_frame_3p15": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "31838.67",
+   "filament used [cm3]": "76.58",
+   "filament used [g]": "97.26",
+   "estimated printing time (normal mode)": "4h 46m 56s",
+   "estimated first layer printing time (normal mode)": "5m 51s"
+  }
+ },
+ "D4_bar": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "13562.20",
+   "filament used [cm3]": "32.62",
+   "filament used [g]": "41.43",
+   "estimated printing time (normal mode)": "2h 16m 41s",
+   "estimated first layer printing time (normal mode)": "39s"
+  }
+ },
+ "D5_footpad": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "163.91",
+   "filament used [cm3]": "0.39",
+   "filament used [g]": "0.50",
+   "estimated printing time (normal mode)": "2m 4s",
+   "estimated first layer printing time (normal mode)": "22s"
+  }
+ },
+ "coupon_ribm0.10": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "3975.72",
+   "filament used [cm3]": "9.56",
+   "filament used [g]": "12.14",
+   "estimated printing time (normal mode)": "37m 50s",
+   "estimated first layer printing time (normal mode)": "50s"
+  }
+ },
+ "coupon_ribp0.00": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "3971.75",
+   "filament used [cm3]": "9.55",
+   "filament used [g]": "12.13",
+   "estimated printing time (normal mode)": "37m 46s",
+   "estimated first layer printing time (normal mode)": "50s"
+  }
+ },
+ "coupon_ribp0.15": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "3965.00",
+   "filament used [cm3]": "9.54",
+   "filament used [g]": "12.11",
+   "estimated printing time (normal mode)": "37m 43s",
+   "estimated first layer printing time (normal mode)": "50s"
+  }
+ },
+ "coupon_ribp0.30": {
+  "ok": true,
+  "stats": {
+   "filament used [mm]": "3960.45",
+   "filament used [cm3]": "9.53",
+   "filament used [g]": "12.10",
+   "estimated printing time (normal mode)": "37m 39s",
+   "estimated first layer printing time (normal mode)": "50s"
+  }
+ }
+}

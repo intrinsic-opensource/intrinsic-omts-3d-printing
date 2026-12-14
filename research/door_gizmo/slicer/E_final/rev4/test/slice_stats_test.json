@@ -1,0 +1,129 @@
+{
+ "TA1_door_end_coupon_nominal": {
+  "files": [
+   "test/T1_door_end_coupon_nominal"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=10%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "6763.60",
+   "filament used [cm3]": "16.27",
+   "filament used [g]": "20.66",
+   "estimated printing time (normal mode)": "57m 7s"
+  }
+ },
+ "TA2_strip_gauge": {
+  "files": [
+   "test/T1_strip_gauge"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=10%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "2476.69",
+   "filament used [cm3]": "5.96",
+   "filament used [g]": "7.57",
+   "estimated printing time (normal mode)": "37m 45s"
+  }
+ },
+ "TA3_door_end_coupon_low": {
+  "files": [
+   "test/T1_door_end_coupon_low"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=10%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "6762.85",
+   "filament used [cm3]": "16.27",
+   "filament used [g]": "20.66",
+   "estimated printing time (normal mode)": "57m 6s"
+  }
+ },
+ "TA4_door_end_coupon_high": {
+  "files": [
+   "test/T1_door_end_coupon_high"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=10%",
+   "--brim-width=3"
+  ],
+  "stats": {
+   "filament used [mm]": "6764.20",
+   "filament used [cm3]": "16.27",
+   "filament used [g]": "20.66",
+   "estimated printing time (normal mode)": "57m 7s"
+  }
+ },
+ "TB_hinge_gaps_0.30_0.40_0.50": {
+  "files": [
+   "test/T2_hinge_gap_0.30",
+   "test/T2_hinge_gap_0.40",
+   "test/T2_hinge_gap_0.50"
+  ],
+  "settings": [
+   "--support-material=0",
+   "--seam-position=rear",
+   "--binary-gcode=0",
+   "--perimeter-generator=arachne",
+   "--temperature=250",
+   "--first-layer-temperature=250",
+   "--top-solid-layers=6",
+   "--bottom-solid-layers=5",
+   "--fill-pattern=gyroid",
+   "--perimeters=4",
+   "--fill-density=10%",
+   "--brim-width=0"
+  ],
+  "stats": {
+   "filament used [mm]": "11543.10",
+   "filament used [cm3]": "27.76",
+   "filament used [g]": "35.26",
+   "estimated printing time (normal mode)": "1h 43m 52s"
+  }
+ }
+}

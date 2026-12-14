@@ -1,0 +1,308 @@
+# Design E: the simple door handle gizmo (build document)
+
+Written 2026-12-08. Replaces design D (`design_D.md`, superseded: the user
+decided D was over-engineered). **Nothing here has been printed, fitted,
+loaded or tried on a printer.** Door geometry is the original Core One STEP
+(`facts/door_cad_forensics.md`), **unverified on the Core One+ (Gen 2)**.
+
+Tags: **[S]** STEP; **[CAD]** measured on E's CAD by `check_E.py`; **[C]**
+`calc_E.py`; **[SL]** PrusaSlicer; **[DS]** datasheet / standard; **[F]** fact
+sheet; **[E]** estimate.
+
+Files: `cad/E_final/` (`build_E.py`, `check_E.py`, `calc_E.py`,
+`render_E.py`; `out/*.step|stl` in door_link, `out/print/*_print.step|stl` in
+print orientation, `out/E_assembly.step|stl`, `out/check_E.txt`,
+`out/calc_E.txt`, `out/img/*.png`), `slicer/E_final/` (`slice_E.py`,
+`slice_stats.json`, G-code).
+
+![E](../cad/E_final/out/img/E_oblique_outer.png)
+
+Renders in `cad/E_final/out/img/`: `E_oblique_outer.png`,
+`E_gripper_view_side.png` (sim gripper open at the closed door),
+`E_section_z131.5_zoom.png` (anchor plane with the glued strip, drawn at
+z 131.6), `E_section_z146.png` (bar height).
+
+![section](../cad/E_final/out/img/E_section_z131.5_zoom.png)
+
+## 0. The design in one paragraph
+
+**One PETG block hooks over the tip of the handle's 45 deg flange** (a jaw on
+the flange's outer face and a bridge round its tip end, both with clearance; a
+wedge under the flange, also with clearance) and is held by **one M3 screw**
+through the existing Ø3.2 hole at z 131.5: an ISO 7380 M3x12 button head with
+a small washer on the strip's leg inside the door, into a **DIN 562 nut**
+captive in the block. A **felt pad** at the block's inboard end rests on the
+pane 45 mm inboard of the screw (the check below shows it is needed). Two
+straight **arms** run out to a straight **40 x 16 x 100 bar** that turns on a
+printed **sleeve** round an **M5 rod**: a plain '|]'. Bar centre **(x −454,
+y 28, z 146)**, the same point as the sim's revised handle.
+**Total ≈ 190 g. The robot only pulls; it never pushes.**
+
+## 1. Operating rule (read first)
+
+* **The robot only PULLS the door open.** It never pushes the bar towards the
+  printer, never presses the closed door, and never closes the door with the
+  arm (close it by hand at the pane, or with a separate closer).
+* **Protection is the arm's force limit, ≈ 30 N at the bar, in software**
+  (ICON force limit or a compliant mode; whether ICON offers one on the reBot
+  is unverified, `facts/robot_and_materials.md` A3). The door needs only
+  **1.6..12 N** at the bar to open [F].
+* **Why push is forbidden:** in push the block pivots on its outboard sole
+  edge 6.1 mm from the screw, so the screw sees ≈ 17 x the push: **≈ 500 N at
+  a 30 N push**, which cracks or crazes the pane at the hole [C]. The force
+  limit does not prevent that; only the behaviour rule does.
+* Swing target **130 deg** (section 5).
+
+## 2. Dimensions (door_link, mm, door closed, glued handle)
+
+The glued handle's strip sits on 1 mm foam tape, 1 mm further in (−y) than
+the STEP shows [S]: bend centre (−353.603, 3.0); flange inner face
+y = x + 359.43, outer y = x + 360.85, tip end at (−337.69, 21.74) /
+(−338.40, 22.45). Print-size rule: XY holes print ≈ 0.25 mm small, outsides
+≈ +0.05..0.1 per face [F]; E1 prints on its front face (y 36 down), so its
+holes along door y are vertical (round, shrink) and the holes along door z
+are horizontal.
+
+| Feature | Nominal (CAD) | Tol. | Fit / purpose |
+|---|---|---|---|
+| block (E1) plan section | (−351, 5) sole -> wedge face -> bridge -> jaw -> top y 36 -> 45 deg strut -> pad end x −294 (`build_E.json` `block_profile`) | ±0.2 | |
+| block length (z) | 82.2..209.8 (127.6), centred on z 146 | ±0.2 | |
+| sole on the pane | y 5.0, x −351..−338 (round the hole) | flat 0.15 | clamped by the screw |
+| sole relief | y 6.0, x −337..−307 | | no contact |
+| wedge face under the flange | 1.0 below the flange's inner face | ±0.15 | **clearance**, never loaded in pull |
+| jaw (on the flange's outer face) | 0.6 off the face, 3.0 thick, from s 14 to the tip | ±0.15 | **clearance**; stops twist about the screw |
+| bridge (round the tip end) | 0.8 past the tip | ±0.15 | **clearance**; lateral-slide stop |
+| floor under the nut | y 5..8 (3.0) | | |
+| M3 hole | Ø3.6 along y (vertical in print) | +0.1 | prints ≈ 3.35: 0.17 radial on the screw |
+| nut pocket | 5.75 x 5.75 (x, z; both shrink in print), y 8..15, open to the V | | prints ≈ 5.5: snug on a DIN 562 (s 5.32..5.5); nut sits 0.5 mm under the wedge face |
+| felt pad seat | x −306..−294, block underside y 6.5 | | felt 1.5 mm, 12 x 120, stuck to the block |
+| arms | 2 x 12 (z) x 16 (y, 20..36), x −462..−357.5; then 12 x 12 (y 24..36) to the block; z 146 ± (51.8..63.8) | ±0.2 | 1.5 mm above the flange tip region |
+| axle holes | Ø5.4 along z through both arms at (−454, 28) | | M5 rod |
+| bar (E2) | 40 x 16 x 100, 1.0 chamfers, bore Ø8.6 | ±0.15 | bore prints ≈ 8.35 on the sleeve (0.3 running clearance) |
+| sleeve (E3) | Ø8.0 / Ø5.5 x 103.6 | | clamped between the arms; the bar turns on it |
+| bar end to arm | 1.6 thrust washer + 0.2 play per end | | axial play 0.4 total |
+| bar centre | (−454, 28, 146) | | sim constant (`sim_changes.md`) |
+
+## 3. Bill of materials
+
+| Qty | Part | Standard / size | Where (examples) | Note |
+|---|---|---|---|---|
+| 1 (+1) | Button-head screw | **ISO 7380-1 M3 x 12**, hex 2, steel 10.9 or A2-70 (head Ø5.7 x 1.65) | RS PRO 483-9565 (zinc, 100 pcs), Aspen Fasteners, Fabory | not ISO 7380-2 (flanged) |
+| 1 (+1) | Washer under the head | **ISO 7092 (DIN 433) 3.2 x 6 x 0.5** | any (Würth, Accu, Fabory) | Ø6 fits the frame's Ø8 recess [S] |
+| 1 (+1) | Square nut | **DIN 562 M3** (s 5.5, m 1.8) | Fabory 24770030001 (zinc), Aspen, McMaster | not DIN 557 (thicker) |
+| 1 | Threaded rod | **DIN 976-1 M5, cut to 142 mm**, A2 | any | the axle |
+| 2 | Lock nut | **DIN 985 M5** (nyloc) | any | |
+| 2 | Washer | **DIN 125-1 A 5.3** (5.3 x 10 x 1) | any | under the nyloc nuts |
+| 2 | Thrust washer | **DIN 125-1 A 8.4** (8.4 x 16 x 1.6), steel | any | between bar and arms |
+| 1 | Felt strip | 12 x 120 x 1.5 mm, self-adhesive furniture felt | hardware store | stuck to the **block**, not to the pane |
+| — | PETG | Prusament PETG, ≈ 160 g incl. waste | Prusa | |
+| — | Tool | 2 mm hex key (long leg ≥ 50 mm), a 163 g weight on a string (section 7); 8 mm spanner | | or a 0.1 N m-range torque screwdriver (Wera 7430: 0.1..0.34 N m) |
+
+No ribs, jacks, set screws, magnets, bearings, inserts or retainers. The lower
+slot (z −106.9) stays as Prusa left it (glued tape holds the strip there; no
+check below needs a second anchor).
+
+## 4. Pull-only hand check [C] (`calc_E.py`, `out/calc_E.txt`)
+
+Loads at the bar centre: opening **1.6..12 N** [F], **design pull 12 N**,
+arm limit **30 N** (software). Screw torque 0.08 N m -> preload ≈ 133 N
+(K 0.2).
+
+### 4.1 Statics: screw and pad
+
+The pull lifts the outboard end; the screw (x −344.9) holds it down and the
+felt pad (x −300) is the inboard pivot.
+
+| Pull at the bar | Screw tension (pad centre / pad edge) | Joint closed (< 133 N preload)? | Pad force / pressure | Pane at the hole (Roark) | Pane bending hole -> pad (width 240..120 mm) |
+|---|---|---|---|---|---|
+| 1.6 N | 5.5 / 6.1 N | yes | 3.9 N / 0.003 MPa | 0.5 MPa | 0.5..1.0 MPa |
+| **12 N (design)** | **41 / 46 N** | yes | 29 N / 0.02 MPa | **3.9 MPa** | **3.6..7.3 MPa** |
+| 30 N (arm limit) | 103 / 114 N | yes (just) | 73 N / 0.05 MPa | 9.8 MPa | 9.1..18 MPa |
+
+PMMA crazes from ≈ 20 MPa short-term and 10..15 MPa sustained [F]; at the
+12 N design pull the pane stays below 8 MPa. **The pad is needed**: without it
+the moment goes into the hook and the steel flange (4.3).
+
+### 4.2 Screw on the 1.0 mm strip
+
+| Check | Value |
+|---|---|
+| head + ISO 7092 washer on the leg (preload 133 N) | 6.6 MPa bearing on steel |
+| shank bearing in the leg hole, in-plane 12 / 30 N | 4 / 10 MPa (the friction under the preload, ≈ 27 N, takes most of it first) |
+| pane hole bearing, in-plane 30 N | 3.3 MPa |
+| M3 screw | 46 N design, 114 N at the limit, against ≈ 3 kN (8.8) |
+
+### 4.3 Hook root
+
+The hook only guides: it is in clearance (0.6..1.0 mm) and carries nothing in
+a straight pull. It does carry:
+
+| Case | Load | Jaw root stress (3.0 mm jaw, PETG XY) | SF raw / at 40 C |
+|---|---|---|---|
+| twist about the screw from a sideways or vertical 12 N at the bar (rail-end force, 10 mm of jaw contact) | 10.3 N | 7.2 MPa | 6.5 / 5.2 |
+| same at 30 N | 25.7 N | 18.0 MPa | 2.6 / 2.1 |
+| no pad (bound): the hook carries the pull moment, 12 N | 69 N over the rail | jaw 3.8 MPa; **steel flange root 79 MPa** | — |
+| no pad, 30 N | 172 N | jaw 9.4 MPa; **flange root 198 MPa (yield)** | — |
+
+So with the pad the flange is unloaded; without it a 30 N pull could bend the
+flange. **The felt pad is required** (K6).
+
+### 4.4 Arms, axle, bar; push
+
+| Check | 12 N | 30 N |
+|---|---|---|
+| arm at the step (12 x 12, XY) | 2.0 MPa, SF 19 at 40 C | 5.0 MPa, SF 7.5 |
+| M5 rod bending (A2-70, 450 MPa yield) | 45 MPa | 112 MPa |
+| bar spin friction (PETG on PETG sleeve, μ 0.3) | 15 mN m against ≈ 200..370 mN m of grip torque [F] | |
+| **push, if it happened** | screw 17 x the push | **≈ 500 N at 30 N: pane cracks** |
+
+### 4.5 FEM
+
+The allowed single CalculiX run (hook + screw, pull only) was **not run**:
+the hand checks show the hook unloaded in pull with the pad, and every printed
+stress below 10 MPa at the design pull, so a run would not change a decision.
+[Unverified by FEM.]
+
+## 5. Clearances [CAD] (`check_E.py`, `out/check_E.txt`)
+
+Reference `cad/reference/door_handle_region.step` with the strip and its tape
+pads moved 1 mm in (glued stack), plus 38 frame bodies from `cad/work/parts`;
+run 2026-12-08 under `safe_run.sh` (`out/check_E.txt`).
+
+* **Door closed: unintended interference 0.000 mm3** (the only overlap is the
+  screw through the CAD's foam-tape pad, 7.07 mm3: the tape is pierced).
+* Gaps: block to strip **0.600** (jaw), wedge 1.000, bridge 0.800; block and
+  felt to pane 0 (designed contact); nut to strip 1.40; **screw head to the
+  frame 1.049, washer to the frame 0.899** (both in the Ø8 recess); bar to the
+  arms 1.8 (thrust washers); bar sweep (any yaw) to E1 1.8.
+* **Swing 0..130 deg about the real pin (4.446, 3.276): no contact.** Minimum
+  **0.899 mm at 0 deg** (washer to the front-right profile), 1.07 at 0.25 deg,
+  4.34 at 1 deg, > 26 mm from 5 deg on.
+* **Sim gripper** (body + 19 finger boxes per finger, fingers closed on the
+  bar, radial approach, door-test layout):
+
+| deg | 0 | 30 | 60 | 90 | 115 | 120 | 125 | **130** |
+|---|---|---|---|---|---|---|---|---|
+| to E1 + arms | 11.4 | 39.9 | 39.7 | 39.5 | 38.1 | 29.7 | 21.9 | **14.5** |
+| to door | 17.6 | 64.4 | > 80 | 79.9 | 32.5 | 24.2 | 16.6 | **9.5** |
+| to frame | 37.1 | > 80 | > 80 | > 80 | > 80 | > 80 | > 80 | > 80 |
+
+  Entry at the closed door with the fingers open: 11.4 mm at the nominal grasp;
+  at ±12 mm in z only 2.5 mm (the arms' inner faces are at ±51.8, the gripper
+  body ±40.7); lateral +5 mm with ±12 mm z: 0.2 mm; +10 mm lateral: contact.
+  **Grasp tolerance: z ±10 mm, lateral −10..+5 mm** (aim 3 mm to the
+  −lateral side).
+* **Lateral installation** along the flange from 30 mm away: no overlap, gap
+  to the strip 9.1 -> 1.0 -> 0.600 at the seat.
+
+## 6. Printing [SL]
+
+PrusaSlicer 2.8.1 CLI with the **2.9.7 profiles flattened** ("Prusa CORE One
+0.4 nozzle", "0.20mm STRUCTURAL @COREONE 0.4", "Prusament PETG @COREONE"),
+250 C, arachne, seam rear, no supports (`slicer/E_final/slice_stats.json`;
+not opened in the GUI, not printed):
+
+| Part (`cad/E_final/out/print/`) | Orientation | Settings | Mass | Time |
+|---|---|---|---|---|
+| `E1_mount_print` | **on its front face (door y 36 down)**, 174 x 128 x 31 mm | 4 perimeters, 25 % gyroid, top 6 / bottom 5, brim 3 mm outer only | **112 g** | **5 h 01** |
+| `E2_bar_print` | standing on an end (bore vertical) | 4 perimeters, 20 % gyroid | 41 g | 2 h 08 |
+| `E3_sleeve_print` | standing (103.6 mm tall, Ø8) | 3 perimeters, 100 %, brim 4 mm | 3.5 g | 0 h 37 |
+| **total** | | | **156 g** | **7 h 46** |
+
+With auto-support switched on (40 deg) E1 gains only 2.8 g (the roofs of the
+horizontal axle holes): print without supports. Clean any strings out of the
+flange slot (1.6..2.4 mm wide) with a blade before fitting.
+
+**Material: PETG.** PLA would carry the loads (every stress ≤ 18 MPa at
+30 N), but the block sits on a pane at an estimated 35..45 C next to a 55 C
+chamber when printing ABS/ASA [F], under a permanent 133 N screw preload:
+PLA (HDT ≈ 55 C) creeps there and loses the preload. **PLA is acceptable for
+the bar (E2) only** (room air, no preload). The sleeve should be PETG (PLA
+on PETG squeaks and wears; PETG is fine at this speed).
+
+## 7. Install (glued handle), tightening, removal
+
+Printer cold, unplugged. Arm off and parked away.
+
+1. Door open **60..90 deg and propped** (a book or a clamp); work over a towel.
+2. From inside, **pierce the foam tape through the upper hole** (z 131.5)
+   with an awl or a T6 Torx key (Prusa's own step for the screw-mounted
+   upgrade). Leave the lower hole alone.
+3. Stick the felt strip on the block's pad seat. Push the DIN 562 nut into
+   its pocket (snug); hold it with a short Kapton or masking-tape strip over
+   the pocket's opening.
+4. **Slide E1 on sideways along the flange**: hold it with the sole ≈ 20 mm
+   off the pane, offset along the flange (towards you and towards the hinge at
+   45 deg), and move it along the flange towards the bend. The jaw passes over
+   the flange's tip, the sole and the felt land on the pane last. No force.
+5. From inside: M3 x 12 + ISO 7092 washer through the leg, tape and pane into
+   the nut.
+6. **Tighten to 0.08 N m with the hanging-weight method**: put the short leg of
+   a 2 mm hex key in the screw, hold the 50 mm long leg horizontal and hang
+   **163 g** (a small bottle of water on a string, checked on a kitchen
+   scale) from its end: 9.81 x 0.163 x 0.050 = 0.080 N m. Turn the key until it
+   stays horizontal under the weight. **Never above 0.15 N m**: more would
+   crush the foam tape and load the pane. Paint a witness line over head and
+   leg.
+7. Close the door slowly: it must latch with nothing touching (the screw head
+   sits in the frame's Ø8 recess, 1.05 mm from the frame [CAD]); open again
+   and look.
+8. Handle: thrust washer, bar, thrust washer onto the sleeve; sleeve between
+   the arms; M5 rod through arm, sleeve, arm; DIN 125 M5 washers and DIN 985
+   nuts on both ends, tightened until the arms just clamp the sleeve (by
+   feel; the bar must still spin with a flick).
+9. Re-check the screw torque after 24 h and after 1 week (the foam tape and
+   PETG relax).
+
+Removal: rod out, bar off, screw out from inside, slide E1 back along the
+flange. Nothing stays on the door except the pierced tape at one hole.
+
+## 8. Measure before printing (no fit-coupon step)
+
+| # | What | How | Pass |
+|---|---|---|---|
+| M1 | **handle version**: glued (foam tape) — confirm; if it is the screw-mounted one with Prusa's plate, E needs the plate removed and the build parameter `STACK_DY = 0` | look into the V from the hinge side and at the leg from inside | glued |
+| M2 | upper hole: present, Ø3.2, 8.7 mm from the pane edge, 116.6 mm below the pane's top edge | calipers, ruler | within ±0.5 mm |
+| M3 | frame recess behind the upper screw (Ø8, ≥ 2 mm deep) | door open, calipers; plasticine on the head when closing | no contact |
+| M4 | flange angle (45 ± 1 deg) and tip height above the pane (17.45 on a glued door) | phone clinometer on a straightedge; calipers | E's jaw clearance is 0.6 mm: an angle off by > 1.5 deg or a tip off by > 0.5 mm may bind (K2) |
+| M5 | V gap at the hole axis (pane outer face to flange inner face, ≈ 9.5 mm glued) | drill bits from the hinge side | the nut stack needs ≥ 5.3 mm |
+| M6 | bare strip thickness at the sheared tip end | calipers | 0.9..1.1 |
+| M7 | pane thickness (3.0) and material (PC or PMMA) | calipers; Prusa support | PMMA: keep the 12 N design limit, see K5 |
+| M8 | **gap pane bottom - display bar (0.25 mm [S])** | feelers | ≥ 0.15 with 200 g hung at the handle (droop) |
+| M9 | free space: 40 mm in front of the free edge, ≈ 95 mm beside the printer for the bar (its sweep reaches x −475.5, the printer side is at −381.75) | ruler | |
+| M10 | breakaway force at the handle (`loads_and_physics.md` 7) | luggage scale | ≤ 1.6 kg (16 N) |
+
+## 9. Kill criteria
+
+* **K1** the upper hole is missing, > 1 mm off, or the frame recess is absent
+  or the head touches the frame when the door closes (M2, M3).
+* **K2** E1 does not slide on by hand, or rocks by more than ≈ 1 mm on the
+  flange (angle / tip height off: rebuild with the measured `FLANGE_DEG` and
+  re-print, or stop).
+* **K3** the door does not close and latch with E fitted, or the pane touches
+  the display bar (droop).
+* **K4** the robot cell cannot guarantee pull-only (no push, no arm closing)
+  and a ≈ 30 N force limit: do not run the arm on the bar.
+* **K5** after the first pulls the pane shows whitening or a stress pattern at
+  the hole or under the felt (polarised light: phone screen + polarising
+  glasses), or the screw's witness line moves twice in a month.
+* **K6** the felt pad is missing or compressed flat (the flange then carries
+  the pull, 4.3).
+* **K7** the bar does not spin freely after assembly, or the gripper cannot
+  grasp it within 3 mm of the arms / door in the real cell.
+
+## 10. Unverified (all of it)
+
+* **Gen 2 handle version** (glued assumed; screw-mounted ones exist from May
+  2026), the hole positions, the frame recess, the flange angle and tip height:
+  all from the original Core One STEP.
+* **Pane material** (PC or PMMA) and thickness; the pane stresses are Roark /
+  beam hand values.
+* The foam tape's stiffness and creep under the 133 N preload; the preload
+  itself (K 0.2 ± 30 %).
+* The felt pad's long-term compression; PETG creep at 35..45 C.
+* Masses and times are slicer estimates (PrusaSlicer 2.8.1 with flattened
+  2.9.7 profiles), nothing was printed.
+* The arm's force limit (whether ICON can enforce 30 N at the bar), the real
+  gripper's clearance and grip; the sim gripper model has no wrist links.
+* **No physical test of any kind**, no FEM.
