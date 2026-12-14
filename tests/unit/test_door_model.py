@@ -346,7 +346,7 @@ class SdfHandleTest(absltest.TestCase):
       self.assertAlmostEqual(hi[i], size[i] / 2, places=6)
 
   def test_handle_is_design_e_moved_onto_the_sim_pane(self):
-    # the G CAD (`design_G.md`): bar
+    # the G CAD: bar
     # centre (-454, 30, 166.445) mm, 140.89 long, drawn on the real pane
     # face y 5 mm; here 2.5 mm further out, onto the simulated pane's face.
     self.assertAlmostEqual(
@@ -357,7 +357,7 @@ class SdfHandleTest(absltest.TestCase):
     self.assertAlmostEqual(door.E_SIM_OFFSET_Y, self.face_y - 0.005)
     want = (-0.454, 0.030 + door.E_SIM_OFFSET_Y, 0.166445)
     # design G: the bar's grasp point from the marker's centre, the CAD
-    # offset (sim_changes.md 0c)
+    # offset (G CAD)
     for a, b in zip(
       door.MARKER_TO_GRASP, (-0.17705, -0.0082, -0.03424), strict=True
     ):
@@ -499,7 +499,7 @@ class SdfHandleTest(absltest.TestCase):
     return _obj_bounds(_MODELS / vis.find("geometry/mesh/uri").text)
 
   def test_handle_meshes_lie_on_their_collision_boxes(self):
-    # The visuals are G's CAD; the collisions its boxes (sim_changes.md),
+    # The visuals are G's CAD; the collisions its boxes,
     # rounded to 0.1 mm. The rail's mesh spans its overall extent and the
     # marker plate, which runs from the rail towards the hinge.
     lo, hi = self._mesh_bounds("handle_block_v")
@@ -806,7 +806,7 @@ class SdfInertiaTest(absltest.TestCase):
     return inertial, float(inertial.find("mass").text), get
 
   def test_door_link_has_the_door_plus_the_fixed_handle(self):
-    # sim_changes.md 0c (design G): door 0.758 kg + 0.170 kg handle
+    # design G CAD: door 0.758 kg + 0.170 kg handle
     inertial, mass, i = self._inertia("door_link")
     self.assertAlmostEqual(mass, 0.928)
     # a valid tensor: positive definite (Sylvester), triangle inequalities
@@ -832,7 +832,7 @@ class SdfInertiaTest(absltest.TestCase):
 
   def test_bar_inertia_is_its_box_turned_with_it(self):
     inertial, mass, i = self._inertia("crank_handle")
-    self.assertAlmostEqual(mass, 0.045)  # the printed bar (sim_changes 0b)
+    self.assertAlmostEqual(mass, 0.045)  # the printed bar
     crank = _by_name(_model(), "link", "crank_handle")
     bar_c = _by_name(crank, "collision", "bar_c")
     a, b, c = _floats(bar_c, "geometry/box/size")

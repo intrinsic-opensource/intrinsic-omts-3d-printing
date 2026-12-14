@@ -1,13 +1,27 @@
 # Door handle (design G)
 
 The printable door handle of the Core One for the reBot, and the same handle
-in the simulation. Design and numbers: `research/door_gizmo/reviews/design_G.md`.
-Nothing here is printed or tested on a real door yet.
+in the simulation. Nothing here is printed or tested on a real door yet.
 
 One piece, PETG, printed front face down, no supports, no skirt, no brim:
 a rail snapped onto the stock handle strip, two arms, a bar that turns on a
 printed cylinder core, and a 100 x 100 x 1 mm plate for the ArUco label.
 The robot only pulls the bar (never pushes or lifts it).
+
+## Limits (hand calculations, unverified on a real printer)
+
+* **The robot only pulls the bar.** A 10-15 N push can peel a glued handle off
+  the pane. The arm's 30 N force limit is the protection (its enforcement in
+  ICON is unverified); the design pull is 12 N.
+* The weak point is the foam tape of a glued stock handle: safety factor about
+  2.8 at 12 N and about 1.1 at 30 N. The flange root sees 33 MPa at 12 N and
+  83 MPa at 30 N; the core's bending is about 11 MPa at 30 N.
+* Whether the stock handle on your printer is glued or screw-mounted, and
+  whether the pane is PC or PMMA, is not known. The geometry comes from the
+  original Core One STEP, not from a measured door.
+* Install it with the door open, sliding the cap down from above.
+* The 0.40 mm hinge clearance and the break-away tab torque (about 0.4 N m)
+  are estimates: test TB decides them.
 
 ## Files
 

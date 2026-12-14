@@ -299,7 +299,7 @@ class LookPoseTest(absltest.TestCase):
     # 0.3 px of corner noise (Monte Carlo, fixed seed): p95 3.5 mm at the
     # grip point, which is 0.18 m from the marker (10.3 mm with the old
     # marker on the pane, 0.36 m away), inside design G's +-10 mm sideways
-    # grasp zone (research/door_gizmo/reviews/design_E.md 5).
+    # grasp zone (handle CAD).
     clean = aruco_pose.detect_markers(self.image)
     rng = np.random.default_rng(0)
     origin, grip = [], []

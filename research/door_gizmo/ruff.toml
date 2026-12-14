@@ -1,6 +1,0 @@
-# One-off research scripts: keep the repo's formatting, check only for
-# real errors.
-extend = "../../pyproject.toml"
-
-[lint]
-select = ["E9", "F63", "F7", "F82"]

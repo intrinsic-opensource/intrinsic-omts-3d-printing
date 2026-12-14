@@ -190,8 +190,8 @@
 
   <!-- The door (0.758 kg) plus the fixed part of the design G handle
        (0.170 kg: the one-piece print without its bar, with the core and the
-       marker plate, and the felt pad), estimates from
-       research/door_gizmo/reviews/sim_changes.md 0c; the centre of mass
+       marker plate, and the felt pad), estimates from the
+       handle CAD; the centre of mass
        includes the handle's +2.5 mm sim offset in y (door.py
        E_SIM_OFFSET_Y). Inertia about the centre of mass. -->
   <inertial>
@@ -217,7 +217,7 @@
   </visual>
 
   <!-- The fixed part of the design G handle (src/core/door.py HANDLE_* and
-       MARKER_*, research/door_gizmo/reviews/design_G.md): one print, a rail
+       MARKER_*, doorHandle/README.md): one print, a rail
        threaded from above onto the stock handle's strip, held by its shape
        (cap on the strip's top end, lip round its U-bend, spring-tongue
        pimples; no screws, nothing pierces the pane), two straight arms out
@@ -228,8 +228,8 @@
        link crank_handle, on the joint crank_pivot. Visuals: the CAD meshes
        e_handle_*.obj (door_link frame, metres, the +2.5 mm sim offset
        applied; generated once from the CAD and checked in, see
-       design_G.md), in blue-green: rail with the plate, arms with the core,
-       felt pad. Collisions: boxes (sim_changes.md 0a..0c; the rail follows
+       doorHandle/README.md), in blue-green: rail with the plate, arms with the core,
+       felt pad. Collisions: boxes (the rail follows
        its profile, see below), two arms, the plate. The rail runs from
        z 0.0822 to its cap, 2.5 mm above the strip's (the door mesh's) top.
        E was drawn on the real pane face (y 0.005); here everything is
@@ -249,10 +249,9 @@
   <visual name="handle_hardware_v">
     <geometry><mesh><uri>doorHandle/e_handle_hardware.obj</uri></mesh></geometry>
     <material><ambient>0.075 0.435 0.420 1</ambient><diffuse>0.075 0.435 0.420 1</diffuse></material></visual>
-  <!-- The rail's collision follows its plan profile (build_E.json
-       block_profile): the block inboard of the 45 deg front face, a 12 mm
+  <!-- The rail's collision follows its plan profile: the block inboard of the 45 deg front face, a 12 mm
        slab under that face, a filler below the slab and the lip round the
-       U-bend. sim_changes.md's single hull box fills the empty triangle
+       U-bend. A single hull box would fill the empty triangle
        outboard of the 45 deg face, where the open gripper's right finger
        reaches at the grasp: the planner rejected the grasp with it. -->
   <collision name="handle_block_c"><pose>-0.302975 0.02475 0.166445 0 0 0</pose>
@@ -297,8 +296,7 @@
          default pose) lies 10.5 mm into col_right_wall, col_front_right_bezel
          and col_top_front_header. self_collide is false, so Gazebo lets it
          pass. Past about 136 deg the model is not physical; the door demo
-         stops at 130 deg (design E's handle clearance to the frame,
-         research/door_gizmo/reviews/design_E.md 5). Fixing it means moving the hinge outward. -->
+         stops at 130 deg (the handle's clearance to the frame, from its CAD). Fixing it means moving the hinge outward. -->
     <limit>
       <lower>0.0</lower>
       <upper>3.14159</upper>
@@ -322,8 +320,8 @@
          own vertical axis on crank_pivot, so the gripper keeps its
          orientation while the door swings; the force goes through the rod
          and the arms to the door. Its collision is the only one on this link
-         (the planner's gripper exclusion is "printer:crank_handle"). Mass:
-         the printed bar (45 g, sim_changes.md 0b); inertia of its box (the
+         (the planner's gripper exclusion is "printer/crank_handle"). Mass:
+         the printed bar (45 g); inertia of its box (the
          bore not counted, about 1 % off). -->
     <link name="crank_handle">
       <pose relative_to="door_link">-0.454 0.0325 0.166445 0 0 0</pose>
@@ -356,7 +354,7 @@
           <velocity>10.0</velocity>
         </limit>
         <!-- G's bar on its printed core has about 0.018 N m of friction at
-             a 12 N pull (sim_changes.md 0b); left out so the bar turns
+             a 12 N pull; left out so the bar turns
              freely under the sim gripper's grip. -->
         <dynamics>
           <damping>0.002</damping>

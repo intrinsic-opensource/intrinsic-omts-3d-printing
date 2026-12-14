@@ -1,7 +1,0 @@
-# Bulky, regenerable outputs.
-*.gcode
-*.bgcode
-*.frd
-*.msh
-*.inp
-__pycache__/

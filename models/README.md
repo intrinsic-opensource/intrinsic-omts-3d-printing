@@ -45,9 +45,9 @@ not re-checked in the simulator for the `omts` cell or the reBot cell's
 default (unanchored) layout; the door-test layout welds the printer to the
 ground.
 
-**Handle.** Design G (`research/door_gizmo/reviews/design_G.md`: E rev 5 plus
+**Handle.** Design G (`printer/doorHandle/`, its README: the design plus
 an ArUco marker plate; simulation numbers in
-`research/door_gizmo/reviews/sim_changes.md` 0c..0a, 0, 3..5), one print: a
+the simulation numbers in `src/core/door.py`), one print: a
 rail threaded from above onto the stock handle's strip and held by its shape (a
 cap on the strip's top end, a lip round its U-bend, spring-tongue pimples; no
 screws), two straight 12 x 16 mm arms, a straight 40 x 16 x 140.9 mm bar
@@ -63,7 +63,7 @@ approach. Visuals are the CAD meshes
 `printer/doorHandle/e_handle_{block,arms,hardware,bar}.obj` (metres, door_link frame; the
 plate is in the block mesh, the "hardware" is the felt pad), generated once
 from the CAD and checked in (the generator is not in the repository; see
-`design_G.md`), in blue-green shades, plus the black and white ArUco tile on
+`printer/doorHandle/README.md`), in blue-green shades, plus the black and white ArUco tile on
 the plate; collisions are boxes (the rail as four boxes following its profile,
 two arms, the plate, the bar). E was drawn on the real pane face (y 0.005); the
 simulated pane's outer face is at y 0.0075, so the whole gizmo sits 2.5 mm
@@ -96,7 +96,7 @@ One+ (Gen 2).
 | `printer/heatbed.obj` | `accfc54`, as above (Blender 5.2.2 export) | `96fd9d6`, as above | Source not recorded: confirm the licence before redistributing. |
 | `printer/door.obj` | `09b0100`, Elias Bertinat, 2026-11-02, "feat: added door with hinge joint" (Blender 5.2.2 export) | none | Source not recorded: confirm the licence before redistributing. |
 | `printer/doorHandle/aruco_1.glb` | `d2131f8`, Elias Bertinat, 2026-11-19; regenerated in `2682a5d`, 2026-11-19, and for the 74 mm marker of design G, 2026-12-10 | none | Generated in this repository by `//models/printer_markers:make_markers` (OpenCV's ArUco `DICT_4X4_50`). |
-| `printer/doorHandle/e_handle_{block,arms,hardware,bar}.obj` | design G door handle, 2026-12-10 (not yet committed) | none | Generated once from this project's own CAD of the handle (`research/door_gizmo/reviews/design_G.md`); the generator is kept outside the repository. |
+| `printer/doorHandle/e_handle_{block,arms,hardware,bar}.obj` | design G door handle, 2026-12-10 (not yet committed) | none | Generated once from this project's own CAD of the handle (`printer/doorHandle/README.md`); the generator is kept outside the repository. |
 
 The `.obj` files replaced `printer/3d_printer.glb` (added in `fb4be74`,
 2026-10-23, removed in `accfc54`), whose source is not recorded either.

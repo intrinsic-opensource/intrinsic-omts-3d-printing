@@ -64,7 +64,7 @@ needs the `gz` CLI and `kubectl`. Its exit codes:
 | 5 | Gazebo's last door angle is below the target minus `TOL_DEG`, or was not recorded |
 
 The arm reads the ArUco marker on the door handle's plate and grips the
-handle's turning bar (design G, `research/door_gizmo/reviews/design_G.md`;
+handle's turning bar (design G, `models/printer/doorHandle/`;
 blue-green in the simulation, the marker black and white), which stands 0.10 m
 beyond the door's free edge, and pulls the door open in one blended JOINT
 motion. **Pull only, no lift:** the arm never pushes the bar towards the
@@ -178,13 +178,13 @@ gripper's side clearance at the grasp is small: 7.5 mm to the printer's wall
 with the old D handle (computed from the simulation's boxes, not re-run for
 G); design G's CAD check gives 14.9 mm to the handle's rail and arms, 17.7 mm
 to the marker plate and 39 mm to the frame at the closed door, and a grasp
-zone of +-10 mm sideways (`research/door_gizmo/reviews/design_G.md` G.2, 5):
+zone of +-10 mm sideways (design G):
 
 | # | Blocker | Status | Detail and what to do |
 | --- | --- | --- | --- |
 | 1 | Hand-eye calibration | Not done | The camera mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: a 0.5 deg error is 4.0 mm at the handle. Run the calibration (HANDOFF step 3d); `tools/calibration` is UR-specific by default and accepts up to 20 mm / 5 deg. |
-| 2 | Marker on the real handle | Not measured | The marker is on the handle's plate (design G), 0.18 m from the bar: its pose follows the printed gizmo (x +-1.0, y +-0.5, z +-0.6 mm on the door, label by hand +-0.5 mm and +-0.5 deg; design_G.md G.4). Recommended: a one-time calibration per printer (door closed: read the marker, close the gripper on the bar, store the marker-to-bar offset in the printer's profile; again after the gizmo is refitted). Not built. Print the label matte at the exact size (74 mm). |
-| 3 | Door and handle | Unchecked | The simulated handle is design G (`research/door_gizmo/reviews/design_G.md`), designed on the original Core One STEP and never printed or fitted; the real Core One+ (Gen 2) door and handle are not modelled (the simulation uses the original Core One meshes). The arm must only pull the bar (never push it towards the printer, never lift it). |
+| 2 | Marker on the real handle | Not measured | The marker is on the handle's plate (design G), 0.18 m from the bar: its pose follows the printed gizmo (x +-1.0, y +-0.5, z +-0.6 mm on the door, label by hand +-0.5 mm and +-0.5 deg; design G). Recommended: a one-time calibration per printer (door closed: read the marker, close the gripper on the bar, store the marker-to-bar offset in the printer's profile; again after the gizmo is refitted). Not built. Print the label matte at the exact size (74 mm). |
+| 3 | Door and handle | Unchecked | The simulated handle is design G (`models/printer/doorHandle/`), designed on the original Core One STEP and never printed or fitted; the real Core One+ (Gen 2) door and handle are not modelled (the simulation uses the original Core One meshes). The arm must only pull the bar (never push it towards the printer, never lift it). |
 | 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config; choose exposure and gain on the real cell. Glare on the marker fails every detection (0 of 120, code 2003): print matte. |
 | 5 | Driver facts | Unverified | The colour sensor's name (simulation: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if they are 0 and nothing undistorts, the error at the handle is 6.9 mm instead of 3.1); how stale a frame can be (settle the arm before capturing; 7 px of motion blur still gives 4.3 mm). |
 

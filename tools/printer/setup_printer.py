@@ -37,7 +37,7 @@ removing a printer:
       -- --address=localhost:17080
 
 The label goes on the door handle's marker plate (design G,
-research/door_gizmo/reviews/design_G.md G.4): the 100 mm plate fixes the
+`models/printer/doorHandle/README.md`): the 100 mm plate fixes the
 marker at 74 mm (default --marker_mm; the label with its white quiet zone is
 99.2 mm). The plate is the template: cut the label on its outer edge and
 stick it aligned to the plate's edges. Only check the printed black square

@@ -33,9 +33,8 @@ HINGE_IN_PRINTER: Vec = (0.174, 0.205, 0.279)
 # Hinge joint limits, radians.
 Q_LOWER = 0.0
 Q_UPPER = 3.14159
-# The door handle is design G (research/door_gizmo/reviews/design_G.md: E
-# rev 5 plus an ArUco marker plate; sim numbers from
-# research/door_gizmo/reviews/sim_changes.md 0c, 0b, 0a, 0 and 3..5), ONE
+# The door handle is design G (models/printer/doorHandle/README.md: E
+# rev 5 plus an ArUco marker plate; sim numbers from its CAD), ONE
 # print: a rail threaded from above onto the stock handle's strip and held
 # by its shape (a cap on the strip's top end, a lip round its U-bend, two
 # spring-tongue pimples; no screws, nothing pierces the pane), two straight
@@ -55,11 +54,11 @@ Q_UPPER = 3.14159
 # the stock flange's root with about 51 MPa; 30 N reaches the flange's
 # yield), and it must never lift the bar upward (the rail is held down only
 # by its weight and the pimples' friction, about 8..37 N, and would slide up
-# off the strip). design_E.md 1 and 4.3. The simulation cannot show either
+# off the strip). The simulation cannot show either
 # (a push or a lift costs nothing there); the behavior tree
 # (src/behaviors/open_door.py) only swings the door open, level. The marker
 # plate is a fragile 1 mm flag: nothing may brush or lean on it (the open
-# gripper passes 17.7 mm from it at the grasp, design_G.md G.2).
+# gripper passes 17.7 mm from it at the grasp).
 PANE_EDGE_X = -0.354  # the pane's free edge, door frame
 # E was drawn on the real pane's outer face, y 0.005 (as the door mesh); the
 # simulation's pane collision has its outer face at OUTER_FACE_Y (0.0075).
@@ -68,8 +67,8 @@ PANE_EDGE_X = -0.354  # the pane's free edge, door frame
 # E's CAD value plus E_SIM_OFFSET_Y.
 E_DESIGN_PANE_FACE_Y = 0.005
 E_SIM_OFFSET_Y = 0.0025  # = OUTER_FACE_Y - E_DESIGN_PANE_FACE_Y
-# Bar axis beyond the free edge (E keeps D's x -0.454; design_E.md 5 has
-# E's CAD check of the sim gripper's clearances).
+# Bar axis beyond the free edge (x -0.454, from the CAD check of the sim
+# gripper's clearances).
 HANDLE_STANDOFF_M = 0.10
 HANDLE_PLANE_Y = 0.030 + E_SIM_OFFSET_Y  # bar axis, in front of the pane
 # Bar centre height (E's z 166.445 mm), the nominal grasp; E allows a grasp
@@ -112,8 +111,8 @@ HANDLE_ARM_DZ_M = HANDLE_BAR_LENGTH_M / 2 + HANDLE_GAP_M + HANDLE_ARM_T_M / 2
 # block_profile) with four boxes: the block inboard of the 45 deg front face
 # (HANDLE_RAIL_SLOPE, outboard end to inboard end), a slab of
 # HANDLE_RAIL_SLOPE_T_M under that face, a filler under the slab, and the lip
-# (just outboard of the pane's edge). A single hull box (sim_changes.md
-# section 3) fills the empty triangle outboard of the 45 deg face, where the
+# (just outboard of the pane's edge). A single hull box
+# fills the empty triangle outboard of the 45 deg face, where the
 # open gripper's right finger reaches at the grasp; the planner rejected the
 # grasp with it. The block's flat underside stands HANDLE_BLOCK_PANE_GAP_M off
 # the pane's outer face (the felt pad bridges it).
@@ -175,7 +174,7 @@ MARKER_LABEL_T_M = 0.0002
 # (x right and y down in the image, z into the marker) seen from the viewer.
 _OUTER_ROT: Mat = ((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, -1.0, 0.0))
 # id -> (position in the door frame, rotation, columns = marker axes). The
-# marker is on the gizmo's plate (design_G.md G.4), centred on it, upright
+# marker is on the gizmo's plate, centred on it, upright
 # with the door closed; it moves with the door and is no longer on the
 # glass. It identifies the printer and gives the printer's pose as a whole.
 MARKERS: dict[int, tuple[Vec, Mat]] = {
@@ -189,9 +188,9 @@ MARKERS: dict[int, tuple[Vec, Mat]] = {
   ),
 }
 # The bar's grasp point (KNOB_POS) from the marker's centre, door frame: the
-# CAD offset (sim_changes.md 0c; to 0.01 mm), so the grasp can be computed
+# CAD offset (to 0.01 mm), so the grasp can be computed
 # from the detected marker alone. A one-time per-printer calibration of it
-# is recommended for a real cell (design_G.md G.6 item 5; not built).
+# is recommended for a real cell (not built).
 MARKER_TO_GRASP: Vec = tuple(KNOB_POS[i] - MARKERS[1][0][i] for i in range(3))
 
 

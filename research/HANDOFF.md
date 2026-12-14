@@ -2034,7 +2034,7 @@ zone, 5f.13):
 | # | Item | Status | Why it matters |
 | --- | --- | --- | --- |
 | 1 | Hand-eye calibration | Not done | The mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: 0.5 deg = 4.0 mm at the handle. Run the calibration (step 3d); `tools/calibration` is UR-specific by default. |
-| 2 | Marker on the real handle | Not measured | Since 5f.13 the marker is on the handle's plate, 0.18 m from the bar (it was on the glass, 0.36 m away: 1 deg of yaw = 5.9 mm at the handle). Its pose follows the printed gizmo and the hand-placed label (design_G.md G.4); a one-time calibration per printer is recommended (5f.13). Print it matte at the exact size (74 mm). |
+| 2 | Marker on the real handle | Not measured | Since 5f.13 the marker is on the handle's plate, 0.18 m from the bar (it was on the glass, 0.36 m away: 1 deg of yaw = 5.9 mm at the handle). Its pose follows the printed gizmo and the hand-placed label (`models/printer/doorHandle/README.md`); a one-time calibration per printer is recommended (5f.13). Print it matte at the exact size (74 mm). |
 | 3 | Door and handle | Unchecked | The simulated handle is design G (5f.13), never printed or fitted; the real door and handle are not checked. |
 | 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config, with exposure and gain chosen on the real cell; glare on the marker fails every detection (0/120, code 2003). |
 | 5 | Driver facts | Unverified | The colour sensor's name (sim: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if D = 0 and nothing undistorts, handle p95 6.9 mm against 3.1); frame staleness and latency (settle the arm before capturing). |
@@ -2124,9 +2124,9 @@ for it yet.
 
 The simulated D handle (purple arms, sphere corners, mounts) was replaced on
 2026-12-08 by design E (rev 2, then rev 3, each run in the simulator) and on
-2026-12-10 by **design G** (`research/door_gizmo/reviews/design_G.md`: E rev 5
+2026-12-10 by **design G** (`models/printer/doorHandle/`: E rev 5
 plus an ArUco marker plate; simulation numbers in
-`research/door_gizmo/reviews/sim_changes.md` 0c..0a, 0, 3..5). G is one print:
+the numbers in `src/core/door.py`). G is one print:
 a rail threaded from above onto the stock handle's strip and held by its shape
 (cap, lip round the U-bend, spring-tongue pimples; no screws), two straight
 arms, a straight bar printed in place round a 10 mm core, and a 100 x 100 x
@@ -2139,7 +2139,7 @@ printed or fitted; the door geometry is the original Core One STEP.
   (metres, door_link frame, the +2.5 mm sim offset applied; the plate is in
   the block mesh, the "hardware" is the felt pad), generated once from the
   CAD and checked in (the generator is not in the repository: a backup is in
-  `/home/berti/door_gizmo_generators_backup.tar.gz`), in blue-green, plus the
+  a local backup outside the repository), in blue-green, plus the
   black and white ArUco tile (`aruco_1.glb`, regenerated for 74 mm by
   `//models/printer_markers:make_markers`) on the plate. Collisions: the rail
   as four boxes following its profile (block, a 12 mm slab under its 45 deg
@@ -2147,7 +2147,7 @@ printed or fitted; the door geometry is the original Core One STEP.
   centre +-0.078245, the plate 0.100 x 0.001 x 0.100 at (-0.27695, 0.0400,
   0.20069), the bar 0.040 x 0.016 x 0.14089 on `crank_pivot`. Bar centre
   (-0.454, 0.0325, 0.166445); the gizmo runs from z 0.0822 to its cap, 2.5 mm
-  above the door's top. door_link 0.928 kg, bar 0.045 kg (sim_changes 0c,
+  above the door's top. door_link 0.928 kg, bar 0.045 kg (sim numbers,
   0b; the bar's inertia is its box's, about 1 % off the bored bar's).
 * **Marker:** id 1, **74 mm** (the plate holds its 99.2 mm label; an 80 mm
   marker's label is 107.2 mm), centre (-0.27695, 0.0407, 0.20069) in the
@@ -2178,7 +2178,7 @@ printed or fitted; the door geometry is the original Core One STEP.
   door's boxes. `LookPoseTest` (synthetic image at the primary pose): 19.6
   deg; p95 error at the grip point with 0.3 px corner noise 3.5 mm (10.3 mm
   with the pane marker, 0.36 m from the grip point).
-* **Deviations from sim_changes:** (1) E/G were drawn on the real pane face
+* **Deviations from the CAD numbers:** (1) E/G were drawn on the real pane face
   (y 0.005), the simulated pane collision's outer face is y 0.0075, so the
   whole gizmo sits 2.5 mm further out (`door.E_SIM_OFFSET_Y`; bar plane
   y 0.0325, marker y 0.0407). (2) The rail's collision follows its profile
@@ -2209,11 +2209,11 @@ printed or fitted; the door geometry is the original Core One STEP.
   the closed and the opened door, the handle in teal/aqua, the marker black
   and white.
 * **Not verified:** the `omts` cell with the new handle (shared printer
-  asset); the grasp-width check of sim_changes 5 (not built); the side
+  asset); the grasp-width check (not built); the side
   clearances of 5f.8 and 5f.11 (7.5 mm to the printer's wall) were measured
   for the D handle and not recomputed; the accuracy figures of 5f.11 other
   than the corner-noise one; anything on a real printer or arm.
-* **Consequences of the marker on the handle (design_G.md G.6):** built:
+* **Consequences of the marker on the handle (design G):** built:
   the marker pose and size in `door.py`, the config and the skill parameter
   (1, 3, 8), the marker-to-grasp offset as a tested constant (1), the
   re-tuned look poses (2), the setup tool's 74 mm default and calipers-only
