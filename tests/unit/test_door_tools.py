@@ -148,9 +148,9 @@ class OpenDoorRefusalTest(absltest.TestCase):
 class OpenDoorReportTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
-    self.door_cfg = load_app_config(_REBOT_CONFIG).door  # target 135
+    self.door_cfg = load_app_config(_REBOT_CONFIG).door  # target 130
     patcher = mock.patch.object(
-      open_door_bt.sync_door, "gazebo_door_deg", return_value=133.0
+      open_door_bt.sync_door, "gazebo_door_deg", return_value=129.0
     )
     self.gazebo = patcher.start()
     self.addCleanup(patcher.stop)
@@ -159,10 +159,10 @@ class OpenDoorReportTest(absltest.TestCase):
     return _quiet(open_door_bt.report, solution, self.door_cfg, ok, 2.0)
 
   def test_target_reached_within_the_tolerance(self):
-    code, out = self._report(_solution(True, 133.5))
+    code, out = self._report(_solution(True, 129.5))
     self.assertEqual(code, 0)
-    self.assertIn("Belief door angle: 133.5 deg (target 135)", out)
-    self.assertIn("Gazebo door angle (simulation oracle): 133.0 deg", out)
+    self.assertIn("Belief door angle: 129.5 deg (target 130)", out)
+    self.assertIn("Gazebo door angle (simulation oracle): 129.0 deg", out)
     self.assertIn("Result from Gazebo (measured)", out)
     self.assertNotIn("Belief not updated", out)
 

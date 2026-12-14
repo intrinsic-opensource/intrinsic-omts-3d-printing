@@ -1635,15 +1635,18 @@ existing unload cycle. Closing the door is out of scope. Plan and decisions
 **Status (2026-12-01, simulation only, real-printer behavior UNVERIFIED):** the
 door behavior is one behavior tree of installed skills (5f.9), run by
 `tools/printer/demo_open_door.sh`. The arm looks at one ArUco marker (id 1,
-80 mm) from its look pose, or from up to three fallback look poses when the
-marker is not located (5f.5), writes the measured printer pose, grips the
-light-blue bar of a purple D
-handle 0.10 m beyond the door's free edge, and swings the door to 135 deg in one
-blended JOINT motion (Gazebo 134.35 deg), with the printer at d = 0.80 anchored
-to `rebot_ground`. Handover to the unload cycle is not wired in. Open items and
+74 mm, on the door handle's marker plate since 2026-12-10; it was on the
+glass, 80 mm) from its look pose, or from up to three fallback look poses
+when the marker is not located (5f.5, re-tuned in 5f.13), writes the measured
+printer pose, grips the turning bar of the design G handle (5f.13; it
+replaced the D handle on 2026-12-08) 0.10 m beyond the door's free edge, and pulls the door to 130 deg
+in one blended JOINT motion (Gazebo 129.44 deg), with the printer at d = 0.80
+anchored to `rebot_ground`. The arm only ever pulls the bar (5f.13). Handover to the unload cycle is not wired in. Open items and
 the next steps: 5f.10; what a real camera still needs: 5f.11; the printer
 setup tool and the marker label: 5f.12. 5f.1-5f.6 are history: what they say about markers 2 and
-3, 50 mm tiles, the wrap grasp, the stepwise arc or printer drift is superseded.
+3, 50 mm tiles, the wrap grasp, the stepwise arc or printer drift is superseded;
+what 5f.4-5f.12 say about the marker on the glass (its pose, 80 mm, the look
+poses' incidences) is superseded by 5f.13 (the marker on the handle's plate).
 
 Section numbers changed on 2026-12-01 (old -> new): 5f.1-5f.3 unchanged,
 5f.5-5f.6 -> 5f.4, 5f.7 -> 5f.5, 5f.8-5f.10 -> 5f.6, 5f.11 -> 5f.7,
@@ -1737,7 +1740,10 @@ Section numbers changed on 2026-12-01 (old -> new): 5f.1-5f.3 unchanged,
   yaw first improves the printer's origin (19.5 -> 6.5 mm) but not the
   handle's grip point (10.5 -> 10.3 mm): the remaining yaw error moves the
   grip point, 0.36 m from the marker, by 6.4 mm per degree, and the open
-  gripper has 7.5 mm to the printer's wall at the grasp (5f.8).
+  gripper had 7.5 mm to the printer's wall at the grasp with the D handle
+  (5f.8; E rev 3's CAD check: 14.9 mm to its rail and arms, 39 mm to the
+  frame, grasp zone +-10 mm sideways; 15.1 mm from the open finger to the
+  rail's collision boxes offline, 5f.13).
   `test_detect_aruco_markers` (`LookPoseTest`) checks the error at the handle.
   Averaging 5 frames would gain only 0.2-0.6 mm (not implemented).
 * **Look poses (step 1 of the tree, 5f.9).** `door.look_joints` is tried
@@ -1912,11 +1918,11 @@ held.
   deploys, resets Gazebo and runs it (steps and flags:
   `tools/printer/README.md`).
 * **Committed numbers** (`door:` section of `configs/rebot/app_config.yaml`,
-  `AppConfig.door`, `None` for the other cells): target 135 deg, 45 waypoints
-  (3 deg apart; `DoorConfig` rejects steps above 10 deg, as the skill does),
-  fallbacks 115 (snaps to 114), 90 and 60 deg; grip depth
+  `AppConfig.door`, `None` for the other cells; since 5f.13): target 130 deg,
+  52 waypoints (2.5 deg apart; `DoorConfig` rejects steps above 10 deg, as the
+  skill does), fallbacks 115, 90 and 60 deg; grip depth
   0.015 m, approach offset 0.06 m, `RADIAL` orientation, pitch 0, joint
-  tightness 0.05 rad; marker id 1, 80 mm; frame prefix `door_arc`; one look
+  tightness 0.05 rad; marker id 1, 74 mm, on the handle's plate; frame prefix `door_arc`; one look
   pose plus 3 fallback look poses (for d = 0.80 only, 5f.5). Printer at
   d = 0.80 (5f.7); build flags `--//models/printer:door=closed
   --//models/printer:hinge=passive --//models/printer:layout=door_test`.
@@ -1976,7 +1982,10 @@ held.
   geometry against the real Core One+ Gen 2 door) will take some effort; not
   started.
 * Handover to the unload cycle: the marker-measured theta gate (>= 90 deg) and
-  the closed-door check before discovery (5f.5) are not built.
+  the closed-door check before discovery (5f.5) are not built. With the
+  marker on the handle's plate (5f.13) the gate cannot use it: beyond about
+  60-70 deg it is seen too obliquely and at 130 deg it faces sideways; it
+  needs another source (the arc, a second marker).
 * **The fallback swings leave the door in the outfeed path.** At 60 and
   90 deg the handle and pane stand in the outfeed transit path of PR #12
   (computed clearance at d = 0.5895: -0.4 cm at 90 deg, -2.1 cm at 60 deg;
@@ -1986,8 +1995,11 @@ held.
   cycle must not start with the door left at 60 or 90 deg.
 * Look poses: the 3 fallbacks are tuned for d = 0.80 and do not work at the
   default d = 0.5895 (5f.5); another printer distance needs its own poses.
-* Reaching 180 deg: the arm's reach ends near 145 deg with JOINT motion; a push
-  from the other side is the idea for the rest (and it needs the item above).
+* Reaching 180 deg: the arm's reach ends near 145 deg with JOINT motion. A push
+  from the other side was the idea for the rest; design E's pull-only rule
+  (5f.13) rules out pushing on the handle, so it would have to push the pane
+  itself, and the door must also pass the item above. E's own clearance
+  stops at 130 deg.
 * The door-test layout's stale `view` and `outfeed_transit` frames (5f.7), and
   the untested 0.675-0.76 overlap with the cell's range.
 * Re-run the `omts` cell (`omts_solution` + `omts_app`): the shared printer SDF
@@ -2015,13 +2027,15 @@ undistorts by default with the same K; the channel order does not matter
 here (grey is the mean of the channels).
 
 The blockers are outside the code. Each is worth 2-6 mm at the handle, where
-the open gripper has 7.5 mm of side clearance (5f.8):
+the open gripper had 7.5 mm of side clearance with the D handle (5f.8; with
+E rev 3, 14.9 mm to the handle in its CAD check and a +-10 mm sideways grasp
+zone, 5f.13):
 
 | # | Item | Status | Why it matters |
 | --- | --- | --- | --- |
 | 1 | Hand-eye calibration | Not done | The mount in `configs/rebot/orbbec_gemini.updates.pbtxt` is our own choice, not calibrated: 0.5 deg = 4.0 mm at the handle. Run the calibration (step 3d); `tools/calibration` is UR-specific by default. |
-| 2 | Marker on the real door | Not measured | 1 deg of yaw = 5.9 mm at the handle; a 79 mm instead of 80 mm tile = 5.0 mm; a 2 mm slide = 2.1 mm. Measure its pose on the door; print it matte at the exact size. |
-| 3 | Door and handle | Unchecked | The D handle is a simulation invention; the real door and handle are not checked. |
+| 2 | Marker on the real handle | Not measured | Since 5f.13 the marker is on the handle's plate, 0.18 m from the bar (it was on the glass, 0.36 m away: 1 deg of yaw = 5.9 mm at the handle). Its pose follows the printed gizmo and the hand-placed label (design_G.md G.4); a one-time calibration per printer is recommended (5f.13). Print it matte at the exact size (74 mm). |
+| 3 | Door and handle | Unchecked | The simulated handle is design G (5f.13), never printed or fitted; the real door and handle are not checked. |
 | 4 | Camera device config | Missing | The reBot cell reuses `configs/omts/gemini_device_config.textproto`: the upstream lab's camera serial (`device_id` `CPEB4630008M`) and a fixed exposure of 0.002 s. It needs its own config, with exposure and gain chosen on the real cell; glare on the marker fails every detection (0/120, code 2003). |
 | 5 | Driver facts | Unverified | The colour sensor's name (sim: `rgb`; read `camera.sensor_names`); whether `distortion_params` are non-zero (if D = 0 and nothing undistorts, handle p95 6.9 mm against 3.1); frame staleness and latency (settle the arm before capturing). |
 
@@ -2040,7 +2054,8 @@ address and PrusaLink login (password not echoed), checks it against the
 printer, saves a profile (`~/.config/omts/printers/<name>.json`, mode 0600),
 gives it a door marker id nobody else has (the lowest free one; a duplicate is
 refused) and writes the marker as a print-ready PDF (exact size, 100 mm scale
-bar). `list`, `remove` and `measure` manage the folder. (2) `bazel run
+bar; 74 mm by default since 5f.13, the label goes on the handle's marker
+plate, which is its cutting and alignment template). `list`, `remove` and `measure` manage the folder. (2) `bazel run
 //:rebot_solution -c opt [--repo_env=OMTS_PRINTERS_DIR=<folder>]` reads the
 folder **when it is built** (`bazel/printer_profiles.bzl`, a repository rule)
 and adds one PrusaLink service instance per profile, `printer_<name>`, each with
@@ -2063,8 +2078,9 @@ not in front of that printer) and opens the door, then remembers the job id on
 the blackboard. A failed unload remembers it too and is not retried (the
 operator looks). Then a pause, and again, until the operation is stopped
 (`--cycles` bounds it). The marker's pose in the printer frame is the one
-configured for the door's first marker, reused for every printer: put each
-marker at the same place on its door. `--report` prints what each printer's
+configured for the door's first marker, reused for every printer: each
+printer's handle carries its marker on the same plate (5f.13); swapping
+gizmos between printers swaps their ids, so label the gizmo too. `--report` prints what each printer's
 nodes did; `--stop` cancels a running watch (only this tool's, by tree name);
 Ctrl-C and SIGTERM cancel too. Killing the client any other way leaves the
 operation running in the executive.
@@ -2088,17 +2104,133 @@ computed from the job model (`read_job_model` exists; the gate is today
 SBL (they are the only way to keep the handled-job memory across passes). The
 cluster has no secret store: the passwords are in the solution's config, as the
 old flag did. Every printer's marker must sit where the first one is
-configured. A printer the arm cannot reach costs one look sequence per pass
+configured (on its handle's plate, 5f.13). A printer the arm cannot reach costs one look sequence per pass
 until its job is handled. No real printer was tried (login, default user
 `maker`, port 80, `https`), and no printed label.
 
-**Setup tool details.** Label: ArUco `DICT_4X4_50`, default 80 mm (20-90 mm
-allowed: a bigger one does not fit the page with its instructions on Letter),
-rasterized at 300 dpi and read by the repo's detector (id 1, side 79.93 mm,
-scale bar 99.99 mm). `measure` (or "finish now" at the end of setup) records
-the printed side; for a real printer it belongs in that cell's
-`door.marker_size_m` (the simulation config stays 0.080: `test_open_door_behavior`
-checks it), and nothing reads the profile for it yet.
+**Setup tool details.** Label: ArUco `DICT_4X4_50`, default 74 mm since 5f.13
+(the handle's 100 mm plate holds its 99.2 mm label; 20-90 mm allowed, which
+caps the marker's side: a bigger one does not fit the page with its
+instructions on Letter, and above 74.6 mm the tool notes that the label does
+not fit the plate), rasterized at 300 dpi and read by the repo's detector (id
+1, side 79.93 mm, scale bar 99.99 mm, checked at 80 mm). `measure` (or
+"finish now" at the end of setup) records the printed side, now only a
+calipers check (74.0 +- 0.3 mm: the plate fixes the size); for a real printer
+it belongs in that cell's `door.marker_size_m` (the simulation config stays
+0.074: `test_open_door_behavior` checks it), and nothing reads the profile
+for it yet.
+
+### 5f.13: the design G handle and the marker on its plate (2026-12-10; simulation only)
+
+The simulated D handle (purple arms, sphere corners, mounts) was replaced on
+2026-12-08 by design E (rev 2, then rev 3, each run in the simulator) and on
+2026-12-10 by **design G** (`research/door_gizmo/reviews/design_G.md`: E rev 5
+plus an ArUco marker plate; simulation numbers in
+`research/door_gizmo/reviews/sim_changes.md` 0c..0a, 0, 3..5). G is one print:
+a rail threaded from above onto the stock handle's strip and held by its shape
+(cap, lip round the U-bend, spring-tongue pimples; no screws), two straight
+arms, a straight bar printed in place round a 10 mm core, and a 100 x 100 x
+1 mm plate on the rail's front face that carries the door's ArUco marker.
+**The marker moved from the glass to the plate.** Nothing of G has been
+printed or fitted; the door geometry is the original Core One STEP.
+
+* **Model** (`models/printer/3d_printer.sdf`, `src/core/door.py`): visuals are
+  the CAD meshes `models/printer/e_handle_{block,arms,hardware,bar}.obj`
+  (metres, door_link frame, the +2.5 mm sim offset applied; the plate is in
+  the block mesh, the "hardware" is the felt pad), generated once from the
+  CAD and checked in (the generator is not in the repository: a backup is in
+  `/home/berti/door_gizmo_generators_backup.tar.gz`), in blue-green, plus the
+  black and white ArUco tile (`aruco_1.glb`, regenerated for 74 mm by
+  `//models/printer_markers:make_markers`) on the plate. Collisions: the rail
+  as four boxes following its profile (block, a 12 mm slab under its 45 deg
+  front face, a filler, the lip), two arms 0.119 x 0.016 x 0.012 at bar
+  centre +-0.078245, the plate 0.100 x 0.001 x 0.100 at (-0.27695, 0.0400,
+  0.20069), the bar 0.040 x 0.016 x 0.14089 on `crank_pivot`. Bar centre
+  (-0.454, 0.0325, 0.166445); the gizmo runs from z 0.0822 to its cap, 2.5 mm
+  above the door's top. door_link 0.928 kg, bar 0.045 kg (sim_changes 0c,
+  0b; the bar's inertia is its box's, about 1 % off the bored bar's).
+* **Marker:** id 1, **74 mm** (the plate holds its 99.2 mm label; an 80 mm
+  marker's label is 107.2 mm), centre (-0.27695, 0.0407, 0.20069) in the
+  door frame (the plate's front face + 0.2 mm of label), facing out, upright
+  with the door closed (`door.MARKERS`, frame `aruco_1`); config
+  `door.marker_size_m` 0.074 and `door.markers[0].position` [-0.10295,
+  0.2457, 0.47969] (printer frame, door closed). The old marker on the pane is
+  gone (one tile, one frame). The bar's grasp point from the marker's centre
+  is the CAD offset (-0.17705, -0.0082, -0.03424) m (`door.MARKER_TO_GRASP`,
+  tested); the tree still reads the grip from the printer model's
+  `handle_grip` frame after the printer pose is measured, which is the same
+  point.
+* **The bar is straight:** visual and collision not turned in its link; the
+  closed-door world updates start `crank_pivot` at 1.0999 rad (63.0 deg, the
+  radial approach's angle), so the fingers close across the 16 mm side.
+  Approach azimuth -27.0 deg (door-test layout).
+* **Look poses** (`door.look_joints`, `door.look_joints_fallbacks`): the
+  marker moved 187 mm towards the free edge, 21 mm higher and 33 mm closer.
+  Offline (the reBot FK, the camera mount of the cell, the door-test layout;
+  scratch scripts, not committed): the primary pose still sees it, 0.40 m
+  away at 19.7 deg incidence, 118 px, 186 px from the image edge (13.6..28
+  deg with the printer 3 cm and 3 deg off), rays clear of the arms, bar and
+  gripper; the old fallbacks F1 and F2 lost it off the image. The three
+  fallbacks were re-tuned (Nelder-Mead over the joints: the old poses'
+  viewpoints about the marker, 0.34 m away, marker centred, joints >= 0.3 rad
+  from their limits): 26.7, 29.6, 25.3 deg, about 123 px, 16..42 deg with the
+  printer 3 cm and 3 deg off, the arm 28 cm or more from the printer's and
+  door's boxes. `LookPoseTest` (synthetic image at the primary pose): 19.6
+  deg; p95 error at the grip point with 0.3 px corner noise 3.5 mm (10.3 mm
+  with the pane marker, 0.36 m from the grip point).
+* **Deviations from sim_changes:** (1) E/G were drawn on the real pane face
+  (y 0.005), the simulated pane collision's outer face is y 0.0075, so the
+  whole gizmo sits 2.5 mm further out (`door.E_SIM_OFFSET_Y`; bar plane
+  y 0.0325, marker y 0.0407). (2) The rail's collision follows its profile
+  instead of one hull box: with the hull, the first rev 3 run failed at the
+  grasp (`move_robot` 10201, `gripper.gripper_right` against
+  `printer.door_link`; the open right finger was 2.5 mm inside the hull,
+  15.1 mm from the profile boxes offline, 14.85 mm in E's CAD check). The
+  hinge pin (section 1) and the pane changes (section 2) are not applied.
+* **Config:** `door.target_deg` 130, 52 waypoints (2.5 deg), fallbacks 115,
+  90 and 60 deg. Setup tool: default marker 74 mm (5f.12).
+* **Pull only, no lift:** the arm only ever pulls the bar; it never pushes it
+  towards the printer, never lifts it, never brushes the plate and never
+  closes the door. The tree keeps to it (opening arc about the vertical hinge
+  axis, level grasp and back-offs with `pitch_deg` 0, back-offs along tool
+  -Z; `src/behaviors/open_door.py`,
+  `test_opening_pulls_the_bar_away_from_the_printer`). Not modelled: the push
+  or lift damage, the ~30 N force limit.
+* **Verified in simulation (2026-12-10):** `demo_open_door.sh 130`: exit 0,
+  Gazebo door 129.31 deg, belief 129.5 deg, printer base moved 0.0 mm; the
+  marker on the plate was found from the **primary look pose** on the first
+  try (skill log: incidence 19.6 deg, ippe ratio 129, side 117 px,
+  reprojection 0.03 px; printer at (0.8033, -0.0077), yaw 89.8 deg, true
+  (0.800, -0.0064), 90); the bar turned to -79.9 deg on `crank_pivot` (from
+  its 63 deg rest) during the pull. Each re-tuned fallback, run alone as the
+  only look pose after a reset (target 10 deg): found the marker (26.6, 29.5,
+  25.3 deg incidence, 123-125 px; printer within 2.1 mm and 0.1 deg) and the
+  door reached 10 deg. Gazebo GUI screenshots: the gizmo, plate and tile on
+  the closed and the opened door, the handle in teal/aqua, the marker black
+  and white.
+* **Not verified:** the `omts` cell with the new handle (shared printer
+  asset); the grasp-width check of sim_changes 5 (not built); the side
+  clearances of 5f.8 and 5f.11 (7.5 mm to the printer's wall) were measured
+  for the D handle and not recomputed; the accuracy figures of 5f.11 other
+  than the corner-noise one; anything on a real printer or arm.
+* **Consequences of the marker on the handle (design_G.md G.6):** built:
+  the marker pose and size in `door.py`, the config and the skill parameter
+  (1, 3, 8), the marker-to-grasp offset as a tested constant (1), the
+  re-tuned look poses (2), the setup tool's 74 mm default and calipers-only
+  check (3), the old pane marker removed (9c), the masses (9a), the plate's
+  collision and the "do not brush the plate" rule (9b). Documented only: per
+  printer ids and gizmo swaps (4); **a one-time calibration per printer**
+  (door closed: read the marker, close the gripper on the bar, store the
+  marker-to-bar offset in the printer's profile; again after the gizmo is
+  refitted) (5, not built); matte label, quiet zone (6); read the marker
+  with the door closed only, track the door by the arc (7: the tree already
+  does); the detector has no depth or search-region limits to adjust (8).
+  Not applicable in the simulation: 9d (the printer's own camera view), 9e
+  (magnets), 9f (cleaning), 9g (heat). Also found: the handover gate of 5f.10
+  ("marker-measured theta >= 90 deg") cannot read the door angle from this
+  marker beyond about 60-70 deg (G.6 item 7); it needs another source (the
+  arc, or a second marker); and `watch_printers_bt` reuses the first
+  marker's pose for every printer, which G makes true by construction.
 
 ## 6. Findings
 

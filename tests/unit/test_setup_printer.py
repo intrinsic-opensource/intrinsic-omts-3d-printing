@@ -40,7 +40,7 @@ def _args(**overrides):
     password="pw",
     password_env=None,
     marker_id=None,
-    marker_mm=80.0,
+    marker_mm=74.0,
     paper="a4",
     out_dir="",
     address="localhost:17080",
@@ -59,7 +59,7 @@ def _profile(**overrides):
     username="maker",
     password="pw",
     marker_id=1,
-    nominal_mm=80.0,
+    nominal_mm=74.0,
     measured_mm=None,
     created="2026-01-01T00:00:00+00:00",
   )
@@ -103,9 +103,19 @@ class UrlAndNameTest(absltest.TestCase):
   def test_marker_limits(self):
     sp.validate_marker(1, 50.0)
     sp.validate_marker(1, 90.0)
-    for marker_id, size in ((-1, 80), (50, 80), (1, 10), (1, 90.5), (1, 500)):
+    for marker_id, size in ((-1, 74), (50, 74), (1, 10), (1, 90.5), (1, 500)):
       with self.assertRaises(sp.SetupError):
         sp.validate_marker(marker_id, size)
+
+  def test_the_default_marker_fits_the_handle_plate(self):
+    # Design G's 100 mm plate: the 74 mm marker's label (quiet zone 0.17 of
+    # the side on each edge) is 99.2 mm; an 80 mm one's (107.2) is too big.
+    self.assertEqual(sp.DEFAULT_MARKER_MM, 74.0)
+    label = sp.DEFAULT_MARKER_MM * (1 + 2 * sp.QUIET)
+    self.assertAlmostEqual(label, 99.16)
+    self.assertLessEqual(label, sp.PLATE_MM)
+    self.assertGreater(80.0 * (1 + 2 * sp.QUIET), sp.PLATE_MM)
+    self.assertBetween(sp.PLATE_FIT_MM, 74.0, 75.0)
 
 
 class DeployCommandTest(absltest.TestCase):
@@ -234,7 +244,7 @@ class LabelTest(absltest.TestCase):
       self.assertEqual(pdf[off : off + 8], b"%d 0 obj\n" % i, i)
 
   def test_black_square_and_ruler_have_the_stated_size(self):
-    for size in (50.0, 80.0):
+    for size in (50.0, 74.0, 80.0):
       for paper in ("a4", "letter"):
         stream = self._stream(sp.render_label(_profile(nominal_mm=size), paper))
         geo = sp.label_geometry(size, paper)
@@ -259,7 +269,7 @@ class LabelTest(absltest.TestCase):
 
   def test_white_cells_reproduce_the_marker(self):
     for marker_id in (0, 1, 7, 49):
-      size = 80.0
+      size = 74.0
       stream = self._stream(
         sp.render_label(_profile(marker_id=marker_id, nominal_mm=size))
       )
@@ -332,6 +342,12 @@ class RunSetupTest(absltest.TestCase):
     )
     return sp.run_setup(args, out=self.lines.append)
 
+  def test_a_marker_too_big_for_the_plate_is_noted(self):
+    with mock.patch.object(sp, "check_login", return_value="IDLE"):
+      self.assertEqual(self._run(marker_mm=80.0), 0)
+    said = "\n".join(self.lines)
+    self.assertIn("107.2 mm: it does not fit the handle's 100 mm", said)
+
   def test_writes_profile_and_label_and_prints_the_deploy_command(self):
     with mock.patch.object(sp, "check_login", return_value="IDLE"):
       self.assertEqual(self._run(), 0)
@@ -343,7 +359,10 @@ class RunSetupTest(absltest.TestCase):
     self.assertEqual(profile.url, "http://192.168.1.50")
     self.assertEqual((profile.instance, profile.marker_id), ("printer_lab", 1))
     self.assertIsNone(profile.measured_mm)
+    self.assertEqual(profile.nominal_mm, 74.0)
     said = "\n".join(self.lines)
+    self.assertIn("handle's plate", said)
+    self.assertNotIn("does not fit", said)
     self.assertIn("--repo_env=OMTS_PRINTERS_DIR=", said)
     self.assertNotIn("password=", said)
     self.assertNotIn("--//:printer_", said)
@@ -425,13 +444,13 @@ class RunSetupTest(absltest.TestCase):
     return sp.load_profile(self.tmp / "profiles", "lab")
 
   def test_finish_now_records_the_measurement(self):
-    profile = self._finish_now("y", "79.6")
-    self.assertEqual(profile.measured_mm, 79.6)
-    self.assertIn("door.marker_size_m: 0.0796", "\n".join(self.lines))
+    profile = self._finish_now("y", "73.9")
+    self.assertEqual(profile.measured_mm, 73.9)
+    self.assertIn("door.marker_size_m: 0.0739", "\n".join(self.lines))
 
   def test_finish_now_asks_again_on_a_bad_value(self):
-    profile = self._finish_now("y", "abc", "500", "79.9")
-    self.assertEqual(profile.measured_mm, 79.9)
+    profile = self._finish_now("y", "abc", "500", "73.8")
+    self.assertEqual(profile.measured_mm, 73.8)
     said = "\n".join(self.lines)
     self.assertIn("'abc' is not a number", said)
     self.assertIn("measure the black square", said)
@@ -472,21 +491,23 @@ class MeasureTest(absltest.TestCase):
     return sp.run_measure(args, out=self.lines.append)
 
   def test_records_and_prints_the_config_line(self):
-    self._measure(79.6)
-    self.assertEqual(sp.load_profile(self.tmp, "lab").measured_mm, 79.6)
+    self._measure(73.9)
+    self.assertEqual(sp.load_profile(self.tmp, "lab").measured_mm, 73.9)
     said = "\n".join(self.lines)
-    self.assertIn("door.marker_size_m: 0.0796", said)
+    self.assertIn("door.marker_size_m: 0.0739", said)
+    self.assertIn("at 0.074", said)
     self.assertIn("REAL printer", said)
     self.assertIn("test_open_door_behavior", said)
     self.assertNotIn("WARNING", said)
 
   def test_warns_when_the_print_is_off(self):
-    self._measure(76.0)
+    self._measure(71.5)
     self.assertIn("WARNING", "\n".join(self.lines))
 
   def test_rejects_a_wrong_thing_measured(self):
+    # The whole label (99.2 mm) instead of the black square.
     with self.assertRaises(sp.SetupError):
-      self._measure(107.2)
+      self._measure(99.2)
     self.assertIsNone(sp.load_profile(self.tmp, "lab").measured_mm)
 
 

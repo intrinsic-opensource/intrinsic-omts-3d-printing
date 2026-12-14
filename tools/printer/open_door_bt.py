@@ -92,7 +92,7 @@ EXIT_SETUP_FAILED = 6
 
 # Upper bounds of the tolerances: a closed door is within a few degrees of 0,
 # and a reach tolerance much wider than the gaps between the fallback arcs
-# (114, 90, 60 deg) would count a fallback as the target.
+# (115, 90, 60 deg) would count a fallback as the target.
 MAX_CLOSED_TOL_DEG = 5.0
 MAX_REACH_TOL_DEG = 20.0
 

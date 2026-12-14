@@ -19,6 +19,7 @@ door.py's and the SDF's comments from that geometry, not from door.py's own
 constants.
 """
 
+import colorsys
 import json
 import math
 import pathlib
@@ -30,13 +31,15 @@ from absl.testing import absltest
 
 from src.core import door
 
-_SDF = pathlib.Path("models/printer/3d_printer.sdf")
-_DOOR_OBJ = pathlib.Path("models/printer/door.obj")
+_MODELS = pathlib.Path("models/printer")
+_SDF = _MODELS / "3d_printer.sdf"
+_DOOR_OBJ = _MODELS / "door.obj"
 _TILE_GLB = pathlib.Path("models/printer/aruco_1.glb")
 _GRIPPER_GLB = pathlib.Path(
   "models/rebot_b601_rs_gripper/gripper_end_collision.glb"
 )
 _DOOR_TEST = pathlib.Path("configs/rebot/printer_door_test.updates.pbtxt")
+_DOOR_CLOSED = pathlib.Path("configs/rebot/printer_door_closed.updates.pbtxt")
 
 
 def _model() -> ET.Element:
@@ -169,9 +172,15 @@ class DoorModelTest(absltest.TestCase):
     )
     self.assertAlmostEqual(det, 1.0)
 
-  def test_there_is_one_big_marker_that_looks_out(self):
+  def test_there_is_one_marker_that_fits_the_plate_and_looks_out(self):
     self.assertEqual(list(door.MARKERS), [1])
-    self.assertGreaterEqual(door.MARKER_SIZE_M, 0.08)
+    # design G: a 74 mm marker, its label (with the white quiet zone) fits
+    # the 100 mm plate; an 80 mm marker's would not
+    self.assertEqual(door.MARKER_SIZE_M, 0.074)
+    label = door.MARKER_SIZE_M * (1 + 2 * door.MARKER_QUIET)
+    for lo, hi in (door.MARKER_PLATE_X, door.MARKER_PLATE_Z):
+      self.assertLessEqual(label, hi - lo)
+      self.assertGreater(0.080 * (1 + 2 * door.MARKER_QUIET), hi - lo)
     # Marker z axis points into the marker: -y_printer for the outer face.
     _, rot1 = door.marker_in_printer(1, 0.0)
     self.assertAlmostEqual(rot1[1][2], -1.0)
@@ -182,6 +191,17 @@ class DoorModelTest(absltest.TestCase):
     for i in range(3):
       for j in range(3):
         self.assertAlmostEqual(m[i][j], rot[i][j], places=9)
+
+  def test_opening_pulls_the_bar_away_from_the_printer(self):
+    # Pull only (door.py): opening the door (theta up, the arc the tree
+    # generates) moves the bar out of the printer's front, +y, from the
+    # first degree on (its y peaks near 86 deg, where the motion turns
+    # sideways); the arm never has to push it towards the printer.
+    prev = door.knob_in_printer(0.0)[1]
+    for theta in (0.5, 1.0, 5.0, 30.0, 60.0, 85.0):
+      y = door.knob_in_printer(theta)[1]
+      self.assertGreater(y, prev, f"theta {theta}")
+      prev = y
 
 
 class SdfHingeTest(absltest.TestCase):
@@ -206,7 +226,7 @@ class SdfHingeTest(absltest.TestCase):
 
   def test_door_py_matches_the_sdf_kinematics(self):
     # Pins door_link's pose, the axis and its sign against point_in_printer.
-    pts = [(-0.354, 0.005, 0.0), (0.0, 0.0, 0.0), (-0.454, 0.016, 0.175)]
+    pts = [(-0.354, 0.005, 0.0), (0.0, 0.0, 0.0), door.KNOB_POS]
     for theta in (0.0, 30.0, 90.0, 135.0, 180.0):
       f = _door_to_printer(door.theta_to_q(theta))
       for p in pts:
@@ -312,113 +332,235 @@ class SdfHandleTest(absltest.TestCase):
     bar_c = _by_name(self.crank, "collision", "bar_c")
     bar_v = _by_name(self.crank, "visual", "bar_v")
     size = _floats(bar_c, "geometry/box/size")
-    self.assertEqual(_floats(bar_v, "geometry/box/size"), size)
-    self.assertEqual(_pose(bar_v), _pose(bar_c))
+    # a straight bar: neither is turned in the link (the joint turns it)
+    self.assertEqual(_pose(bar_v), [0.0] * 6)
+    self.assertEqual(_pose(bar_c), [0.0] * 6)
     self.assertAlmostEqual(size[0], door.HANDLE_BAR_LONG_M)
     self.assertAlmostEqual(size[1], door.HANDLE_BAR_THIN_M)
     self.assertAlmostEqual(size[2], door.HANDLE_BAR_LENGTH_M)
     self.assertGreater(size[0], size[1])
-    self.assertAlmostEqual(_pose(bar_c)[5], door.HANDLE_BAR_YAW_RAD)
+    # the visual is E's straight bar mesh in the bar's own frame: the box
+    lo, hi = _obj_bounds(_MODELS / bar_v.find("geometry/mesh/uri").text)
+    for i in range(3):
+      self.assertAlmostEqual(lo[i], -size[i] / 2, places=6)
+      self.assertAlmostEqual(hi[i], size[i] / 2, places=6)
 
-  def test_corners_cap_the_bar(self):
-    half_bar = (
-      _floats(_by_name(self.crank, "collision", "bar_c"), "geometry/box/size")[
-        2
-      ]
-      / 2
+  def test_handle_is_design_e_moved_onto_the_sim_pane(self):
+    # G's CAD (research/door_gizmo/cad/E_final/out/build_E.json): bar
+    # centre (-454, 30, 166.445) mm, 140.89 long, drawn on the real pane
+    # face y 5 mm; here 2.5 mm further out, onto the simulated pane's face.
+    self.assertAlmostEqual(
+      door.E_SIM_OFFSET_Y,
+      door.OUTER_FACE_Y - door.E_DESIGN_PANE_FACE_Y,
+      places=12,
     )
+    self.assertAlmostEqual(door.E_SIM_OFFSET_Y, self.face_y - 0.005)
+    want = (-0.454, 0.030 + door.E_SIM_OFFSET_Y, 0.166445)
+    # design G: the bar's grasp point from the marker's centre, the CAD
+    # offset (sim_changes.md 0c)
+    for a, b in zip(
+      door.MARKER_TO_GRASP, (-0.17705, -0.0082, -0.03424), strict=True
+    ):
+      self.assertAlmostEqual(a, b, delta=1e-5)
+    for a, b in zip(self.crank_pose[:3], want, strict=True):
+      self.assertAlmostEqual(a, b, places=9)
+    self.assertAlmostEqual(door.HANDLE_BAR_LENGTH_M, 0.14089)
+    self.assertAlmostEqual(door.HANDLE_GAP_M, 0.0018)
+    self.assertAlmostEqual(door.HANDLE_ARM_DZ_M, 0.078245, places=9)
+
+  def _arm(self, side):
+    return _box(self._geom("collision", f"handle_arm_{side}_c"))
+
+  def _block(self):
+    return _box(self._geom("collision", "handle_block_c"))
+
+  def _lip(self):
+    return _box(self._geom("collision", "handle_lip_c"))
+
+  def test_arms_cap_the_bar(self):
+    half_bar = door.HANDLE_BAR_LENGTH_M / 2
     zs = []
     for side in ("top", "bottom"):
-      sphere = self._geom("collision", f"handle_corner_{side}_c")
-      p = _pose(sphere)
-      r = float(sphere.find("geometry/sphere/radius").text)
-      self.assertAlmostEqual(r, door.CORNER_RADIUS_M)
-      self.assertAlmostEqual(p[0], self.crank_pose[0], places=9)
-      self.assertAlmostEqual(p[1], self.crank_pose[1], places=9)
-      dz = abs(p[2] - self.crank_pose[2])
+      c, h = self._arm(side)
+      self.assertAlmostEqual(2 * h[2], door.HANDLE_ARM_T_M, places=9)
+      dz = abs(c[2] - self.crank_pose[2])
       self.assertAlmostEqual(dz, door.HANDLE_ARM_DZ_M, places=9)
-      # the bar ends just short of the sphere: it turns without touching
-      gap = dz - r - half_bar
+      # the bar ends a thrust washer and some play short of the arm: it
+      # turns without touching
+      gap = dz - h[2] - half_bar
       self.assertAlmostEqual(gap, door.HANDLE_GAP_M, places=9)
       self.assertGreater(gap, 0.0)
-      zs.append(p[2])
+      # straight arms, no corners: they run past the bar axis to their end
+      self.assertAlmostEqual(c[0] - h[0], door.HANDLE_ARM_X_END, places=9)
+      self.assertLess(c[0] - h[0], self.crank_pose[0])
+      # the axle is centred in the arms' 12 mm depth
+      self.assertAlmostEqual(c[1] - h[1], door.HANDLE_ARM_Y[0], places=9)
+      self.assertAlmostEqual(c[1] + h[1], door.HANDLE_ARM_Y[1], places=9)
+      self.assertAlmostEqual(c[1], self.crank_pose[1], places=9)
+      zs.append(c[2])
     self.assertGreater(zs[0], self.crank_pose[2])
     self.assertLess(zs[1], self.crank_pose[2])
 
-  def test_arms_run_from_the_mounts_to_the_corners(self):
-    for side in ("top", "bottom"):
-      arm = self._geom("collision", f"handle_arm_{side}_c")
-      p = _pose(arm)
-      # a cylinder turned onto the door's x axis
-      self.assertAlmostEqual(p[4], math.pi / 2, places=5)
-      self.assertAlmostEqual(p[3], 0.0)
-      self.assertAlmostEqual(p[5], 0.0)
-      half = float(arm.find("geometry/cylinder/length").text) / 2
-      corner = _pose(self._geom("collision", f"handle_corner_{side}_c"))
-      self.assertAlmostEqual(p[0] - half, corner[0], places=9)
-      self.assertAlmostEqual(p[1], corner[1], places=9)
-      self.assertAlmostEqual(p[2], corner[2], places=9)
-      mc, mh = _box(self._geom("collision", f"handle_mount_{side}_c"))
-      # the arm ends inside its mount; the mount spans the free edge and
-      # bridges from the pane's outer face to the arm
-      self.assertTrue(mc[0] - mh[0] <= p[0] + half <= mc[0] + mh[0])
-      self.assertTrue(mc[0] - mh[0] <= self.edge_x <= mc[0] + mh[0])
-      self.assertLessEqual(mc[1] - mh[1], self.face_y)
-      self.assertGreaterEqual(mc[1] + mh[1], p[1])
-      self.assertAlmostEqual(mc[2], p[2], places=9)
+  def test_rail_collision_follows_its_profile(self):
+    bc, bh = self._block()
+    # the block's flat underside stands 1.5 mm off the pane's outer face
+    # (the felt pad bridges it); inboard of the 45 deg front face
+    floor = self.face_y + door.HANDLE_BLOCK_PANE_GAP_M
+    self.assertAlmostEqual(bc[1] - bh[1], floor, places=9)
+    self.assertAlmostEqual(bc[1] + bh[1], door.HANDLE_ARM_Y[1], places=9)
+    (x0, y0), (x1, y1) = door.HANDLE_RAIL_SLOPE
+    self.assertAlmostEqual(bc[0] - bh[0], x1, places=9)
+    self.assertAlmostEqual(bc[0] + bh[0], door.HANDLE_BLOCK_X[1], places=9)
+    self.assertAlmostEqual(bc[2] - bh[2], door.HANDLE_BLOCK_Z[0], places=9)
+    self.assertAlmostEqual(bc[2] + bh[2], door.HANDLE_BLOCK_Z[1], places=9)
+    self.assertAlmostEqual(bc[2], door.HANDLE_GRIP_Z, places=5)
+    self.assertAlmostEqual(y1, bc[1] + bh[1], places=9)
+    # the slab: its outer face is the 45 deg front face
+    slab = self._geom("collision", "handle_slope_c")
+    p = _pose(slab)
+    length, t, height = _floats(slab, "geometry/box/size")
+    self.assertAlmostEqual(t, door.HANDLE_RAIL_SLOPE_T_M)
+    self.assertAlmostEqual(height, 2 * bh[2])
+    self.assertAlmostEqual(p[2], bc[2])
+    self.assertAlmostEqual(p[5], math.radians(45), delta=math.radians(0.1))
+    u = (math.cos(p[5]), math.sin(p[5]))
+    n = (math.sin(p[5]), -math.cos(p[5]))  # into the rail: +x, -y
+    for sign, want in ((-1, (x0, y0)), (1, (x1, y1))):
+      corner = [
+        p[i] - n[i] * t / 2 + sign * u[i] * length / 2 for i in range(2)
+      ]
+      for a, b in zip(corner, want, strict=True):
+        self.assertAlmostEqual(a, b, delta=5e-5)
+    # the filler: under the slab, on the floor, up to the block
+    fc, fh = _box(self._geom("collision", "handle_fill_c"))
+    self.assertAlmostEqual(fc[1] - fh[1], floor, places=9)
+    self.assertAlmostEqual(fc[0] + fh[0], x1, places=9)
+    slope_y = y0 + (fc[0] - fh[0] - x0) * (y1 - y0) / (x1 - x0)
+    self.assertLessEqual(fc[1] + fh[1], slope_y)  # it stays inside the rail
+    self.assertEqual((fc[2], fh[2]), (bc[2], bh[2]))
+    # the lip round the U-bend: under the slab's outboard end, outboard of
+    # the pane's edge, wrapping it (x -0.3566 on the real door)
+    lc, lh = self._lip()
+    self.assertAlmostEqual(lc[0] - lh[0], door.HANDLE_LIP_X[0], places=9)
+    self.assertAlmostEqual(lc[0] + lh[0], door.HANDLE_LIP_X[1], places=9)
+    self.assertAlmostEqual(lc[1] - lh[1], door.HANDLE_LIP_Y[0], places=9)
+    self.assertAlmostEqual(lc[1] + lh[1], door.HANDLE_LIP_Y[1], places=9)
+    self.assertAlmostEqual(lc[0] - lh[0], door.HANDLE_BLOCK_X[0], places=9)
+    self.assertAlmostEqual(lc[1] + lh[1], floor, places=9)
+    self.assertLessEqual(lc[0] + lh[0], self.edge_x + 1e-9)
+    self.assertLess(abs(lc[0] - lh[0] - self.edge_x), 0.006)
+    self.assertEqual((lc[2], lh[2]), (bc[2], bh[2]))
 
-  def test_handle_visuals_match_collisions(self):
-    names = [
-      v.get("name")[: -len("_v")]
+  def test_arms_run_from_the_bar_into_the_rail(self):
+    bc, bh = self._block()
+    for side in ("top", "bottom"):
+      c, h = self._arm(side)
+      # each arm ends inside the rail (in its 45 deg front)
+      x_in = c[0] + h[0]
+      self.assertTrue(
+        door.HANDLE_BLOCK_X[0] < x_in < door.HANDLE_BLOCK_X[1], side
+      )
+      # the arms' outer faces are the rail's top and bottom, their front
+      # face its front
+      self.assertAlmostEqual(abs(c[2] - bc[2]) + h[2], bh[2], places=5)
+      self.assertAlmostEqual(c[1] + h[1], bc[1] + bh[1], places=9)
+
+  def test_handle_visuals_are_e_meshes_in_blue_green(self):
+    names = sorted(
+      v.get("name")
       for v in self.door_link.findall("visual")
       if v.get("name").startswith("handle_")
-    ]
-    self.assertLen(names, 6)
-    colours = set()
-    for n in names:
-      vis = self._geom("visual", f"{n}_v")
-      col = self._geom("collision", f"{n}_c")
-      self.assertEqual(_pose(vis), _pose(col), n)
-      self.assertEqual(
-        ET.tostring(vis.find("geometry")).strip(),
-        ET.tostring(col.find("geometry")).strip(),
-        n,
-      )
-      colours.add(vis.find("material/ambient").text)
-    # the arms, corners and mounts share one colour; the turning bar differs
-    self.assertLen(colours, 1)
-    bar = _by_name(self.crank, "visual", "bar_v").find("material/ambient").text
-    self.assertNotIn(bar, colours)
-
-  def test_handle_stays_below_the_door_mesh_top(self):
-    vis = _pose(self._geom("visual", "door_visual"))
-    top = (
-      max(
-        float(line.split()[3])
-        for line in _DOOR_OBJ.read_text().splitlines()
-        if line.startswith("v ")
-      )
-      + vis[2]
     )
-    corner = self._geom("collision", "handle_corner_top_c")
-    r = float(corner.find("geometry/sphere/radius").text)
-    self.assertLess(_pose(corner)[2] + r, top)
+    self.assertEqual(
+      names, ["handle_arms_v", "handle_block_v", "handle_hardware_v"]
+    )
+    visuals = [self._geom("visual", n) for n in names]
+    visuals.append(_by_name(self.crank, "visual", "bar_v"))
+    colours = set()
+    for vis in visuals:
+      self.assertTrue(
+        vis.find("geometry/mesh/uri").text.startswith("e_handle_")
+      )
+      ambient = vis.find("material/ambient").text
+      self.assertEqual(ambient, vis.find("material/diffuse").text)
+      r, g, b, a = (float(v) for v in ambient.split())
+      self.assertEqual(a, 1.0)
+      hue, _, sat = colorsys.rgb_to_hls(r, g, b)
+      # blue-green (teal, cyan, aquamarine): hue 160..200 deg, saturated
+      self.assertTrue(160 <= hue * 360 <= 200, vis.get("name"))
+      self.assertGreater(sat, 0.3, vis.get("name"))
+      colours.add(ambient)
+    # block, arms, hardware and the turning bar each have their own shade
+    self.assertLen(colours, 4)
 
-  def test_open_gripper_body_fits_between_the_corners(self):
+  def _mesh_bounds(self, name):
+    vis = self._geom("visual", name)
+    self.assertEqual(_pose(vis), [0.0] * 6)  # meshes in door_link's frame
+    return _obj_bounds(_MODELS / vis.find("geometry/mesh/uri").text)
+
+  def test_handle_meshes_lie_on_their_collision_boxes(self):
+    # The visuals are G's CAD; the collisions its boxes (sim_changes.md),
+    # rounded to 0.1 mm. The rail's mesh spans its overall extent and the
+    # marker plate, which runs from the rail towards the hinge.
+    lo, hi = self._mesh_bounds("handle_block_v")
+    want_lo = (door.HANDLE_BLOCK_X[0], door.HANDLE_LIP_Y[0], 0.0)
+    want_hi = (door.MARKER_PLATE_X[1], door.HANDLE_ARM_Y[1], 0.0)
+    for i in range(2):
+      self.assertAlmostEqual(lo[i], want_lo[i], delta=1e-4)
+      self.assertAlmostEqual(hi[i], want_hi[i], delta=1e-4)
+    self.assertAlmostEqual(lo[2], door.HANDLE_BLOCK_Z[0], delta=1e-4)
+    self.assertAlmostEqual(hi[2], door.HANDLE_BLOCK_Z[1], delta=1e-4)
+    # the arms' mesh runs from their rounded end to the block's mesh
+    lo, hi = self._mesh_bounds("handle_arms_v")
+    top, bottom = self._arm("top"), self._arm("bottom")
+    self.assertAlmostEqual(lo[0], door.HANDLE_ARM_X_END, delta=1e-4)
+    self.assertAlmostEqual(hi[0], door.HANDLE_BLOCK_X[0], delta=1e-4)
+    self.assertAlmostEqual(lo[1], door.HANDLE_ARM_Y[0], delta=1e-4)
+    self.assertAlmostEqual(hi[1], door.HANDLE_ARM_Y[1], delta=1e-4)
+    self.assertAlmostEqual(lo[2], bottom[0][2] - bottom[1][2], delta=1e-4)
+    self.assertAlmostEqual(hi[2], top[0][2] + top[1][2], delta=1e-4)
+    # the "hardware" is only the felt pad: on the pane, under the rail's
+    # inboard end, bridging the rail's gap to the pane
+    lo, hi = self._mesh_bounds("handle_hardware_v")
+    self.assertAlmostEqual(lo[1], self.face_y, places=6)
+    self.assertAlmostEqual(
+      hi[1], self.face_y + door.HANDLE_BLOCK_PANE_GAP_M, places=6
+    )
+    self.assertTrue(
+      door.HANDLE_BLOCK_X[0] < lo[0] < hi[0] <= door.HANDLE_BLOCK_X[1] + 1e-6
+    )
+    self.assertTrue(
+      door.HANDLE_BLOCK_Z[0] < lo[2] < hi[2] < door.HANDLE_BLOCK_Z[1]
+    )
+
+  def test_handle_ends_in_a_cap_on_the_door_top(self):
+    # The rail ends in a cap resting on the stock strip's top end, the door
+    # mesh's top (z 0.24819): it is HANDLE_CAP_M (2.5 mm) above it, and
+    # nothing of the gizmo (arms, plate) is higher.
+    vis = _pose(self._geom("visual", "door_visual"))
+    top = _obj_bounds(_DOOR_OBJ)[1][2] + vis[2]
+    c, h = self._block()
+    self.assertAlmostEqual(c[2] + h[2] - top, door.HANDLE_CAP_M, delta=1e-4)
+    cap_top = top + door.HANDLE_CAP_M + 1e-4
+    for side in ("top", "bottom"):
+      c, h = self._arm(side)
+      self.assertLessEqual(c[2] + h[2], cap_top)
+    pc, ph = _box(self._geom("collision", "handle_plate_c"))
+    self.assertLessEqual(pc[2] + ph[2], cap_top)
+    for name in ("handle_block_v", "handle_arms_v", "handle_hardware_v"):
+      self.assertLessEqual(self._mesh_bounds(name)[1][2], cap_top, name)
+
+  def test_open_gripper_body_fits_between_the_arms(self):
     lo, hi = _glb_bounds(_GRIPPER_GLB)
     half_height = max(abs(lo[2]), abs(hi[2]))
     self.assertLessEqual(half_height, door.GRIPPER_HALF_HEIGHT_M + 1e-4)
     for side in ("top", "bottom"):
-      corner = self._geom("collision", f"handle_corner_{side}_c")
-      arm = self._geom("collision", f"handle_arm_{side}_c")
-      # the arm and the corner sit at one height: the thicker one is what
-      # the gripper body meets
-      r = max(
-        float(corner.find("geometry/sphere/radius").text),
-        float(arm.find("geometry/cylinder/radius").text),
-      )
-      room = abs(_pose(corner)[2] - self.crank_pose[2]) - r
-      self.assertGreaterEqual(room, half_height + 0.009)
+      c, h = self._arm(side)
+      room = abs(c[2] - self.crank_pose[2]) - h[2]
+      # G's arms' inner faces are 72 mm from the bar centre: about
+      # 31 mm to spare above and below the open gripper body (E allows a
+      # grasp +-28 mm along the bar)
+      self.assertGreaterEqual(room, half_height + 0.028)
 
   def test_door_mesh_is_where_the_pane_collision_is(self):
     # The visual is the door mesh, shifted by door_visual's pose; the pane
@@ -470,12 +612,15 @@ class SdfHandleTest(absltest.TestCase):
 
 
 class SdfMarkerTest(absltest.TestCase):
+  """The marker on the handle's plate (design G), not on the glass."""
+
   def setUp(self):
     super().setUp()
     model = _model()
     self.door_link = _by_name(model, "link", "door_link")
     self.frame = _pose(_by_name(model, "frame", "aruco_1"))
     self.tile = _pose(_by_name(self.door_link, "visual", "aruco_1_tile"))
+    self.plate = _box(_by_name(self.door_link, "collision", "handle_plate_c"))
 
   def test_marker_frame_matches_door_py(self):
     frame = _by_name(_model(), "frame", "aruco_1")
@@ -486,32 +631,71 @@ class SdfMarkerTest(absltest.TestCase):
     for a, b in zip(self.frame[3:], door.mat_to_rpy(rot), strict=True):
       self.assertAlmostEqual(a, b, places=5)
 
-  def test_tile_sits_half_a_millimetre_out_from_the_frame(self):
-    self.assertAlmostEqual(self.tile[0], self.frame[0], places=9)
-    self.assertAlmostEqual(self.tile[1] - self.frame[1], 0.0005, places=9)
-    self.assertAlmostEqual(self.tile[2], self.frame[2], places=9)
-    for a, b in zip(self.tile[3:], self.frame[3:], strict=True):
-      self.assertAlmostEqual(a, b, places=5)
-    # the frame is on the pane's outer face
+  def test_one_tile_at_the_frame(self):
+    tiles = [
+      v
+      for v in _model().iter("visual")
+      if (v.findtext("geometry/mesh/uri") or "").startswith("aruco_")
+    ]
+    self.assertLen(tiles, 1)  # no second marker (on the pane) any more
+    for a, b in zip(self.tile, self.frame, strict=True):
+      self.assertAlmostEqual(a, b, places=6)
+
+  def test_plate_box_is_door_py_plate(self):
+    c, h = self.plate
+    for i, (lo, hi) in enumerate(
+      (door.MARKER_PLATE_X, door.MARKER_PLATE_Y, door.MARKER_PLATE_Z)
+    ):
+      self.assertAlmostEqual(c[i] - h[i], lo, places=9)
+      self.assertAlmostEqual(c[i] + h[i], hi, places=9)
+    self.assertAlmostEqual(2 * h[1], 0.001)
+    # its front face is the gizmo's front face; its top is the cap's top
+    self.assertAlmostEqual(c[1] + h[1], door.HANDLE_ARM_Y[1], places=9)
+    self.assertAlmostEqual(c[2] + h[2], door.HANDLE_BLOCK_Z[1], places=9)
+    # it starts at the rail's front corner and runs over the pane
+    self.assertAlmostEqual(c[0] - h[0], door.HANDLE_RAIL_SLOPE[1][0])
     pane_c, pane_h = _box(
       _by_name(self.door_link, "collision", "door_pane_col")
     )
-    self.assertAlmostEqual(self.frame[1], pane_c[1] + pane_h[1], places=9)
+    self.assertTrue(pane_c[0] - pane_h[0] < c[0] - h[0] < c[0] + h[0] < 0.0)
 
-  def test_tile_is_on_the_pane_top_left_from_the_robot(self):
+  def test_marker_is_on_the_plate_not_on_the_glass(self):
+    c, h = self.plate
+    # centred on the plate, 0.2 mm out (label and tape), facing out (+y)
+    self.assertAlmostEqual(self.frame[0], c[0], places=9)
+    self.assertAlmostEqual(self.frame[2], c[2], places=9)
+    self.assertAlmostEqual(
+      self.frame[1] - (c[1] + h[1]), door.MARKER_LABEL_T_M, places=9
+    )
+    _, rot = door.MARKERS[1]
+    self.assertEqual(rot[1][2], -1.0)  # marker z (into it) is -y
+    pane_c, pane_h = _box(
+      _by_name(self.door_link, "collision", "door_pane_col")
+    )
+    self.assertGreater(self.frame[1] - (pane_c[1] + pane_h[1]), 0.03)
+
+  def test_label_fits_the_plate(self):
     lo, hi = _glb_bounds(_TILE_GLB)
-    half = (hi[0] - lo[0]) / 2
-    self.assertAlmostEqual(2 * half, 0.107, places=3)  # with its quiet zone
-    self.assertAlmostEqual(hi[1] - lo[1], hi[0] - lo[0], places=6)
-    c, h = _box(_by_name(self.door_link, "collision", "door_pane_col"))
-    x, z = self.tile[0], self.tile[2]
-    self.assertGreater(x - half, c[0] - h[0])
-    self.assertLess(x + half, c[0] + h[0])
-    self.assertGreater(z - half, c[2] - h[2])
-    self.assertLess(z + half, c[2] + h[2])  # clear of the top edge
-    # seen from the front (looking -y), the hinge side (+x) is on the left
-    self.assertGreater(x, c[0])
-    self.assertGreater(z, c[2])
+    side = hi[0] - lo[0]
+    self.assertAlmostEqual(
+      side, door.MARKER_SIZE_M * (1 + 2 * door.MARKER_QUIET), places=6
+    )
+    self.assertAlmostEqual(hi[1] - lo[1], side, places=6)
+    c, h = self.plate
+    for i in (0, 2):
+      self.assertLessEqual(side / 2, h[i])
+      self.assertLessEqual(abs(self.frame[i] - c[i]) + side / 2, h[i])
+
+  def test_upright_with_the_door_closed(self):
+    # image right (marker x) is door -x (towards the arms), image down
+    # (marker y) is door -z: the OpenCV corner 0 is at the +x, top corner
+    _, rot = door.MARKERS[1]
+    self.assertEqual([rot[i][0] for i in range(3)], [-1.0, 0.0, 0.0])
+    self.assertEqual([rot[i][1] for i in range(3)], [0.0, 0.0, -1.0])
+    half = door.MARKER_SIZE_M / 2
+    corner0 = (self.frame[0] + half, self.frame[2] + half)
+    self.assertAlmostEqual(corner0[0], -0.23995, places=5)
+    self.assertAlmostEqual(corner0[1], 0.23769, places=5)
 
 
 class DoorTestLayoutTest(absltest.TestCase):
@@ -534,10 +718,18 @@ class DoorTestLayoutTest(absltest.TestCase):
     self.assertAlmostEqual(az, door.KNOB_APPROACH_AZ_DEG, delta=0.05)
 
   def test_bar_long_side_lies_along_the_approach(self):
-    # door frame = printer frame at theta 0; the bar's box x is its long side
+    # door frame = printer frame at theta 0; the bar's box x is its long side,
+    # turned by crank_pivot, which the closed-door updates start at the rest
+    # angle
+    text = _DOOR_CLOSED.read_text()
+    door_q, crank_q = (
+      float(v) for v in re.findall(r"joint_positions: (-?[\d.]+)", text)
+    )
+    self.assertEqual(door_q, door.Q_UPPER)
+    self.assertEqual(crank_q, door.HANDLE_BAR_REST_Q_RAD)
     _, _, yaw = _door_test_printer_pose()
     az = math.radians(door.KNOB_APPROACH_AZ_DEG) - yaw
-    diff = (door.HANDLE_BAR_YAW_RAD - az) % math.pi
+    diff = (crank_q - az) % math.pi
     self.assertLess(min(diff, math.pi - diff), math.radians(1.0))
 
   def test_pane_is_never_between_the_robot_base_and_the_bar(self):
@@ -604,6 +796,56 @@ class SdfInertiaTest(absltest.TestCase):
     self.assertLessEqual(ix, iy + iz)
     self.assertLessEqual(iy, ix + iz)
     self.assertLessEqual(iz, ix + iy)
+
+  def _inertia(self, link_name):
+    inertial = _by_name(_model(), "link", link_name).find("inertial")
+    get = {
+      k: float(inertial.find(f"inertia/{k}").text)
+      for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz")
+    }
+    return inertial, float(inertial.find("mass").text), get
+
+  def test_door_link_has_the_door_plus_the_fixed_handle(self):
+    # sim_changes.md 0c (design G): door 0.758 kg + 0.170 kg handle
+    inertial, mass, i = self._inertia("door_link")
+    self.assertAlmostEqual(mass, 0.928)
+    # a valid tensor: positive definite (Sylvester), triangle inequalities
+    m = (
+      (i["ixx"], i["ixy"], i["ixz"]),
+      (i["ixy"], i["iyy"], i["iyz"]),
+      (i["ixz"], i["iyz"], i["izz"]),
+    )
+    det2 = m[0][0] * m[1][1] - m[0][1] ** 2
+    det3 = (
+      m[0][0] * (m[1][1] * m[2][2] - m[1][2] ** 2)
+      - m[0][1] * (m[0][1] * m[2][2] - m[1][2] * m[0][2])
+      + m[0][2] * (m[0][1] * m[1][2] - m[1][1] * m[0][2])
+    )
+    self.assertGreater(m[0][0], 0.0)
+    self.assertGreater(det2, 0.0)
+    self.assertGreater(det3, 0.0)
+    self.assertLessEqual(i["iyy"], i["ixx"] + i["izz"])
+    # the centre of mass moved out (+y) and towards the handle (-x, +z)
+    p = _pose(inertial)
+    self.assertLess(p[0], -0.174)
+    self.assertGreater(p[2], 0.018)
+
+  def test_bar_inertia_is_its_box_turned_with_it(self):
+    inertial, mass, i = self._inertia("crank_handle")
+    self.assertAlmostEqual(mass, 0.045)  # the printed bar (sim_changes 0b)
+    crank = _by_name(_model(), "link", "crank_handle")
+    bar_c = _by_name(crank, "collision", "bar_c")
+    a, b, c = _floats(bar_c, "geometry/box/size")
+    self.assertEqual(_pose(inertial), _pose(bar_c))
+    want = (
+      mass / 12 * (b * b + c * c),
+      mass / 12 * (a * a + c * c),
+      mass / 12 * (a * a + b * b),
+    )
+    for got, w in zip((i["ixx"], i["iyy"], i["izz"]), want, strict=True):
+      self.assertAlmostEqual(got / w, 1.0, delta=1e-3)
+    for k in ("ixy", "ixz", "iyz"):
+      self.assertEqual(i[k], 0.0)
 
 
 if __name__ == "__main__":

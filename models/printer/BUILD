@@ -8,6 +8,10 @@ exports_files([
     "3d_printer.sdf",
     "aruco_1.glb",
     "door.obj",
+    "e_handle_arms.obj",
+    "e_handle_bar.obj",
+    "e_handle_block.obj",
+    "e_handle_hardware.obj",
 ])
 
 # layout=default: the printer where the committed cell has it. layout=door_test:
@@ -88,6 +92,11 @@ sdf_scene_object(
         "heatbed.obj",
         "door.obj",
         "aruco_1.glb",
+        # Design E door handle (research/door_gizmo/cad/E_final).
+        "e_handle_arms.obj",
+        "e_handle_bar.obj",
+        "e_handle_block.obj",
+        "e_handle_hardware.obj",
     ],
 )
 

@@ -11,7 +11,7 @@ and Intrinsic Scene Object manifests (`.textproto`) bundled into
 | [`camera_mount/`](camera_mount/) | `ai.intrinsic.camera_mount` | Wrist bracket mounting the Orbbec Gemini 3D camera to the robot flange. |
 | [`cnc_enclosure/`](cnc_enclosure/) | `ai.intrinsic.cnc_enclosure` | CNC machine tool enclosure with actuated sliding safety door joint. Not used by any cell since the printer replaced it in `omts`. |
 | [`omts_enclosure/`](omts_enclosure/) | `ai.intrinsic.omts_enclosure` | Main robot cell safety enclosure and worktable geometry. |
-| [`printer/`](printer/) | `ai.intrinsic.printer` | Prusa Core One printer: frame meshes with box collisions for its walls, front bezels and rail, internal towers, X-axis rail and hotend, and a separate heatbed link (bed top at z = 0.1434). In the `omts` cell (where the CNC stood) and the reBot cell. Door: hinge, a purple D handle on the door link with a light-blue bar (`crank_handle` on `crank_pivot`), and an ArUco tile (id 1). Bazel flags `//models/printer:door=open\|closed`, `:hinge=held\|passive`, `:layout=default\|door_test`; see [Printer notes](#printer-notes). |
+| [`printer/`](printer/) | `ai.intrinsic.printer` | Prusa Core One printer: frame meshes with box collisions for its walls, front bezels and rail, internal towers, X-axis rail and hotend, and a separate heatbed link (bed top at z = 0.1434). In the `omts` cell (where the CNC stood) and the reBot cell. Door: hinge, and the design G handle (blue-green CAD meshes, box collisions) on the door link, with a turning bar (`crank_handle` on `crank_pivot`) and a marker plate carrying the ArUco tile (id 1). Bazel flags `//models/printer:door=open\|closed`, `:hinge=held\|passive`, `:layout=default\|door_test`; see [Printer notes](#printer-notes). |
 | [`raw_stock_2x3x5/`](raw_stock_2x3x5/) | `ai.intrinsic.raw_stock_2x3x5` | 2" × 3" × 5" raw stock billet used for pose estimation and manipulation. |
 | [`rebot_b601_rs/`](rebot_b601_rs/) | `ai.intrinsic.rebot_b601_rs` | Seeed reBot Arm B601-RS (6 DoF, no gripper) as a simulation-only ICON hardware device, generated from Seeed's URDF by `//tools/models:urdf_to_sdf`; used by `//:rebot_solution`. |
 | [`rebot_b601_rs_gripper/`](rebot_b601_rs_gripper/) | `ai.intrinsic.rebot_b601_rs_gripper` | The reBot B601-RS two-finger gripper, mounted on the arm's flange by `configs/rebot/`. |
@@ -37,7 +37,7 @@ freely under contact. The printer asset is shared by both solutions, so
 
 **Door range (UNRESOLVED).** The hinge allows 0 to 180 deg, but from
 136.3 deg (q 0.762) the pane's hinge end runs into the frame's right wall; the door demo
-stops at 135 deg. See the note at `door_hinge` in `printer/3d_printer.sdf`.
+stops at 130 deg (the handle's clearance, below). See the note at `door_hinge` in `printer/3d_printer.sdf`.
 
 **Mass.** `base_link`'s inertia is an estimate (25 kg as a uniform box over its
 collision boxes, centre of mass at the box's centre), not a measurement. It is
@@ -45,10 +45,34 @@ not re-checked in the simulator for the `omts` cell or the reBot cell's
 default (unanchored) layout; the door-test layout welds the printer to the
 ground.
 
-**Handle.** The bar (`crank_handle`) is 0.100 m long in both its visual and
-its collision. The open gripper clears the printer by only a few millimetres
-around the grasp and the swing (see `HANDLE_STANDOFF_M` in
-`src/core/door.py`).
+**Handle.** Design G (`research/door_gizmo/reviews/design_G.md`: E rev 5 plus
+an ArUco marker plate; simulation numbers in
+`research/door_gizmo/reviews/sim_changes.md` 0c..0a, 0, 3..5), one print: a
+rail threaded from above onto the stock handle's strip and held by its shape (a
+cap on the strip's top end, a lip round its U-bend, spring-tongue pimples; no
+screws), two straight 12 x 16 mm arms, a straight 40 x 16 x 140.9 mm bar
+(`crank_handle`) turning on a printed core, 0.10 m beyond the pane's free edge,
+and a 100 x 100 x 1 mm plate on the rail's front face that carries the door's
+ArUco marker (id 1, 74 mm; the label with its white quiet zone is 99.2 mm). The
+gizmo runs from z 0.0822 up to the cap, 2.5 mm above the door's top (door
+frame). The marker is on the plate, no longer on the glass, so it moves with
+the door and sits 0.18 m from the bar (`door.MARKER_TO_GRASP`). The bar's
+visual and collision are not turned in its link; the closed-door world updates
+start `crank_pivot` at 1.0999 rad, where its 40 mm side lies along the robot's
+approach. Visuals are the CAD meshes
+`printer/e_handle_{block,arms,hardware,bar}.obj` (metres, door_link frame; the
+plate is in the block mesh, the "hardware" is the felt pad), generated once
+from the CAD and checked in (the generator is not in the repository; see
+`design_G.md`), in blue-green shades, plus the black and white ArUco tile on
+the plate; collisions are boxes (the rail as four boxes following its profile,
+two arms, the plate, the bar). E was drawn on the real pane face (y 0.005); the
+simulated pane's outer face is at y 0.0075, so the whole gizmo sits 2.5 mm
+further out (`E_SIM_OFFSET_Y` in `src/core/door.py`). The door link's mass
+(0.928 kg) and the bar's (0.045 kg) include the gizmo. **Pull only, no lift:**
+the arm only ever pulls the bar to open the door, never pushes it towards the
+printer, never lifts it and never brushes the plate (on the real door a push
+loads the pane's edge and the stock flange, a lift slides the rail off the
+strip; the simulation cannot show that).
 
 **Known issue: `printer/frame.obj` is over the polycount guideline.** It has
 367,450 triangles (367,330 faces, counted from the file; 29 MB), above the
@@ -71,7 +95,8 @@ One+ (Gen 2).
 | `printer/frame.obj` | `accfc54`, Elias Bertinat, 2026-10-28, "feat: pruse core model added with accurate collisions" (Blender 5.2.2 export) | `96fd9d6`, Gonzalo de Pedro, 2026-11-13, "drop reference to deleted .mtl files" | Source not recorded: confirm the licence before redistributing. |
 | `printer/heatbed.obj` | `accfc54`, as above (Blender 5.2.2 export) | `96fd9d6`, as above | Source not recorded: confirm the licence before redistributing. |
 | `printer/door.obj` | `09b0100`, Elias Bertinat, 2026-11-02, "feat: added door with hinge joint" (Blender 5.2.2 export) | none | Source not recorded: confirm the licence before redistributing. |
-| `printer/aruco_1.glb` | `d2131f8`, Elias Bertinat, 2026-11-19; regenerated in `2682a5d`, 2026-11-19 | none | Generated in this repository by `//models/printer_markers:make_markers` (OpenCV's ArUco `DICT_4X4_50`). |
+| `printer/aruco_1.glb` | `d2131f8`, Elias Bertinat, 2026-11-19; regenerated in `2682a5d`, 2026-11-19, and for the 74 mm marker of design G, 2026-12-10 | none | Generated in this repository by `//models/printer_markers:make_markers` (OpenCV's ArUco `DICT_4X4_50`). |
+| `printer/e_handle_{block,arms,hardware,bar}.obj` | design G door handle, 2026-12-10 (not yet committed) | none | Generated once from this project's own CAD of the handle (`research/door_gizmo/reviews/design_G.md`); the generator is kept outside the repository. |
 
 The `.obj` files replaced `printer/3d_printer.glb` (added in `fb4be74`,
 2026-10-23, removed in `accfc54`), whose source is not recorded either.

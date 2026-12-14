@@ -86,10 +86,15 @@ py_test(
     name = "test_door_model",
     srcs = ["test_door_model.py"],
     data = [
+        "//configs:rebot/printer_door_closed.updates.pbtxt",
         "//configs:rebot/printer_door_test.updates.pbtxt",
         "//models/printer:3d_printer.sdf",
         "//models/printer:aruco_1.glb",
         "//models/printer:door.obj",
+        "//models/printer:e_handle_arms.obj",
+        "//models/printer:e_handle_bar.obj",
+        "//models/printer:e_handle_block.obj",
+        "//models/printer:e_handle_hardware.obj",
         "//models/rebot_b601_rs_gripper:rebot_b601_rs_gripper_meshes",
     ],
     deps = [

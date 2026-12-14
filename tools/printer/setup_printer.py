@@ -23,7 +23,7 @@ prints the deploy command.
   bazel run //tools/printer:setup_printer
   bazel run //tools/printer:setup_printer -- list
   bazel run //tools/printer:setup_printer -- measure --name printer \\
-      --measured_mm=79.6
+      --measured_mm=73.9
   bazel run //tools/printer:setup_printer -- remove --name printer
 
 Each printer gets its own marker id: the lowest one not yet used by another
@@ -36,10 +36,14 @@ removing a printer:
   bazel run //:rebot_solution -c opt [--repo_env=OMTS_PRINTERS_DIR=<folder>] \\
       -- --address=localhost:17080
 
-After printing, measure the black square and record it with `measure`: the
-printed size is whatever the printer made of it, and the measured value is the
-one that belongs in `door.marker_size_m` of a REAL cell's config (the
-simulation config stays 0.080, as test_open_door_behavior checks).
+The label goes on the door handle's marker plate (design G,
+research/door_gizmo/reviews/design_G.md G.4): the 100 mm plate fixes the
+marker at 74 mm (default --marker_mm; the label with its white quiet zone is
+99.2 mm). The plate is the template: cut the label on its outer edge and
+stick it aligned to the plate's edges. Only check the printed black square
+with calipers (74.0 +- 0.3 mm) and record it with `measure`: the measured
+value is the one that belongs in `door.marker_size_m` of a REAL cell's config
+(the simulation config stays 0.074, as test_open_door_behavior checks).
 
 A profile is a plain JSON file (mode 0600) with the password as typed: the
 solution's config carries it too, as the old `--//:printer_password` flag did.
@@ -65,13 +69,19 @@ from services.prusalink import client as prusalink_client
 
 DICTIONARY_NAME = "DICT_4X4_50"
 FIRST_MARKER_ID = 1
-# Same as src/core/door.py MARKER_SIZE_M (the sim model and the app config).
-DEFAULT_MARKER_MM = 80.0
+# Same as src/core/door.py MARKER_SIZE_M (the sim model and the app config):
+# the handle's 100 mm marker plate (design G) holds a 74 mm marker's 99.2 mm
+# label. The range caps the marker's side (not the label's); a marker above
+# PLATE_FIT_MM gets a warning that its label does not fit the plate.
+DEFAULT_MARKER_MM = 74.0
 MIN_MARKER_MM = 20.0
 MAX_MARKER_MM = 90.0
+PLATE_MM = 100.0
 # White margin around the black square, as a fraction of its side. The same
 # 0.17 as models/printer_markers/make_markers.py, so the label matches the sim.
 QUIET = 0.17
+# The largest marker whose label fits the plate (74.6 mm).
+PLATE_FIT_MM = PLATE_MM / (1 + 2 * QUIET)
 DEFAULT_USERNAME = "maker"
 DEFAULT_PROFILE_DIR = "~/.config/omts/printers"
 RULER_MM = 100.0
@@ -472,11 +482,12 @@ def render_label(profile: Profile, paper: str = "a4") -> bytes:
     "1. Print this page at 100% (Actual size, no scaling).",
     f"2. Measure the bar above. If it is not {RULER_MM:g} mm (+-0.5), fix the"
     " print scale and print again.",
-    f"3. Measure the black square ({size:g} mm nominal) with calipers or a"
-    " ruler.",
+    f"3. Check the black square ({size:g} mm nominal) with calipers.",
     "4. Record it, from the repository root:",
     "     " + measure_command(profile.name),
-    "5. Cut on the guides, keep the white margin, stick it flat and rigid.",
+    f"5. Cut on the guides ({size * (1 + 2 * QUIET):.1f} mm square, keep the"
+    " white margin). Stick it on the handle's marker plate, aligned to its",
+    "   edges (the plate is the template), flat, no bubbles. Matte, no gloss.",
   ]
   y = ry + 26.0
   for line in lines:
@@ -563,6 +574,12 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
     out(f"  marker id {marker_id} (the lowest one not used by another printer)")
   size = args.marker_mm
   validate_marker(marker_id, size)
+  if size > PLATE_FIT_MM:
+    out(
+      f"  note: a {size:g} mm marker's label is {size * (1 + 2 * QUIET):.1f}"
+      f" mm: it does not fit the handle's {PLATE_MM:g} mm marker plate"
+      f" (design G takes {DEFAULT_MARKER_MM:g} mm)"
+    )
 
   path = profile_path(profile_dir, name)
   if path.exists() and not args.force:
@@ -602,14 +619,18 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
   label.write_bytes(render_label(profile, args.paper))
   out("")
   out(f"profile  {saved}   (mode 0600, holds the password)")
-  out(f"label    {label}   (print at 100%, then measure it)")
+  out(
+    f"label    {label}   (print at 100%, stick it on the handle's plate,"
+    " check the black square with calipers)"
+  )
   out(f"marker   id {marker_id}, instance {instance}")
   out("")
   out("Deploy again so the solution picks the printer up:")
   out(f"  {deploy_command(args.profile_dir, args.address)}")
   out("")
   if interactive and _yes(
-    "Finish the setup now (you have printed the label and measured it)?",
+    "Finish the setup now (you have printed the label and checked its black"
+    " square with calipers)?",
     input_fn,
   ):
     for _ in range(3):
@@ -617,14 +638,17 @@ def run_setup(args, input_fn=input, getpass_fn=getpass.getpass, out=print):
       try:
         value = float(text)
       except ValueError:
-        out(f"  {text!r} is not a number (for example 79.6)")
+        out(f"  {text!r} is not a number (for example 73.9)")
         continue
       try:
         return run_measure(_MeasureArgs(args.profile_dir, name, value), out=out)
       except SetupError as exc:
         out(f"  {exc}")
     out("not recorded.")
-  out("To finish later, print the label, measure the black square, then run:")
+  out(
+    "To finish later, print the label, measure the black square with"
+    " calipers, then run:"
+  )
   out(f"  {measure_command(name, args.profile_dir)}")
   return 0
 
@@ -661,7 +685,7 @@ def run_measure(args, out=print):
   out(f"  door.marker_size_m: {value / 1000:.4f}   (metres)")
   out(
     "Nothing reads the profile yet, so this is a manual step. Leave the"
-    " committed simulation config (configs/rebot/app_config.yaml) at 0.080:"
+    " committed simulation config (configs/rebot/app_config.yaml) at 0.074:"
     " it must match the sim's marker model (test_open_door_behavior)."
   )
   return 0

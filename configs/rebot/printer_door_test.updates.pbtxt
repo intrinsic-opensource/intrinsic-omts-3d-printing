@@ -16,7 +16,7 @@
 
 # The printer is attached to the ground slab (rebot_ground, static in Gazebo) so
 # that it cannot be pushed or dragged by the arm: Gazebo then welds its base to
-# the ground. The door hinge and the D handle's turning bar (crank_handle) turn
+# the ground. The door hinge and the handle's turning bar (crank_handle) turn
 # freely only with --//models/printer:hinge=passive; otherwise Core holds both
 # (models/README.md).
 updates {

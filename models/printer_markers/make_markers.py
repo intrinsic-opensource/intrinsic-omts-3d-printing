@@ -16,8 +16,9 @@
 
 Each tile is a flat quad in the marker frame of src/core/door.py (origin at
 the centre, x right and y down in the image, z into the marker), with the
-marker on a white quiet zone. The SDF material ignores texture maps, so the
-texture has to be embedded in the mesh.
+marker on a white quiet zone, sized from door.MARKER_SIZE_M (the label on the
+door handle's marker plate, design G). The SDF material ignores texture maps,
+so the texture has to be embedded in the mesh.
 
   bazel run //models/printer_markers:make_markers -- \
       --out_dir=$PWD/models/printer

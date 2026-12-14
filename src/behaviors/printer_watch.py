@@ -33,8 +33,8 @@ Each printer has its own door marker id (setup_printer keeps them unique). The
 look step detects only that id, so a marker that is not found means this is not
 the printer the arm is in front of: the printer is skipped, the door stays shut.
 The marker's pose in the printer frame is the one configured for the door's
-first marker, reused for every printer: put each marker at the same place on
-its door. "Handled" is the job id the printer reported, kept on the blackboard
+first marker, reused for every printer: each printer's handle (design G)
+carries its marker on the same plate, at the same place. "Handled" is the job id the printer reported, kept on the blackboard
 per printer, so one finished print is unloaded once however long its bed stays
 cool.
 

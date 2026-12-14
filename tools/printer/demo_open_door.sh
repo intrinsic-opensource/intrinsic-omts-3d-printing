@@ -18,12 +18,14 @@
 # (d 0.80, in line with the arm), then run the door-opening behavior tree
 # (tools/printer/open_door_bt: installed skills, parameters in the door
 # section of configs/rebot/app_config.yaml): look at the marker, find the
-# printer, grab the bar of the purple D handle and swing the door open along its
-# arc. sync_door streams Gazebo's door angle into the belief world meanwhile.
+# printer, grab the turning bar of the blue-green handle (design E rev 3) and
+# pull the door open along its arc (pull only: the arm never pushes the bar
+# towards the printer and never lifts it). sync_door streams Gazebo's door angle into the belief
+# world meanwhile.
 #
-#   tools/printer/demo_open_door.sh [target_deg]     (default 135, in (0, 180])
+#   tools/printer/demo_open_door.sh [target_deg]     (default 130, in (0, 180])
 #
-# The arm's reach ends near 145 deg; the tree falls back to shorter arcs (114,
+# The arm's reach ends near 145 deg; the tree falls back to shorter arcs (115,
 # 90, 60 deg) when the target cannot be planned. Needs the gz CLI and kubectl.
 # Env: ADDRESS (default localhost:17080), GZ_PARTITION (intrinsic_sim), GZ_IP
 # (10.42.0.1), TOL_DEG (2, in [0, 20]: how far below the target still counts
@@ -42,7 +44,7 @@
 # Gazebo and how far the printer base moved.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-TARGET=${1:-135}
+TARGET=${1:-130}
 TOL_DEG=${TOL_DEG:-2}
 # Checked before the slow deploy.
 if ! awk -v t="$TARGET" -v d="$TOL_DEG" 'BEGIN {

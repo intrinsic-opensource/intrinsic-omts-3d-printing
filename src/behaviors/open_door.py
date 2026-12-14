@@ -57,6 +57,22 @@ The tree, in order (skill ids in brackets):
   7. Release the handle and back off by `door.approach_offset_m` along the
      tool's -Z [ai.intrinsic.move_robot, relative].
 
+PULL ONLY, NO LIFT (design E's handle, src/core/door.py): the arm only ever
+pulls the bar to open the door. It never pushes the bar towards the printer,
+presses the closed door or closes the door (on the real door a push loads the
+pane's edge and the stock handle's flange), and it never lifts the bar upward
+(the printed rail is held down only by its weight and friction and would
+slide up off the strip). The tree keeps to that: the arc is always an opening
+one (`total_angle_deg = -target_deg`, the bar moving out, away from the
+printer; tests/unit/test_door_model.py) about the vertical hinge axis, so the
+grip point keeps its height; with `door.pitch_deg` 0 the grasp and every
+back-off are level, the grasp approaches with the gripper open and stops with
+the bar between the fingers, and every back-off goes along the tool's -Z,
+away from the bar. The door is closed by hand or, in simulation, with
+`control_door --action=close` (a belief-world write) or a simulation reset,
+never by the arm. The simulation cannot show a push's or a lift's damage, so
+keep the rule when changing the tree.
+
 Besides the skill calls, the pinch gripper adapter adds a short dwell (a
 PythonScript sleep) after each gripper command.
 

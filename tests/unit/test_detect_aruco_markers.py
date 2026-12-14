@@ -92,8 +92,9 @@ def printer_pose(result) -> np.ndarray:
 
 # The door tree's look pose (configs/rebot/app_config.yaml door.look_joints,
 # rebot model forward kinematics) with the printer of the door-test layout:
-# the camera 0.42 m from the marker at about 15.7 deg incidence, the angle
-# Gazebo measured (research/HANDOFF.md 5f.5).
+# the camera 0.40 m from the marker on the handle's plate (design G) at about
+# 19.6 deg incidence (it was 0.42 m and 15.7 deg, the angle Gazebo measured,
+# for the old marker on the pane; research/HANDOFF.md 5f.5, 5f.13).
 LOOK_PRINTER = printer_at(0.80, -0.0064, 90.0)
 LOOK_CAMERA = np.eye(4)
 LOOK_CAMERA[:3, :3] = np.stack([[0, 0, 1.0], [0, -1.0, 0], [1.0, 0, 0]], 1)
@@ -272,9 +273,10 @@ class ViewingRuleTest(_Fixture):
 class LookPoseTest(absltest.TestCase):
   """The door tree's real look-pose geometry, and the error at the handle.
 
-  The arm grasps the handle's bar 0.36 m sideways from the marker, so the
-  printer's yaw error moves the grip point by 6.4 mm per degree; computing
-  the yaw first helps the printer's origin, not the handle.
+  The arm grasps the handle's bar 0.18 m sideways from the marker on the
+  handle's plate (door.MARKER_TO_GRASP; 0.36 m from the old marker on the
+  pane), so the printer's yaw error moves the grip point by about 3 mm per
+  degree.
   """
 
   def setUp(self):
@@ -285,17 +287,19 @@ class LookPoseTest(absltest.TestCase):
   def test_look_pose_passes_the_viewing_rule(self):
     result = aruco_skills.detect(self.image, K, LOOK_CAMERA, self.params)
     m = result.markers[0]
-    # Close to the 10 deg minimum: a minimum raised to 16 deg rejects it.
-    self.assertBetween(m.incidence_deg, 14.5, 17.0)
+    # 10 deg above the 10 deg minimum (the old pane marker: 15.7 deg).
+    self.assertBetween(m.incidence_deg, 18.5, 21.0)
     got = printer_pose(result)
-    self.assertLess(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]), 0.002)
+    # The printer's origin is 0.55 m from the marker (2.4 mm off); what
+    # matters is the handle, 0.18 m from it.
+    self.assertLess(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]), 0.003)
     self.assertLess(handle_error_m(got, LOOK_PRINTER), 0.002)
 
   def test_error_at_the_handle_with_corner_noise(self):
-    # 0.3 px of corner noise (Monte Carlo, fixed seed): p95 6.5 mm at the
-    # origin but 10.3 mm at the grip point, where the open gripper has
-    # 7.5 mm to the frame's wall (src/core/door.py). Composing the full
-    # marker pose gives about the same at the handle (10.5 mm).
+    # 0.3 px of corner noise (Monte Carlo, fixed seed): p95 3.5 mm at the
+    # grip point, which is 0.18 m from the marker (10.3 mm with the old
+    # marker on the pane, 0.36 m away), inside design G's +-10 mm sideways
+    # grasp zone (research/door_gizmo/reviews/design_E.md 5).
     clean = aruco_pose.detect_markers(self.image)
     rng = np.random.default_rng(0)
     origin, grip = [], []
@@ -308,7 +312,7 @@ class LookPoseTest(absltest.TestCase):
       origin.append(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]))
       grip.append(handle_error_m(got, LOOK_PRINTER))
     self.assertLess(np.percentile(origin, 95), 0.008)
-    self.assertBetween(np.percentile(grip, 95), 0.008, 0.013)
+    self.assertBetween(np.percentile(grip, 95), 0.002, 0.005)
 
 
 class ImageTest(_Fixture):
