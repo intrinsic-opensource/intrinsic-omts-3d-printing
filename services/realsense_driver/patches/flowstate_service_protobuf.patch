@@ -1,3 +1,10 @@
+Provenance: written for this repo (intrinsic-omts-3d-printing), Apache-2.0.
+Applies to: intrinsic-ai/intrinsic-ros-camera-drivers PR #56 head,
+979c28617d54e9ca1e6b9d357e1a8968a828fca3 (Apache-2.0), after
+flowstate_realsense_lyrical.patch.
+Why: builds flowstate_service against plain protobuf when intrinsic_sdk_ros is
+absent (see the README).
+
 diff --git a/flowstate_realsense/CMakeLists.txt b/flowstate_realsense/CMakeLists.txt
 index 8b0db5c..fa1a441 100644
 --- a/flowstate_realsense/CMakeLists.txt
