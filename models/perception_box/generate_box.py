@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Generates a perception box scene object (research/REALSENSE_PERCEPTION_PLAN.md).
+"""Generates a perception box scene object.
 
 Writes the mesh (OBJ and MTL), the SDF and the manifest for a box of the given
 size in millimetres, next to this script, and prints the BUILD targets to add
@@ -127,7 +127,7 @@ metadata {{
   }}
   display_name: "Perception box {x_mm} x {y_mm} x {z_mm} mm"
   documentation {{
-    description: "A {x_mm} x {y_mm} x {z_mm} mm box for the RealSense pose estimation check (research/REALSENSE_PERCEPTION_PLAN.md)."
+    description: "A {x_mm} x {y_mm} x {z_mm} mm box for the RealSense pose estimation check."
   }}
 }}
 """

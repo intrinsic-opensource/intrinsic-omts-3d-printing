@@ -11,6 +11,6 @@ metadata {
   }
   display_name: "Perception box 25 x 25 x 25 mm"
   documentation {
-    description: "A 25 x 25 x 25 mm box for the RealSense pose estimation check (research/REALSENSE_PERCEPTION_PLAN.md)."
+    description: "A 25 x 25 x 25 mm box for the RealSense pose estimation check."
   }
 }
