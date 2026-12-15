@@ -21,16 +21,13 @@ from src.behaviors.machining import build_machining_handshake_subtree
 from src.behaviors.pick import build_pick_from_infeed_subtree
 from src.behaviors.return_infeed import build_return_to_infeed_subtree
 from src.behaviors.unload_machine import build_unload_machine_subtree
-from src.core.config import AppConfig
+from src.core.config import CYCLE_STAGES, AppConfig
 from src.core.infeed import InfeedStrategy
 from src.hardware.grasping import GraspPlannerInterface
 from src.hardware.gripper import GripperInterface
 from src.hardware.machine import CncMachineInterface
 from src.hardware.robot import Robot
 from src.hardware.vision import VisionInterface
-
-# The cycle's stages, in order; `stop_after` names one of them.
-CYCLE_STAGES = ("pick", "load", "machining", "unload", "return")
 
 
 def build_machine_tending_behavior_tree(
@@ -80,8 +77,8 @@ def build_machine_tending_behavior_tree(
       tree_name: Descriptive name for the Behavior Tree.
       stop_after: Optional last stage of the cycle (one of `CYCLE_STAGES`):
         the cycle ends after it, for example `'load'` to grasp at the infeed
-        and release at the machine (or A) without the way back. `None` runs
-        the whole cycle.
+        and release at the machine (or A) without the way back. `None` takes
+        `config.cycle.stop_after` (`None` there too runs the whole cycle).
 
   Raises:
       ValueError: If `stop_after` is not one of `CYCLE_STAGES`.
@@ -89,6 +86,8 @@ def build_machine_tending_behavior_tree(
   Returns:
       Executable SBL BehaviorTree instance.
   """
+  if stop_after is None:
+    stop_after = config.cycle.stop_after
   if stop_after is not None and stop_after not in CYCLE_STAGES:
     raise ValueError(
       f"stop_after must be one of {CYCLE_STAGES}, got {stop_after!r}"

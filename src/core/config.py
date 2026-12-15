@@ -24,6 +24,10 @@ from src.core.types import GraspPlannerType, Touchdown
 
 _T = TypeVar("_T")
 
+# The machine-tending cycle's stages, in order; `cycle.stop_after` and
+# `omts_app --stop_after` name one of them.
+CYCLE_STAGES = ("pick", "load", "machining", "unload", "return")
+
 
 @dataclasses.dataclass(frozen=True)
 class RobotConfig:
@@ -294,6 +298,9 @@ class CycleConfig:
         the enclosure (e.g. the ground at a drop-off). Their contact with the
         workpiece is excluded from collision checks wherever the enclosure's
         is, so the workpiece can be set down touching them.
+      stop_after: Optional last stage of each cycle (one of `CYCLE_STAGES`);
+        the cycle ends after it. `None` runs the whole cycle. `omts_app
+        --stop_after` overrides it.
   """
 
   num_cycles: int
@@ -310,6 +317,14 @@ class CycleConfig:
   return_shift: "ReturnShiftConfig | None" = None
   place_press_meters: float = 0.0
   workpiece_support_objects: tuple[str, ...] = ()
+  stop_after: str | None = None
+
+  def __post_init__(self) -> None:
+    if self.stop_after is not None and self.stop_after not in CYCLE_STAGES:
+      raise ValueError(
+        f"cycle.stop_after must be one of {CYCLE_STAGES}, got "
+        f"{self.stop_after!r}"
+      )
 
 
 @dataclasses.dataclass(frozen=True)

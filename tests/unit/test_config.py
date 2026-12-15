@@ -114,10 +114,23 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(config.vision.infeed_mode, "known_pose")
     self.assertIsNone(config.vision.registration)
     self.assertIsNone(config.cycle.return_shift)
-    # The sim cell keeps waiting for ICON's settled check.
-    self.assertFalse(
-      load_app_config("configs/rebot/app_config.yaml").robot.ignore_is_settled
+    # Pick and release only, the release in the air.
+    self.assertEqual(config.cycle.stop_after, "load")
+    self.assertEqual(config.cycle.place_press_meters, 0.0)
+    # The sim cell keeps waiting for ICON's settled check, and runs the whole
+    # cycle.
+    sim = load_app_config("configs/rebot/app_config.yaml")
+    self.assertFalse(sim.robot.ignore_is_settled)
+    self.assertIsNone(sim.cycle.stop_after)
+
+  def test_cycle_stop_after_must_be_a_stage(self):
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
     )
+    raw["cycle"]["stop_after"] = "lunch"
+    path = self.create_tempfile(content=yaml.safe_dump(raw)).full_path
+    with self.assertRaisesRegex(ValueError, "cycle.stop_after"):
+      load_app_config(path)
 
   def test_known_pose_refuses_a_return_shift(self):
     raw = yaml.safe_load(

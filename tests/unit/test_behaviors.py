@@ -210,6 +210,31 @@ class BehaviorsTest(absltest.TestCase):
         stop_after="lunch",
       )
 
+  def test_build_master_behavior_tree_stops_where_the_config_says(self):
+    config = dataclasses.replace(
+      self.config,
+      cycle=dataclasses.replace(self.config.cycle, stop_after="pick"),
+    )
+    kwargs = {
+      "robot": self.robot,
+      "gripper": self.gripper,
+      "machine": self.machine,
+      "vision": self.vision,
+      "infeed_strategy": self.infeed_strategy,
+      "config": config,
+      "num_cycles_override": 1,
+    }
+    self.assertLen(
+      build_machine_tending_behavior_tree(**kwargs).root.children, 1
+    )
+    # The argument (omts_app --stop_after) overrides the config.
+    self.assertLen(
+      build_machine_tending_behavior_tree(
+        **kwargs, stop_after="return"
+      ).root.children,
+      5,
+    )
+
   def test_build_master_behavior_tree_repeat_cycles(self):
     tree = self._build_master_tree(num_cycles=4)
     self.assertIsInstance(tree.root, bt.Loop)

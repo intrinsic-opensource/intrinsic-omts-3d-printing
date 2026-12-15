@@ -20,10 +20,9 @@ from absl import app, flags, logging
 from intrinsic.solutions import deployments, worlds
 
 from src.behaviors.machine_tending_bt import (
-  CYCLE_STAGES,
   build_machine_tending_behavior_tree,
 )
-from src.core.config import AppConfig, load_app_config
+from src.core.config import CYCLE_STAGES, AppConfig, load_app_config
 from src.core.infeed import (
   InfeedMode,
   InfeedStrategy,
@@ -80,7 +79,8 @@ _STOP_AFTER = flags.DEFINE_enum(
   list(CYCLE_STAGES),
   "Optional last stage of the cycle: it ends after this one, for example "
   "'load' to grasp at the infeed and release at the machine (A in the reBot "
-  "cell) without the way back. Unset runs the whole cycle.",
+  "cell) without the way back. Unset takes the config's cycle.stop_after "
+  "(none there either runs the whole cycle); 'return' runs the whole cycle.",
 )
 _GRASP_PLANNER = flags.DEFINE_enum_class(
   "grasp_planner",
@@ -114,7 +114,7 @@ def run_machine_tending_pipeline(
         simulation to it. Ignored, with a warning, on a cluster that is not
         simulated.
       stop_after: Optional last stage of the cycle (`CYCLE_STAGES`); `None`
-        runs the whole cycle.
+        takes the config's `cycle.stop_after`.
   """
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",

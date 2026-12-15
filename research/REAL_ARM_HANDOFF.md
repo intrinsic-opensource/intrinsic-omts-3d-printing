@@ -573,9 +573,10 @@ Split into sub-steps (2026-12-15), each with its own demo:
   bed (`--stop_after=load` runs it today) and no `place_press_meters` press
   at A, where the part is released in the air. The press is what moved the
   attached part's belief pose, and the return is what read it back, so the
-  `known_pose` drift no longer matters. Still to do: say it in
-  `app_config_real.yaml` (no press; the cycle ending after the load) rather
-  than on the command line.
+  `known_pose` drift no longer matters. In `app_config_real.yaml`:
+  `cycle.place_press_meters: 0.0` and `cycle.stop_after: "load"` (a new
+  config key; `omts_app --stop_after` overrides it, `return` for the whole
+  cycle).
 * **6d. With the 40 mm part:** the grasp, and the sensed-width check. strang
   found the in-tree release after a stall on the part refused by ICON's move
   checker (the jaws' last setpoint sits inside the sensed width, and tracking

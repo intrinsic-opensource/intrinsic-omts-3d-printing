@@ -1,12 +1,16 @@
 # omts_app config for the reBot cell on the real arm (step 6 of
 # research/REAL_ARM_HANDOFF.md): the solution built with
 # --//:rebot_hardware=real. The same cycle and frames as app_config.yaml (the
-# sim cell), with three differences:
+# sim cell), with these differences:
 # - the jaws are ICON's `gripper` part, moved by width (`icon_jaws`);
 # - each move ends with its trajectory (`robot.ignore_is_settled`);
 # - no camera yet: the part's pose is read from the belief world
-#   (`vision.infeed_mode: known_pose`), and the return puts the part back where
-#   it was picked (no `cycle.return_shift`).
+#   (`vision.infeed_mode: known_pose`);
+# - the cycle is pick at B and release at A, in the air, ending above A
+#   (`machine_approach`) with the jaws open: no return to the bed
+#   (`cycle.stop_after: "load"`) and no press at A
+#   (`cycle.place_press_meters: 0`). Decided 2026-12-15 (REAL_ARM_HANDOFF.md):
+#   the press moved the held part's belief pose and the return read it back.
 # The part's spot is configs/rebot/printed_part.updates.pbtxt: its centre at
 # (0.56, 0, 0.1584) in the arm's base frame, on a support 0.1434 m above the
 # arm's mounting surface.
@@ -98,14 +102,13 @@ cycle:
   return_touchdown_force_newtons: 5.0
   touchdown_timeout_seconds: 2.0
   machining_timeout_seconds: 30.0
-  # Without force sensing, press the part along the approach onto its support
-  # (the ground at A, the bed on return) before opening: released even 1 mm
-  # above it, the part often rode out with a finger (step 3c). The press is
-  # along the tilted approach, so 6 mm at 75 deg presses about 1.5 mm down,
-  # as 3 mm did at 60 deg.
-  place_press_meters: 0.006
-  # The part rests on the ground at A; exclude that contact like the printer's
-  # so the press is not a collision.
+  # No press: A's release is in the air (configs/rebot/real_arm/a_frames,
+  # the part's centre 30 mm over the table), and the sim cell's press along
+  # the approach moved the held part's belief pose (the known-pose drift).
+  place_press_meters: 0.0
+  # The sim cell's: the part resting on the ground at A is not a collision.
+  # Kept, though the real release is in the air.
   workpiece_support_objects: ["rebot_ground"]
-  # No return_shift: the known-pose infeed needs the part back where it was
-  # picked.
+  # The cycle ends after the release at A: no way back to the bed, so no
+  # return_shift either. omts_app --stop_after overrides it.
+  stop_after: "load"
