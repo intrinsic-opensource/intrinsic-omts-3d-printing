@@ -135,6 +135,7 @@ def move_robot_to_frame(
   arm_part_name: str = "ur_module",
   tool_object_name: str = "gripper",
   tool_frame_name: str = "tool_frame",
+  ignore_is_settled: bool = False,
 ) -> None:
   """Plans and executes a Cartesian motion moving the robot tool to the target frame.
 
@@ -148,6 +149,8 @@ def move_robot_to_frame(
     arm_part_name: Robot arm part name in solution.world (default: 'ur_module').
     tool_object_name: End-effector tool object name (default: 'gripper').
     tool_frame_name: Frame name on tool object to align (default: 'tool_frame').
+    ignore_is_settled: End the move when its trajectory does, not when ICON
+      reports the arm settled (the real reBot).
   """
   print(
     f"\nPlanning motion for '{arm_part_name}' moving tool"
@@ -180,6 +183,7 @@ def move_robot_to_frame(
     arm_part_name=arm_part_name,
     tool_object_name=tool_object_name,
     tool_frame_name=tool_frame_name,
+    ignore_is_settled=ignore_is_settled,
   )
   robot = Robot(
     solution=solution,
@@ -265,6 +269,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     default=False,
     help="Allow free rotation around tool Z approach axis using PositionEquality + RotationCone.",
   )
+  parser.add_argument(
+    "--ignore_is_settled",
+    action=argparse.BooleanOptionalAction,
+    default=True,
+    help=(
+      "End the move when its trajectory does (default), not when ICON reports"
+      " the arm settled. On the real reBot a stretched-out pose can end a mm"
+      " or two short under load and never count as settled, which fails the"
+      " move after 2 s although the arm is there; --no-ignore_is_settled"
+      " waits for it."
+    ),
+  )
   return parser.parse_args(argv)
 
 
@@ -285,6 +301,7 @@ def main(argv: Sequence[str] | None = None) -> None:
       arm_part_name=args.arm_part_name,
       tool_object_name=args.tool_object_name,
       tool_frame_name=args.tool_frame_name,
+      ignore_is_settled=args.ignore_is_settled,
     )
     return
 
@@ -309,6 +326,7 @@ def main(argv: Sequence[str] | None = None) -> None:
       arm_part_name=args.arm_part_name,
       tool_object_name=args.tool_object_name,
       tool_frame_name=args.tool_frame_name,
+      ignore_is_settled=args.ignore_is_settled,
     )
 
 

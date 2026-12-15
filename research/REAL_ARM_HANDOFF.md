@@ -379,6 +379,12 @@ Split into sub-steps (2026-12-15), each with its own demo:
   `move_robot`. Here: `robot.ignore_is_settled` in the app config (default
   off, so sim and the other cells are unchanged), applied by
   `Robot._move_robot` to every move, and `move_to_joint --ignore_is_settled`.
+  Later both jog tools (`move_to_joint`, `move_to_frame`) made it their
+  default (`--no-ignore_is_settled` waits): a jog at a stretched-out pose
+  could fail on the 2 s settling timeout, reported as "Failed to reach
+  tolerance of goal", though the arm was there, 1–2 mm short under load.
+  Up to 5 mm short is accepted (owner's call): better than a failed
+  command.
   The wrist ending 6–10 mrad short is a separate, smaller matter (soft wrist
   gains against friction, about 0.5°); it is left as it is unless the grasp
   needs better.

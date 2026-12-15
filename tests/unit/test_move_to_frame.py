@@ -93,6 +93,20 @@ class MoveToFrameTest(absltest.TestCase):
 
     mock_solution.executive.run.assert_called_once()
 
+  def test_move_robot_to_frame_ignores_is_settled(self):
+    mock_solution = mock.MagicMock()
+    move_robot = mock_solution.skills.ai.intrinsic.move_robot
+    move_robot.return_value = bt.PythonScript(function_body="pass")
+
+    move_robot_to_frame(
+      solution=mock_solution,
+      target_frame_name="grasp",
+      ignore_is_settled=True,
+    )
+
+    params = move_robot.call_args.kwargs["execution_parameters"]
+    self.assertTrue(params.ignore_is_settled_condition)
+
   def test_move_robot_to_frame_execution_error_handled(self):
     mock_solution = mock.MagicMock()
     mock_solution.skills.ai.intrinsic.move_robot.return_value = bt.PythonScript(
@@ -119,6 +133,7 @@ class MoveToFrameTest(absltest.TestCase):
     self.assertEqual(args.arm_part_name, "ur_module")
     self.assertEqual(args.tool_object_name, "gripper")
     self.assertEqual(args.tool_frame_name, "tool_frame")
+    self.assertTrue(args.ignore_is_settled)
 
   def test_parse_args_custom_values(self):
     args = parse_args(
@@ -137,6 +152,7 @@ class MoveToFrameTest(absltest.TestCase):
         "custom_gripper",
         "--tool_frame_name",
         "custom_tcp",
+        "--no-ignore_is_settled",
       ]
     )
     self.assertEqual(args.address, "192.168.1.50:17080")
@@ -146,6 +162,7 @@ class MoveToFrameTest(absltest.TestCase):
     self.assertEqual(args.arm_part_name, "robot_arm")
     self.assertEqual(args.tool_object_name, "custom_gripper")
     self.assertEqual(args.tool_frame_name, "custom_tcp")
+    self.assertFalse(args.ignore_is_settled)
 
 
 if __name__ == "__main__":
