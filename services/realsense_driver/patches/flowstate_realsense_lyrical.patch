@@ -1,3 +1,11 @@
+Provenance: written for this repo (intrinsic-omts-3d-printing), Apache-2.0.
+Applies to: intrinsic-ai/intrinsic-ros-camera-drivers PR #56 head,
+979c28617d54e9ca1e6b9d357e1a8968a828fca3 (Apache-2.0).
+Why: Lyrical removed ament_target_dependencies; -fPIC and install of
+libflowstate_realsense.so so spawner_node links and runs; and the shutdown fix
+in adapter_node.cc (StopDriver releases everything that came from the vendor
+library before it is unloaded; root cause not proven, see the comment there).
+
 diff --git a/flowstate_common/CMakeLists.txt b/flowstate_common/CMakeLists.txt
 index 269c2d5..5459630 100644
 --- a/flowstate_common/CMakeLists.txt
@@ -45,20 +53,28 @@ index b5a52b2..8b0db5c 100644
          DESTINATION lib/${PROJECT_NAME}
  )
 diff --git a/flowstate_realsense/src/adapter_node.cc b/flowstate_realsense/src/adapter_node.cc
-index ffa788b..f68a599 100644
+index ffa788b..c1e63f7 100644
 --- a/flowstate_realsense/src/adapter_node.cc
 +++ b/flowstate_realsense/src/adapter_node.cc
-@@ -299,6 +299,16 @@ void AdapterNode::StopDriver() {
+@@ -299,6 +299,24 @@ void AdapterNode::StopDriver() {
    driver_executor_.reset();
    driver_.reset();
    driver_factory_.reset();
-+  // The cached frames were promoted from the vendor node's intra-process
-+  // messages, so their buffers' vtables live in the vendor library too: drop
-+  // them before it is unloaded, or ~AdapterNode frees them through unmapped
-+  // vtables (segfault on every shutdown).
++  // Everything that came from the vendor node is dropped before its library is
++  // unloaded (class_loader dlcloses it when the loader goes): the cached
++  // CameraInfo and Image messages promoted from its intra-process messages,
++  // and this node's subscriptions with whatever messages they have queued.
++  // After dlclose, anything of the library's still alive (shared_ptr control
++  // blocks, deleters, vtables) is a call into unmapped code. That this is the
++  // cause of the shutdown segfault is not proven: dropping the images alone
++  // made it stop in the container, and the rest is by the same reasoning.
++  // This also runs when the liveness timeout ends Main(), and then the node is
++  // being replaced by the spawner, so losing the cached streams is harmless.
++  subscriptions_.clear();
 +  {
 +    absl::MutexLock lock(&mutex_);
 +    for (StreamState& stream : streams_) {
++      stream.info.reset();
 +      stream.image.reset();
 +    }
 +  }
