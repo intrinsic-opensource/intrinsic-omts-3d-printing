@@ -1,0 +1,52 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+syntax = "proto3";
+
+package omts.gripper;
+
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+
+message OpenIconJawsParams {
+  // The ICON instance whose part the jaws are.
+  intrinsic_proto.assets.v1.ResolvedDependency icon = 6
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.icon.v1.IconApi"
+        skill_annotations: { always_provide_connection_info: true }
+      }];
+
+  // The ICON part of the jaws (for example `gripper`): one joint per finger,
+  // each at -width / count, zero where the fingers touch.
+  string gripper_part = 1;
+
+  // The belief-world object of the jaws, whose finger joints are set to the
+  // sensed positions afterwards.
+  string gripper_object = 2;
+
+  // The width to open to, between the fingers, in metres.
+  double width_m = 3;
+
+  // How far the sensed width may end from `width_m`; default 0.003 m.
+  optional double tolerance_m = 4;
+
+  // How long the move may take; default 10 s.
+  optional double timeout_s = 5;
+}
+
+message OpenIconJawsResult {
+  // The width between the fingers after the move, as ICON senses it.
+  double sensed_width_m = 1;
+}

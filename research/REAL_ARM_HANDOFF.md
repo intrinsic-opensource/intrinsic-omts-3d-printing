@@ -498,6 +498,49 @@ Split into sub-steps (2026-12-15), each with its own demo:
     reparented to `root` and put back on its spot. Note
     `test_world_configs` does not reach `configs/rebot/real_arm/` (one level of
     glob); the file was checked by applying it to the live world.
+  * **Third real run (2026-12-15), no part, no support: pick and release
+    only.** `omts_app --stop_after=load` (new: the cycle ends after the named
+    stage, `CYCLE_STAGES`; default the whole cycle) builds the pick and the
+    set-down at A. On the calibrated arm, after a passing preview and a belief
+    reset: "Execution successful" in 32 s, no faults, no E-stop; the arm ends
+    above A at `machine_approach`, jaws open. Before the full cycle again:
+    the steps below.
+  * **Fourth real run (2026-12-15), pick and place, bed 37 mm lower (a
+    test, belief world only: `grasp`, `pre_grasp`, the printer and the part
+    37 mm down, `min_safe_z` 0.093 in a scratch copy of the config).** The
+    pick and the swing to A ran; the jaws' open at A failed:
+    `move_gripper_joints` → ICON "Queried setpoint violated the velocity
+    joint limits", ICON's safety action, the module `kDeactivated`, Motion
+    Disabled, jaws still closed; the arm held, then powered down. This is
+    strang's documented release failure (6d above): after a close, ICON's
+    last jaw setpoint sits inside the sensed width, and the open's tracking
+    closes the gap too fast. Run 3 got through the same open, so it is
+    intermittent even with no part. **Fix before the next cycle:** what
+    strang does (open outside the tree, or bring ICON's jaw setpoint to the
+    sensed width first).
+    Also seen: at the release the gripper went below the table's level (over
+    the table's edge, by the owner's choice). The release is the sim cell's,
+    tight: part centre 15 mm up plus the 6 mm press, the gripper's lowest
+    point a few mm over the ground in the model, less than the arm's
+    remaining error. A raised 15 mm for good in
+    `configs/rebot/real_arm/a_frames.updates.pbtxt` (part centre 30 mm up,
+    released in the air).
+  * **Jaw open from ICON's setpoint (2026-12-15).** New skill
+    `ai.omts.open_icon_jaws` (`skills/gripper/`, real build only): ICON's
+    `intrinsic.point_to_point_move` on the gripper part to the open width,
+    which starts from ICON's own last setpoint (strang's `_open_jaws`), then
+    a check of the sensed width (3 mm) and the belief fingers set to what ICON
+    senses. `IconJawsGripper.build_open_task` uses it; the close stays on
+    `move_gripper_joints`. Its ICON dependency is a `ResolvedDependency`
+    parameter (`icon`): this Core refuses manifest `dependencies` outside its
+    allowlist. On the bench (2026-12-15, nothing in the jaws): open from
+    1.8 to 70 mm, then close/open twice (36 ↔ 70 mm), all successful, no
+    fault, belief fingers equal to the sensed ones after each open. Then the
+    run-4 case: a close to 36 mm on a 40 mm cube stalled at 41.0 mm sensed
+    with ICON's setpoint at 36.0 mm (the belief took the sensed 41.0, so
+    `move_gripper_joints` ends with the world at the fingers' real positions;
+    the gap is between ICON's setpoint and the fingers). The open from there
+    succeeded, no fault; setpoint, sensed and belief all at 70 mm after.
   * **Stopped here (2026-12-15), arm powered down at home.** Next session:
     (1) the real arm's `home` has joint2 = 0, now just past the shoulder's
     physical stop (with the offset the stop reads about +0.02 to +0.04; home

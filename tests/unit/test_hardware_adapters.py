@@ -347,6 +347,9 @@ class HardwareAdaptersTest(absltest.TestCase):
     skill_mock = mock.MagicMock()
     skill_mock.return_value = bt.PythonScript(function_body="pass")
     mock_solution.skills.ai.intrinsic.move_gripper_joints = skill_mock
+    open_mock = mock.MagicMock()
+    open_mock.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.omts.open_icon_jaws = open_mock
     icon_resource = mock.sentinel.icon_resource
     mock_solution.resources = {"icon": icon_resource}
     jaws_object = mock.sentinel.jaws_object
@@ -359,18 +362,23 @@ class HardwareAdaptersTest(absltest.TestCase):
     open_task = gripper.build_open_task()
     self.assertIsInstance(open_task, bt.Task)
     self.assertEqual(open_task.name, "Open Jaws to 70 mm")
+    # Open moves from ICON's setpoint, not through the planner.
+    skill_mock.assert_not_called()
+    open_mock.assert_called_once_with(
+      icon=icon_resource,
+      gripper_part="gripper",
+      gripper_object="gripper",
+      width_m=0.070,
+    )
+
+    close_task = gripper.build_close_task(name="Grasp")
+    self.assertEqual(close_task.name, "Grasp")
     mock_solution.world.get_object.assert_called_with("gripper")
     kwargs = skill_mock.call_args.kwargs
     self.assertIs(kwargs["gripper_resource"], icon_resource)
     self.assertIs(kwargs["gripper"], jaws_object)
     self.assertEqual(kwargs["gripper_part"], "gripper")
     # Each finger at -width / 2, zero where they touch.
-    self.assertSequenceAlmostEqual(
-      kwargs["goal_position"].value, [-0.035, -0.035]
-    )
-
-    close_task = gripper.build_close_task(name="Grasp")
-    self.assertEqual(close_task.name, "Grasp")
     self.assertSequenceAlmostEqual(
       skill_mock.call_args.kwargs["goal_position"].value, [-0.018, -0.018]
     )

@@ -269,12 +269,17 @@ class IconJawsGripper(GripperInterface):
 
   On the real reBot B601-RS the jaws are the seventh motor of the arm's
   actuator chain, which ICON exposes as a `gripper` arm part with one joint per
-  finger, each at -width / 2 (zero where they touch). Open and close move that
-  part to a width through `ai.intrinsic.move_gripper_joints`, which plans in the
-  belief world against the gripper object and so keeps its finger joints in
-  step. The module bounds the grip itself (its effort limit), so a close to a
-  width inside a held part's stops on the part's faces and presses with that
-  limit.
+  finger, each at -width / 2 (zero where they touch). Close moves that part to
+  a width through `ai.intrinsic.move_gripper_joints`, which plans in the belief
+  world against the gripper object and so keeps its finger joints in step. The
+  module bounds the grip itself (its effort limit), so a close to a width inside
+  a held part's stops on the part's faces and presses with that limit.
+
+  Open goes through `ai.omts.open_icon_jaws` instead: after a close onto a part
+  ICON's setpoint sits inside the width the belief world holds, and an open
+  planned from the belief breaks the jaws' velocity limit from ICON's setpoint,
+  which ICON refuses (deactivating the module). The skill moves from ICON's
+  setpoint and then sets the belief fingers to the sensed width.
   """
 
   def __init__(
@@ -340,10 +345,19 @@ class IconJawsGripper(GripperInterface):
     return bt.Task(action=action, name=name)
 
   def build_open_task(self, name: str | None = None) -> bt.Node:
-    """Builds a behavior tree task opening the jaws to the open width."""
-    return self.build_width_task(
-      self._open_width,
-      name or f"Open Jaws to {self._open_width * 1000:.0f} mm",
+    """Builds a behavior tree task opening the jaws to the open width, from
+    ICON's setpoint (`ai.omts.open_icon_jaws`)."""
+    # Looked up here, not in __init__: a close alone works on a deployment
+    # without the skill.
+    action = self._solution.skills.ai.omts.open_icon_jaws(
+      icon=self._solution.resources[self._icon_name],
+      gripper_part=self._part,
+      gripper_object=self._object_name,
+      width_m=self._open_width,
+    )
+    return bt.Task(
+      action=action,
+      name=name or f"Open Jaws to {self._open_width * 1000:.0f} mm",
     )
 
   def build_close_task(self, name: str | None = None) -> bt.Node:
