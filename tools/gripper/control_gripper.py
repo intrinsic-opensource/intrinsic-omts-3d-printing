@@ -25,6 +25,7 @@ from src.core.config import GripperConfig
 from src.hardware.gripper import (
   DioGripper,
   GripperInterface,
+  IconJawsGripper,
   PinchGripper,
   RobotiqGripper,
 )
@@ -80,6 +81,16 @@ def create_gripper(
       resource_name=getattr(args, "resource_name", "gripper"),
     )
     return PinchGripper(solution=solution, config=config)
+  if gripper_type == "icon_jaws":
+    config = GripperConfig(
+      type="icon_jaws",
+      resource_name=getattr(args, "resource_name", "gripper"),
+      icon_resource_name=getattr(args, "icon_resource_name", "icon"),
+      gripper_part=getattr(args, "gripper_part", "gripper"),
+      open_width_m=getattr(args, "open_width_m", 0.070),
+      close_width_m=getattr(args, "close_width_m", 0.036),
+    )
+    return IconJawsGripper(solution=solution, config=config)
   raise ValueError(f"Unsupported gripper type: {gripper_type}")
 
 
@@ -177,9 +188,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     "--gripper_type",
     type=str,
     default="robotiq",
-    choices=["robotiq", "dio", "sideloaded", "pinch"],
+    choices=["robotiq", "dio", "sideloaded", "pinch", "icon_jaws"],
     help=(
-      "Gripper type: 'robotiq', 'dio' or 'pinch' (control_pinch_gripper)"
+      "Gripper type: 'robotiq', 'dio', 'pinch' (control_pinch_gripper) or"
+      " 'icon_jaws' (ICON's gripper part, the real reBot's jaws, by width)"
       " (default: 'robotiq')."
     ),
   )
@@ -187,7 +199,37 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     "--resource_name",
     type=str,
     default="gripper",
-    help="Gripper hardware device instance for --gripper_type=pinch.",
+    help=(
+      "Gripper hardware device instance for --gripper_type=pinch, or the"
+      " gripper's world object for --gripper_type=icon_jaws."
+    ),
+  )
+  parser.add_argument(
+    "--icon_resource_name",
+    type=str,
+    default="icon",
+    help="ICON instance with the gripper part, for --gripper_type=icon_jaws.",
+  )
+  parser.add_argument(
+    "--gripper_part",
+    type=str,
+    default="gripper",
+    help="ICON gripper part for --gripper_type=icon_jaws.",
+  )
+  parser.add_argument(
+    "--open_width_m",
+    type=float,
+    default=0.070,
+    help="Width the jaws open to, for --gripper_type=icon_jaws (m).",
+  )
+  parser.add_argument(
+    "--close_width_m",
+    type=float,
+    default=0.036,
+    help=(
+      "Width the jaws close to, for --gripper_type=icon_jaws (m). For a"
+      " 40 mm part, 2 mm a side inside it, so they press on its faces."
+    ),
   )
   parser.add_argument(
     "--joint_name",

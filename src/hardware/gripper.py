@@ -18,6 +18,7 @@ import abc
 from typing import Any
 
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
+from intrinsic.skills.proto import skills_pb2
 from intrinsic.solutions import behavior_tree as bt
 
 from src.core.config import GripperConfig
@@ -258,4 +259,80 @@ class PinchGripper(GripperInterface):
     return self._build_task(
       {"grasp": eoat_service_pb2.GraspRequest()},
       name or "Close Pinch Gripper",
+    )
+
+
+class IconJawsGripper(GripperInterface):
+  """Jaws that are a part of the arm's own ICON module, commanded by width.
+
+  On the real reBot B601-RS the jaws are the seventh motor of the arm's
+  actuator chain, which ICON exposes as a `gripper` arm part with one joint per
+  finger, each at -width / 2 (zero where they touch). Open and close move that
+  part to a width through `ai.intrinsic.move_gripper_joints`, which plans in the
+  belief world against the gripper object and so keeps its finger joints in
+  step. The module bounds the grip itself (its effort limit), so a close to a
+  width inside a held part's stops on the part's faces and presses with that
+  limit.
+  """
+
+  def __init__(
+    self,
+    solution: Any,
+    config: GripperConfig,
+  ) -> None:
+    """Initializes the ICON jaws adapter from GripperConfig.
+
+    Args:
+        solution: Connected SBL deployment instance.
+        config: Scoped GripperConfig of type `'icon_jaws'`.
+
+    Raises:
+        ValueError: If a required `'icon_jaws'` field is missing.
+    """
+    if (
+      config.resource_name is None
+      or config.icon_resource_name is None
+      or config.gripper_part is None
+      or config.open_width_m is None
+      or config.close_width_m is None
+    ):
+      raise ValueError(
+        "IconJawsGripper requires resource_name, icon_resource_name, "
+        "gripper_part, open_width_m and close_width_m in GripperConfig."
+      )
+    self._solution = solution
+    self._object_name: str = config.resource_name
+    self._icon_name: str = config.icon_resource_name
+    self._part: str = config.gripper_part
+    self._open_width: float = config.open_width_m
+    self._close_width: float = config.close_width_m
+    self._skill = solution.skills.ai.intrinsic.move_gripper_joints
+
+  @staticmethod
+  def finger_goal(width_m: float) -> skills_pb2.VectorNdValue:
+    """The two fingers' joint positions for a width between them."""
+    return skills_pb2.VectorNdValue(value=[-width_m / 2.0, -width_m / 2.0])
+
+  def build_width_task(self, width_m: float, name: str) -> bt.Node:
+    """Builds a task moving the jaws to `width_m` between the fingers."""
+    action = self._skill(
+      gripper_resource=self._solution.resources[self._icon_name],
+      gripper=self._solution.world.get_object(self._object_name),
+      gripper_part=self._part,
+      goal_position=self.finger_goal(width_m),
+    )
+    return bt.Task(action=action, name=name)
+
+  def build_open_task(self, name: str | None = None) -> bt.Node:
+    """Builds a behavior tree task opening the jaws to the open width."""
+    return self.build_width_task(
+      self._open_width,
+      name or f"Open Jaws to {self._open_width * 1000:.0f} mm",
+    )
+
+  def build_close_task(self, name: str | None = None) -> bt.Node:
+    """Builds a behavior tree task closing the jaws to the close width."""
+    return self.build_width_task(
+      self._close_width,
+      name or f"Close Jaws to {self._close_width * 1000:.0f} mm",
     )

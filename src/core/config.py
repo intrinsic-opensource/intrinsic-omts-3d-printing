@@ -51,7 +51,8 @@ class GripperConfig:
   """Configuration for the end-effector gripper adapter.
 
   Attributes:
-      type: Gripper adapter type (`'robotiq'`, `'dio'` or `'pinch'`).
+      type: Gripper adapter type (`'robotiq'`, `'dio'`, `'pinch'` or
+        `'icon_jaws'`).
       joint_name: Finger joint name for `RobotiqGripper`.
       open_position: Open stroke position in meters for `RobotiqGripper`.
       close_position: Closed stroke position in meters for `RobotiqGripper`.
@@ -66,6 +67,14 @@ class GripperConfig:
         `control_pinch_gripper` returns once the command is sent, before the
         fingers stop, so the arm would otherwise move while they are still
         closing or opening. Defaults to `PinchGripper.DEFAULT_SETTLE_SECONDS`.
+      icon_resource_name: ICON instance whose gripper part `IconJawsGripper`
+        commands (`'icon_jaws'`; `resource_name` is then the gripper's world
+        object).
+      gripper_part: ICON gripper part for `IconJawsGripper`.
+      open_width_m: Width between the fingers `IconJawsGripper` opens to.
+      close_width_m: Width `IconJawsGripper` closes to. On a part, close
+        inside its width so the jaws stop on its faces and press with the
+        chain's grip limit.
   """
 
   type: str
@@ -79,6 +88,10 @@ class GripperConfig:
   dio_output_block_name: str | None = None
   resource_name: str | None = None
   settle_seconds: float | None = None
+  icon_resource_name: str | None = None
+  gripper_part: str | None = None
+  open_width_m: float | None = None
+  close_width_m: float | None = None
 
   def __post_init__(self) -> None:
     if self.type == "robotiq":
@@ -87,6 +100,14 @@ class GripperConfig:
       required = ("dio_open_pin", "dio_close_pin", "dio_output_block_name")
     elif self.type == "pinch":
       required = ("resource_name",)
+    elif self.type == "icon_jaws":
+      required = (
+        "resource_name",
+        "icon_resource_name",
+        "gripper_part",
+        "open_width_m",
+        "close_width_m",
+      )
     else:
       return
     missing = [name for name in required if getattr(self, name) is None]
@@ -94,6 +115,13 @@ class GripperConfig:
       raise KeyError(
         f"Missing required configuration field(s) {sorted(missing)} for "
         f"gripper type '{self.type}'"
+      )
+    if self.type == "icon_jaws" and not (
+      0.0 <= self.close_width_m < self.open_width_m  # type: ignore[operator]
+    ):
+      raise ValueError(
+        "icon_jaws needs 0 <= close_width_m < open_width_m, got "
+        f"{self.close_width_m} and {self.open_width_m}."
       )
 
 
@@ -484,6 +512,15 @@ def _construct_section(
       }
     elif gripper_type == "pinch":
       required_fields = {"type", "resource_name"}
+    elif gripper_type == "icon_jaws":
+      required_fields = {
+        "type",
+        "resource_name",
+        "icon_resource_name",
+        "gripper_part",
+        "open_width_m",
+        "close_width_m",
+      }
     else:
       required_fields = {"type"}
   else:

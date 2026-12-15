@@ -30,7 +30,12 @@ from src.core.config import (
   VisionConfig,
 )
 from src.core.types import JointPosition
-from src.hardware.gripper import DioGripper, PinchGripper, RobotiqGripper
+from src.hardware.gripper import (
+  DioGripper,
+  IconJawsGripper,
+  PinchGripper,
+  RobotiqGripper,
+)
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
 from src.hardware.vision import OrbbecVision
@@ -321,6 +326,65 @@ class HardwareAdaptersTest(absltest.TestCase):
   def test_pinch_gripper_requires_resource_name(self):
     with self.assertRaisesRegex(KeyError, "resource_name"):
       GripperConfig(type="pinch")
+
+  def _icon_jaws_config(self, **overrides) -> GripperConfig:
+    fields = {
+      "type": "icon_jaws",
+      "resource_name": "gripper",
+      "icon_resource_name": "icon",
+      "gripper_part": "gripper",
+      "open_width_m": 0.070,
+      "close_width_m": 0.036,
+    }
+    fields.update(overrides)
+    return GripperConfig(**fields)
+
+  def test_icon_jaws_gripper(self):
+    mock_solution = mock.MagicMock()
+    skill_mock = mock.MagicMock()
+    skill_mock.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.intrinsic.move_gripper_joints = skill_mock
+    icon_resource = mock.sentinel.icon_resource
+    mock_solution.resources = {"icon": icon_resource}
+    jaws_object = mock.sentinel.jaws_object
+    mock_solution.world.get_object.return_value = jaws_object
+
+    gripper = IconJawsGripper(
+      solution=mock_solution, config=self._icon_jaws_config()
+    )
+
+    open_task = gripper.build_open_task()
+    self.assertIsInstance(open_task, bt.Task)
+    self.assertEqual(open_task.name, "Open Jaws to 70 mm")
+    mock_solution.world.get_object.assert_called_with("gripper")
+    kwargs = skill_mock.call_args.kwargs
+    self.assertIs(kwargs["gripper_resource"], icon_resource)
+    self.assertIs(kwargs["gripper"], jaws_object)
+    self.assertEqual(kwargs["gripper_part"], "gripper")
+    # Each finger at -width / 2, zero where they touch.
+    self.assertSequenceAlmostEqual(
+      kwargs["goal_position"].value, [-0.035, -0.035]
+    )
+
+    close_task = gripper.build_close_task(name="Grasp")
+    self.assertEqual(close_task.name, "Grasp")
+    self.assertSequenceAlmostEqual(
+      skill_mock.call_args.kwargs["goal_position"].value, [-0.018, -0.018]
+    )
+
+  def test_icon_jaws_gripper_config_checks(self):
+    with self.assertRaisesRegex(KeyError, "close_width_m"):
+      GripperConfig(
+        type="icon_jaws",
+        resource_name="gripper",
+        icon_resource_name="icon",
+        gripper_part="gripper",
+        open_width_m=0.07,
+      )
+    with self.assertRaisesRegex(ValueError, "close_width_m < open_width_m"):
+      self._icon_jaws_config(open_width_m=0.03, close_width_m=0.036)
+    with self.assertRaisesRegex(ValueError, "close_width_m < open_width_m"):
+      self._icon_jaws_config(close_width_m=-0.001)
 
   def test_robotiq_gripper_explicit_params(self):
     mock_solution = mock.MagicMock()

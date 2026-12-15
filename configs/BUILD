@@ -11,7 +11,10 @@ _CONFIG_GLOB = [
 exports_files(glob(_CONFIG_GLOB))
 
 # The reBot cell's real arm: its own calibration (rebot/real_arm/README.md).
-exports_files(["rebot/real_arm/rebot_module_config.textproto"])
+exports_files([
+    "rebot/real_arm/rebot_gripper_limits.updates.pbtxt",
+    "rebot/real_arm/rebot_module_config.textproto",
+])
 
 filegroup(
     name = "all_configs",

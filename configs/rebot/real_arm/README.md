@@ -20,6 +20,7 @@ does not read them.
 | `b601_cube.cfg` | The grip profile: firmware cap 0.5 N·m, grip 0.45 N·m | strang `configs/chain/b601_cube.cfg` at `95cb741` |
 | `b601_rs_soft.cfg` | Gravity feedforward and the softer gains for joints 1–3 | strang `configs/chain/b601_rs_soft.cfg` at `95cb741` |
 | `rebot_real.cfg` | The composition the module runs: the four above, with the external-torque residual off (the reBot cell has no force-torque part) | written here, after strang's `site/b601_real_solo/b601_rs.cfg` |
+| `rebot_gripper_limits.updates.pbtxt` | The real build's gripper fingers' limits (each at −width/2, −53.2 mm to 0; speeds at 0.75 of the claw's system speed, as strang plans them), applied to `models/rebot_b601_rs_gripper`'s real SDF | generated, see below |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
 
 The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`
@@ -36,6 +37,17 @@ python3 -I ../actuator_chain/icon/gen_default_config.py \
   --config configs/rebot/real_arm/rebot_real.cfg --name rebot \
   --chain-cli bazel-bin/external/actuator_chain+/chain_cli \
   --out configs/rebot/real_arm/rebot_module_config.textproto
+```
+
+and the fingers' limits:
+
+```bash
+python3 -I ../actuator_chain/icon/gen_default_config.py \
+  --config configs/rebot/real_arm/rebot_real.cfg --name rebot \
+  --chain-cli bazel-bin/external/actuator_chain+/chain_cli \
+  --no-module-config --application-scale 0.75 \
+  --gripper-limits-pbtxt configs/rebot/real_arm/rebot_gripper_limits.updates.pbtxt \
+  --gripper-joints joint_left,joint_right
 ```
 
 The name must stay `rebot`, the device's instance name, which the real ICON

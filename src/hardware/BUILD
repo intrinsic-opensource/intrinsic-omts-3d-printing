@@ -53,6 +53,7 @@ py_library(
         "//src/utils:script_utils",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
         "@intrinsic_apis//intrinsic/hardware/gripper/eoat:eoat_service_py_pb2",
+        "@intrinsic_apis//intrinsic/skills/proto:skills_py_pb2",
     ],
 )
 

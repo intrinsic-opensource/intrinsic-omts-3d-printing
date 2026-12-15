@@ -296,6 +296,8 @@ intrinsic_solution(
         # cell takes only its geometry, and there is no simulator.
         ":rebot_hardware_real": [
             "//models/rebot_b601_rs_gripper:rebot_b601_rs_gripper_scene_object",
+            # The jaws by width, on ICON's gripper part (IconJawsGripper).
+            "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:move_gripper_joints_skill",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",

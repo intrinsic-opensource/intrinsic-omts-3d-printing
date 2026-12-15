@@ -1345,9 +1345,10 @@ the edge is not a guarantee. Use the left column.
 Drive the real B601-RS from `//:rebot_solution` with the actuator_chain ICON
 hardware module from `strang_prototype_icon`, behind a build flag, simulation
 staying the default. It reverses the "no driver" decision in 3.1. Steps 1 to
-4 are done (2026-12-15; step 3: `--//:rebot_hardware=real` deploys the module
+5 are done (2026-12-15; step 3: `--//:rebot_hardware=real` deploys the module
 on the realtime node; step 4: the real arm jogs and goes home, with a wrist
-settling miss open): the module image builds in OMTS, and OMTS's reBot
+settling miss open; step 5: OMTS's gripper tool opens and closes the real
+jaws by width, gripper type `icon_jaws`): the module image builds in OMTS, and OMTS's reBot
 model, which was mirrored against the real arm (every joint axis had the
 opposite sign), now follows the real arm's conventions and moves through its
 named poses in simulation. Plan, steps and

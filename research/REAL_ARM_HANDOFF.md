@@ -313,7 +313,7 @@ Open:
   1–3 only). Fix before step 6: stiffer wrist gains in the chain config, a
   looser `move_robot` goal tolerance for this arm, or what strang tuned.
 
-### Step 5: The gripper on the real arm
+### Step 5: The gripper on the real arm (done 2026-12-15)
 
 A real-mode branch of OMTS's gripper adapter commands ICON's `gripper` part by
 width: open, close to a squeeze width, and check the sensed width, as strang's
@@ -321,6 +321,39 @@ cube cycle does. It sits behind the same flag; the Gazebo GPIO path stays for
 sim.
 
 *Demo:* open and close the real jaws from OMTS's gripper tool.
+
+What was done (offline, arm off):
+
+* **The finger convention.** OMTS's gripper SDF has each finger at +width / 2
+  (0 closed, pads 1 mm off the centre; 0.05 m open, about 100 mm); the module
+  reports −width / 2 (−0.0532 to 0, from the claw calibration). Only the sign
+  differs. The real build's gripper scene object is the same SDF with both
+  finger axes reversed and those limits (a genrule in
+  `models/rebot_b601_rs_gripper/BUILD`), plus this arm's finger limits
+  (`configs/rebot/real_arm/rebot_gripper_limits.updates.pbtxt`, generated, the
+  same as strang's b601_gripper's at 0.75 application speed). The sim gripper
+  is unchanged.
+* **`IconJawsGripper`** (`src/hardware/gripper.py`, gripper type `icon_jaws`):
+  open and close move ICON's gripper part to `open_width_m` and
+  `close_width_m` through `ai.intrinsic.move_gripper_joints` (in the real
+  build only), each finger at −width / 2. `//tools/gripper:control_gripper
+  --gripper_type=icon_jaws` drives it; defaults open 70 mm, close 36 mm (a
+  40 mm part, 2 mm a side inside it).
+* Not yet: the sensed-width grasp check (step 6, with a part), and an
+  `icon_jaws` gripper section in a real-arm app config (step 6).
+
+The demo, on the real arm (arm powered, E-stop manned):
+
+* Redeployed the real build. The old module pod (still running from step 4)
+  had logged joint7 leaving its run mode while the arm was unpowered; the new
+  pod came up clean. ICON was restarted (`rs-icon-0`) so it attached to the
+  new module, which went to `kMotionEnabled`.
+* Before any move the world read each finger at −35.04 mm (70.1 mm), as
+  step 4's probe found: the reversed axes are right.
+* `control_gripper --gripper_type=icon_jaws`: open (no move, 70.1 mm), close
+  with nothing between the jaws (35.8 mm against a 36 mm goal, about 7 s
+  including the tool's start-up), open again (70.1 mm). Each action reported
+  success; the module logged no faults, and the arm joints did not move.
 
 ### Step 6: The OMTS cycle on the real arm, without perception
 

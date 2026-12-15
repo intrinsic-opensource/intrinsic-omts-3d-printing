@@ -18,12 +18,45 @@ sdf_scene_object(
     sdf_assets = [":rebot_b601_rs_gripper_meshes"],
 )
 
+# The real arm's fingers (--//:rebot_hardware=real) follow its ICON module:
+# each finger at -width / 2, zero where they touch (the module's gripper map,
+# configs/rebot/real_arm/README.md). Here each finger is at +width / 2, so the
+# real build reverses both finger axes and takes this arm's finger limits
+# (generated from its claw calibration). Same geometry otherwise.
+genrule(
+    name = "rebot_b601_rs_gripper_real_sdf",
+    srcs = ["rebot_b601_rs_gripper.sdf"],
+    outs = ["rebot_b601_rs_gripper_real.sdf"],
+    cmd = " ".join([
+        "sed",
+        "-e 's|<xyz>0 0 1</xyz>|<xyz>0 0 -1</xyz>|'",
+        "-e 's|<lower>0</lower>|<lower>-0.0532284</lower>|'",
+        "-e 's|<upper>0.05</upper>|<upper>0</upper>|'",
+        "$< > $@",
+        # The two finger joints are the only ones; fail if that changes.
+        "&& test $$(grep -c '<xyz>0 0 -1</xyz>' $@) -eq 2",
+        "&& test $$(grep -c '<upper>0</upper>' $@) -eq 2",
+    ]),
+)
+
+sdf_scene_object(
+    name = "rebot_b601_rs_gripper_real_sdf_scene_object",
+    src = ":rebot_b601_rs_gripper_real_sdf",
+    sdf_assets = [":rebot_b601_rs_gripper_meshes"],
+    updates_pbtxts = [
+        "//configs:rebot/real_arm/rebot_gripper_limits.updates.pbtxt",
+    ],
+)
+
 # Also used alone, without the simulated gripper service: the real arm's
 # gripper is a part of the arm's own ICON module (--//:rebot_hardware=real).
 intrinsic_scene_object(
     name = "rebot_b601_rs_gripper_scene_object",
     manifest = ":rebot_b601_rs_gripper_scene_object_manifest.textproto",
-    scene_object = ":rebot_b601_rs_gripper_sdf_scene_object",
+    scene_object = select({
+        "//:rebot_hardware_real": ":rebot_b601_rs_gripper_real_sdf_scene_object",
+        "//conditions:default": ":rebot_b601_rs_gripper_sdf_scene_object",
+    }),
 )
 
 # Hardware device pairing the gripper geometry with Intrinsic's pinch gripper

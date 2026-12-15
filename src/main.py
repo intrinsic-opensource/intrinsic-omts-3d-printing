@@ -30,6 +30,7 @@ from src.hardware.grasp_planners import create_grasp_planner
 from src.hardware.gripper import (
   DioGripper,
   GripperInterface,
+  IconJawsGripper,
   PinchGripper,
   RobotiqGripper,
 )
@@ -113,6 +114,11 @@ def run_machine_tending_pipeline(
     )
   elif config.gripper.type == "pinch":
     gripper = PinchGripper(
+      solution=solution,
+      config=config.gripper,
+    )
+  elif config.gripper.type == "icon_jaws":
+    gripper = IconJawsGripper(
       solution=solution,
       config=config.gripper,
     )
