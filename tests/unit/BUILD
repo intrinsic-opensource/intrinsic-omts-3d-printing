@@ -126,6 +126,7 @@ py_test(
         "//src/hardware:vision",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/python:object_world_resources",
         "@intrinsic_apis//intrinsic/hardware/gripper/eoat:eoat_service_py_pb2",
     ],
 )

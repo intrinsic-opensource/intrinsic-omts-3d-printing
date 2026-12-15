@@ -6,7 +6,9 @@ actuator_chain ICON hardware module from `strang_prototype_icon` (the
 0 to 3 are done: the module image builds in OMTS, the corrected model moves
 through its named poses in simulation, and a real-mode build deploys the
 module on the realtime node, where it reports the missing CAN bus as a fault.
-The real arm hasn't moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
+Step 4 is done: the real arm enables under ICON, jogs cleanly and goes home;
+the wrist joints stop a few mrad short, so `move_robot` reports a settling miss
+(open, to fix before step 6). The cell plan stays in `HANDOFF.md` (section 5e points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the
@@ -250,16 +252,66 @@ Learned:
   window starts at 0 there. The module clamps, but step 4 should check what
   ICON does at the rest pose.
 
-### Step 4: First power-up
+### Step 4: First power-up (done 2026-12-15, wrist settling open)
 
-* Plug in the USB-CAN adapter. Install the library's udev rule for `can0`
-  (sudo; strang `docs/SETUP.md` section 7.2).
-* Deploy, then check: all seven motor UIDs match, the joint states read sensibly
-  against the corrected model, and ICON enables with no overruns on CPU 1.
-* Then the smallest moves, with the jogging tools (`tools/README.md`): one joint a
-  few degrees, then `home`.
+Plan: plug in the USB-CAN adapter and install the library's udev rule for
+`can0` (sudo; strang `docs/SETUP.md` section 7.2); deploy and check that all
+seven motor UIDs match, the joint states read sensibly against the corrected
+model, and ICON enables with no overruns; then the smallest moves with the
+jogging tools, one joint a few degrees, then `home`.
 
 *Demo:* the real arm jogs and goes to `home` from OMTS's tools.
+
+What was done (someone at the E-stop throughout):
+
+* **CAN.** The adapter is a PEAK PCAN-USB (`peak_usb`, 8 MHz clock). The udev
+  rule and `ac-setup-can` are installed. On every plug-in the script failed
+  (`RTNETLINK answers: Invalid argument`): its vcan check, "CAN type and no
+  `bitrate` in the link details", also matches a real adapter whose bit timing
+  isn't set yet, so it only ran `ip link set can0 up`. Fixed in the library
+  checkout (`scripts/setup_can.sh`, uncommitted there, to go upstream): a vcan
+  is a CAN interface with no `/sys/class/net/<if>/device`. After a re-plug
+  `can0` comes up by itself at 1 Mbit/s (sample point 0.75), `restart-ms 100`,
+  `txqueuelen 1000`.
+* **Scan and probe** (`chain_cli scan` and `probe` with
+  `configs/rebot/real_arm/rebot_real.cfg`; read-only): all seven UIDs match.
+  At rest the six arm joints read within 0.032 rad of 0, inside the module's
+  rest check (±0.15); the claw reads 3.906 rad (about 70 mm open). The scan's
+  model guess says "not rs-06" for joints 1–3 too: a heuristic on whether
+  0x7029 can be read, which these motors' firmware apparently allows.
+* **Deploy.** Over a sim deployment, ICON reached the old (Gazebo) module
+  first, refused it ("ICON 200 Hz, Hardware Module reports 500 Hz") and doesn't
+  retry. Deleting the `rs-icon-0` pod fixed it; expect this on every switch
+  from a sim deploy to a real one. Then the module goes to `kMotionEnabled`,
+  ICON auto-enables and both parts hold in their safety action (a slight hum),
+  with no overruns, about 1400 CAN frames/s each way (7 motors at 200 Hz) and
+  no bus errors.
+* **Jogs** (`move_to_joint --joints`, application limits): joint1 by +0.05 rad
+  (reached, too small to see), to 0.35 rad, then three round trips between
+  0.05 and 0.35. Sampled from the world at about 30 Hz: about 0.9 s per move,
+  overshoot at most 0.4 mrad, end positions repeat to 0.1 mrad (0.0493 and
+  0.3488), other joints within 0.006 rad. The operator saw clean moves with
+  consistent angles and no visible overshoot.
+* **`move_to_joint --joints` never worked:** the SDK converts only its
+  `JointConfiguration` to the skill's `JointVec`, not a list. Fixed in
+  `Robot.build_move_joint_task` (`src/hardware/robot.py`), with a unit test.
+
+Open:
+
+* **`move_robot` reports "Failed to reach tolerance of goal within 2 seconds"**
+  on two of the five round-trip moves (both returning to 0.05), although the
+  arm arrived and stopped there; the end errors were 0.7 mrad on joint1 and up
+  to 1.2 mrad on joints 4 and 5. strang's notes report the same kind of
+  settling miss (1 move in 31 with the 1 Hz velocity filter). It would make
+  `omts_app` cycles fail now and then; find which tolerance trips before
+  step 6.
+* **`home` shows it is the wrist.** `move_to_joint --name home` from joint1
+  0.049: joints 1–4 end within 0.6 mrad of 0, but joints 5 and 6 (RS-00) stop
+  9.8 and 5.9 mrad short and the skill reports the same tolerance failure.
+  The arm is home within 0.6°, smooth, no overshoot. Likely the wrist's soft
+  holding gains against its friction (strang's soft-gain file touches joints
+  1–3 only). Fix before step 6: stiffer wrist gains in the chain config, a
+  looser `move_robot` goal tolerance for this arm, or what strang tuned.
 
 ### Step 5: The gripper on the real arm
 

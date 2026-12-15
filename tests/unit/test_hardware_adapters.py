@@ -20,6 +20,7 @@ from unittest import mock
 from absl.testing import absltest
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
 from intrinsic.solutions import behavior_tree as bt
+from intrinsic.world.python import object_world_resources
 
 from src.core.config import (
   GripperConfig,
@@ -80,6 +81,18 @@ class HardwareAdaptersTest(absltest.TestCase):
       JointPosition((0.0, -1.57, 1.57, 0.0, 0.0, 0.0))
     )
     self.assertIsInstance(jp_task, bt.Task)
+    # The skill converts only the SDK's JointConfiguration to a JointVec.
+    segment_kwargs = (
+      mock_move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs
+    )
+    self.assertIsInstance(
+      segment_kwargs["joint_position"],
+      object_world_resources.JointConfiguration,
+    )
+    self.assertEqual(
+      segment_kwargs["joint_position"].joint_position,
+      [0.0, -1.57, 1.57, 0.0, 0.0, 0.0],
+    )
 
     # Cartesian move
     cart_task = robot.build_move_cartesian_task(

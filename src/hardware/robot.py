@@ -32,6 +32,7 @@ from intrinsic.world.proto import (
   object_world_refs_pb2,
   object_world_updates_pb2,
 )
+from intrinsic.world.python import object_world_resources
 
 from src.core.config import RobotConfig
 from src.core.types import JointPosition
@@ -106,10 +107,15 @@ class Robot:
       target_pos = getattr(self.arm_part.joint_configurations, joint_target)
     elif isinstance(joint_target, JointPosition):
       task_name = name or f"Move to JointPosition {joint_target.to_list()}"
-      target_pos = joint_target.to_list()
+      # The skill's JointVec field converts only the SDK's JointConfiguration,
+      # not a plain list.
+      target_pos = object_world_resources.JointConfiguration(
+        joint_target.to_list()
+      )
     elif isinstance(joint_target, Sequence):
-      target_pos = [float(v) for v in joint_target]
-      task_name = name or f"Move to Joint {target_pos}"
+      values = [float(v) for v in joint_target]
+      task_name = name or f"Move to Joint {values}"
+      target_pos = object_world_resources.JointConfiguration(values)
     else:
       task_name = name or "Move Joint"
       target_pos = joint_target
