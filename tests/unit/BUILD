@@ -758,4 +758,40 @@ py_test(
     ],
 )
 
+py_test(
+    name = "test_box_pose",
+    srcs = [
+        "synthetic_depth.py",
+        "test_box_pose.py",
+    ],
+    deps = [
+        "//research/tools:box_pose",
+        "//research/tools:estimate_box",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_camera_tools",
+    srcs = [
+        "synthetic_depth.py",
+        "test_camera_tools.py",
+    ],
+    deps = [
+        "//research/tools:box_pose",
+        "//research/tools:calibration_to_scene",
+        "//research/tools:capture_camera",
+        "//research/tools:estimate_box",
+        "//research/tools:register_box",
+        "//research/tools:run_state",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//pillow",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
 # ---- end camera tools ----
