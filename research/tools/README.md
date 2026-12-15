@@ -14,6 +14,10 @@ checked without rebuilding:
 
 Run them with `bazel run`, which also provides numpy and scipy.
 
+The last section, [Camera tools](#camera-tools-realsense-checks-and-the-cube40-scene),
+is about something else: tools that talk to a camera on the cluster (or read
+what it captured) to check and calibrate a real set-up.
+
 ## What they model, and what they don't
 
 * **Kinematics** (`kin.py`): the B601-RS joints copied from its SDF, with the
@@ -43,8 +47,8 @@ Run them with `bazel run`, which also provides numpy and scipy.
 | `cuboid_sweep` | Which cuboids the cell can grasp from the bed: sweeps sizes (z up, as printed) and yaws, replays the grasp `omts_app` publishes, and checks jaw width, fingers and palm against the part and printer on the approach and at the grasp, and reach. The grasp rule is the cell's own, `src/core/grasp_math.py`. |
 | `part_trial` | Sets up a graspability trial in simulation with one test part (a cuboid or a cylinder, standing or lying): its placement on the bed, A's frames at its height, and an `app_config` naming it (see below). |
 | `prompt_sweep` | Scores SAM 3 text prompts on saved camera images, offline on the CPU, with the pose estimator's own SAM 3 export, preprocessing and tokenizer: presence, regions over a threshold, and the part's score, rank and margin when its pixel box is given. Matches the cluster's first segmentation pass (see below). |
-| `configure_cell` | Sets the printer distance, camera offset and target on the running cell, from `configs/rebot/cell_params.yaml` or flags: checks them, then writes the world update, `app_config` and registration script (`research/REBOT_OMTS_APP.md`). With `--apply`, the whole change is made by the `ai.omts.configure_cell` skill on the cluster (and the simulation synced) instead of a file. `--skip_checks` skips its (20 s) offline checks. |
-| `fill_outfeed` | Fills the outfeed line (`configs/rebot/cell_params.yaml`, `outfeed`): for each part, puts it on the bed with `configure_cell --apply --keep_parked`, then runs `omts_app`'s cycle for its spot, and stops at the first failure. The offline checks (about 36 s per part height, including the path through the outfeed's transit frame) run once before the first part. `--reset` first parks every part; `--first_spot` resumes. Section 5e of `research/HANDOFF.md`. |
+| `configure_cell` | Sets the printer distance, camera offset and target on the running cell, from `configs/rebot/cell_params.yaml` or flags: checks them, then writes the world update, `app_config` and registration script (`research/REBOT_OMTS_APP.md`). With `--apply`, the whole change is made by the `ai.omts.configure_cell` skill on the cluster (and the simulation synced) instead of a file. `--skip_checks` skips its (20 s) offline checks. With `--apply` it reads the live printer's pose first and stops (exit 2) when the printer is more than 1 cm from the distance being applied, as in the door-test or cube40 layouts, because `view` and the outfeed frames would move by the difference; `--accept_printer_move` (or `--force`) applies it anyway. |
+| `fill_outfeed` | Fills the outfeed line (`configs/rebot/cell_params.yaml`, `outfeed`): for each part, puts it on the bed with `configure_cell --apply --keep_parked`, then runs `omts_app`'s cycle for its spot, and stops at the first failure. The offline checks (about 36 s per part height, including the path through the outfeed's transit frame) run once before the first part. `--reset` first parks every part; `--first_spot` resumes. Section 5e of `research/HANDOFF.md`. It makes the same live-printer check once, before the first part (`--accept_printer_move` or `--force` to go on). |
 | `cell_limits` | Sweeps the printer distance and camera offset one at a time, with `configure_cell`'s checks. Results in `research/HANDOFF.md`, section 5d. |
 | `release_drift` | From a Gazebo pose recording: how far the part moved at each release, and how long each finger took to open. |
 
@@ -115,7 +119,11 @@ bazel run //research/tools:part_trial -- \
 
 Afterwards, `apply_scene_updates --setup rebot --reset_sim` puts the default
 part back on the bed and parks the test parts again. (`--files` with no file
-names applies nothing; it only resets Gazebo to the current world.)
+names applies nothing; it only resets Gazebo to the current world.) Without
+`--files` it applies every `configs/rebot/*.updates.pbtxt` alphabetically, which
+includes the layout files (`cube40`, `printer_door_test`) that override each
+other and the base files; it prints a warning naming them. Use it on the
+default layout only, or pass `--files` with the base files and the one layout.
 
 ## Comparing SAM 3 prompts offline
 
@@ -151,3 +159,44 @@ a second per image (32 CPU cores).
 `door_angle` reads recorded `/world/default/pose/info` JSON lines and prints the
 door angle theta (0 closed, 180 open) and how far the printer base moved:
 `bazel run //research/tools:door_angle -- /tmp/poses.jsonl [--every N]`.
+
+## Camera tools: RealSense checks and the cube40 scene
+
+These run against a camera on the cluster (`perception_check_solution`, the
+camera under the instance name `perception_camera`) or on what it captured,
+and are used to measure a real set-up (a tripod, a table and a wall) and copy
+it into the simulated cell (`configs/rebot/cube40.updates.pbtxt`). Relative
+paths are taken from the directory you run `bazel run` in.
+
+| Target | What it does |
+| --- | --- |
+| `capture_camera` | Captures every sensor and saves it under `--out` (default: a new `capture_<timestamp>` folder in the current directory). Depth, float metres or 16-bit millimetres, is saved as `depth.npy` (float32, metres), `depth.png` (16-bit mm) and `depth.intrinsics.json` (the camera matrix and image size). Prints the share of pixels without a reading and the range. |
+| `calibrate_scene` | One depth image of a table and a wall behind it gives the camera's height, pitch, roll and yaw to the wall, in a table frame. Reads `depth.npy` and the `depth.intrinsics.json` next to it (`--intrinsics FILE`, or `sim_d415`); `--depth_unit m\|mm\|auto`; refuses a size mismatch. Exits 1 and writes nothing when the planes are not square (more than 1 deg off 90), when under 80 % of a strip lies on its plane (an object in the rows) or too few pixels have a reading; `--force` writes anyway. Every JSON key, unit and frame is in the module docstring (`world_t_camera_body` is REP 103, x forward; `world_t_camera_optical` is the D415 model's body link). |
+| `register_box` | Registers a pose estimator for a scene object (`ai.omts.<object>_estimator`, one per object, because the skill does nothing for an id that is already installed). Says whether it registered now or already had; exits 1 if the operation was canceled or suspended. |
+| `estimate_box` | Captures and estimates the object's pose N times (`--repeats`) and prints each, the mean, spread (std and range per axis) and the largest rotation between two estimates; `--json` writes them. With `--calibration calibration.json` the pose is in the table frame with the true heading about the table normal and the tilt; without, only a camera-frame azimuth, labelled as such. `--symmetry 4` for a cube gives the heading modulo 90. `--size` defaults to the NxMxK mm in the object's name; `--sensor_ids` to the RealSense's `1,2`. |
+| `calibration_to_scene` | Turns a `calibrate_scene` JSON, and optionally an `estimate_box` JSON, into the numbers a scene update copies (camera height, pitch, roll, heading; the object's offset from the point under the camera, its heading and tilt) and prints a pbtxt `update_transform` for the object. |
+
+Order of use, from the repository root:
+
+```bash
+bazel run //research/tools:capture_camera -- --out /tmp/capture
+bazel run //research/tools:calibrate_scene -- \
+  --depth_npy /tmp/capture/depth.npy --out /tmp/capture/calibration.json
+bazel run //research/tools:register_box -- \
+  --scene_object ai.omts.perception_box_40x40x40
+bazel run //research/tools:estimate_box -- --repeats 10 --symmetry 4 \
+  --scene_object ai.omts.perception_box_40x40x40 \
+  --calibration /tmp/capture/calibration.json --json /tmp/capture/estimate.json
+bazel run //research/tools:calibration_to_scene -- \
+  /tmp/capture/calibration.json --estimate /tmp/capture/estimate.json \
+  --camera_root_xy 0.1953 0.0288 --object test_cuboid_40x40x40
+```
+
+The calibration's thresholds were chosen from synthetic experiments, listed in
+`tests/unit/test_calibrate_scene.py` (`ThresholdExperiments`): 1 mm of depth
+noise changes the wall-table angle by -0.09 deg and 3 mm by -0.9 deg, so a
+limit of 1 deg tolerates about 3 mm of noise and flags a wall that is 1.1 deg
+off square; a box in the table rows shows as under 80 % inliers from about
+10 mm of height. Not detectable from one image: an object under about 8 mm
+tall in the table rows (up to 7 mm of height error), or one covering all of
+them. Not tested on a real RealSense in this repository.

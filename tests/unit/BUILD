@@ -729,11 +729,20 @@ py_test(
     ],
 )
 
+# ---- camera tools (research/tools: calibrate_scene, capture_camera, ...) ----
+
+# synthetic_depth.py (a depth renderer) is listed in the srcs of the tests that
+# use it.
+
 py_test(
     name = "test_calibrate_scene",
-    srcs = ["test_calibrate_scene.py"],
+    srcs = [
+        "synthetic_depth.py",
+        "test_calibrate_scene.py",
+    ],
     deps = [
         "//research/tools:calibrate_scene",
+        "//research/tools:tool_io",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
     ],
@@ -794,3 +803,59 @@ py_test(
         "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
+
+py_test(
+    name = "test_tool_io",
+    srcs = ["test_tool_io.py"],
+    deps = [
+        "//research/tools:tool_io",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_box_pose",
+    srcs = [
+        "synthetic_depth.py",
+        "test_box_pose.py",
+    ],
+    deps = [
+        "//research/tools:box_pose",
+        "//research/tools:estimate_box",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_camera_tools",
+    srcs = [
+        "synthetic_depth.py",
+        "test_camera_tools.py",
+    ],
+    deps = [
+        "//research/tools:box_pose",
+        "//research/tools:calibration_to_scene",
+        "//research/tools:capture_camera",
+        "//research/tools:estimate_box",
+        "//research/tools:register_box",
+        "//research/tools:run_state",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//pillow",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
+
+py_test(
+    name = "test_printer_distance_guard",
+    srcs = ["test_printer_distance_guard.py"],
+    deps = [
+        "//research/tools:configure_cell",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+# ---- end camera tools ----

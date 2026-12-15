@@ -33,6 +33,11 @@ the `ai.omts.configure_cell` skill (skills/cell/) instead, in one update, and
 Gazebo is brought to it: no file is written but app_config.yaml, and no
 apply_scene_updates is needed. The checks run first, on the host. It refuses a
 cluster that is not simulated, because the skill rewrites the belief world.
+It also refuses (exit 2) when the live printer is not where the distance puts
+it (the cell may be in the door-test or cube40 layout, whose printer stands
+elsewhere, and `view` and the outfeed frames would shift by the difference):
+see printer_distance_warning. --accept_printer_move (or --force) applies the
+distance anyway.
 
   bazel run //research/tools:configure_cell -- --out /tmp/cell
   bazel run //research/tools:configure_cell -- --out /tmp/cell \\
@@ -44,6 +49,7 @@ cluster that is not simulated, because the skill rewrites the belief world.
 import argparse
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -178,6 +184,73 @@ def _outfeed_proto(settings: dict, tilt: float, half_height: float):
   )
 
 
+# How far the live printer may stand from the distance being applied before
+# --apply warns: a rounding of the config (0.5895) is millimetres, the layouts
+# differ by decimetres (door test 0.80, cube40 -1.3) and the skill moves `view`
+# and the outfeed frames by the whole difference.
+PRINTER_DISTANCE_TOLERANCE_M = 0.01
+
+
+def printer_distance_warning(
+  live_x: float | None,
+  distance: float,
+  tolerance: float = PRINTER_DISTANCE_TOLERANCE_M,
+) -> str | None:
+  """The warning for applying printer distance `distance` to a cell whose
+  printer is at x = `live_x` in root, or None if they agree to `tolerance`.
+
+  The skill puts the printer at x = distance and shifts `view` and the outfeed
+  frames by distance - live_x, so a layout whose printer stands elsewhere than
+  the default (configs/rebot/printer_door_test.updates.pbtxt NOTE) would
+  have them moved by the layout's offset. `live_x` None (the pose could not be
+  read) gives a warning that nothing was checked."""
+  if live_x is None:
+    return (
+      "could not read the live printer's pose, so it is not known whether "
+      f"printer distance {distance:.4f} m matches it"
+    )
+  shift = distance - live_x
+  if abs(shift) <= tolerance:
+    return None
+  return (
+    f"the live printer is at x {live_x:.4f} m but the distance being applied "
+    f"is {distance:.4f} m: the printer, `view` and the outfeed frames would "
+    f"move by {shift:+.4f} m. The cell is probably in another layout (door "
+    "test, cube40) or was moved by hand. Pass --printer_distance with the "
+    "live value (fill_outfeed: set printer_distance_m in cell_params.yaml) "
+    "to keep it, or --accept_printer_move to apply the distance anyway"
+  )
+
+
+def live_printer_x(solution, printer_object: str = "printer") -> float | None:
+  """The printer's x in root on the running cell (what `configure_cell` reads
+  as its distance), or None if it cannot be read."""
+  try:
+    world = solution.world
+    pose = world.get_transform(world.root, getattr(world, printer_object))
+    return float(pose.translation[0])
+  except Exception:  # pylint: disable=broad-exception-caught
+    return None
+
+
+def check_live_printer(
+  solution, distance: float, accept: bool, out=None
+) -> bool:
+  """Whether to go on applying `distance` to the live cell. Prints the warning
+  to `out` (default stderr); an unreadable pose only warns, a mismatch stops
+  unless `accept`."""
+  out = out or sys.stderr
+  live = live_printer_x(solution)
+  message = printer_distance_warning(live, distance)
+  if message is None:
+    return True
+  print(f"WARNING: {message}", file=out)
+  if live is None or accept:
+    return True
+  print("Nothing was changed.", file=out)
+  return False
+
+
 def _apply(
   address: str,
   distance: float,
@@ -188,6 +261,7 @@ def _apply(
   lying: bool,
   others,
   outfeed_settings: dict,
+  accept_printer_move: bool = False,
 ) -> None:
   """Sets the printer, the camera mount, the view, A's frames, the outfeed spots'
   frames, the part on the bed and the parked parts with the cluster's
@@ -210,6 +284,8 @@ def _apply(
       "the simulated cell's parts and frames, so it only runs on a simulated "
       "cluster."
     )
+  if not check_live_printer(solution, distance, accept_printer_move):
+    raise SystemExit(2)
   action = solution.skills.ai.omts.configure_cell(
     printer_distance_m=distance,
     camera_offset_m=point(offset),
@@ -355,7 +431,16 @@ def main(argv: list[str] | None = None) -> None:
   )
   parser.add_argument("--address", default="localhost:17080")
   parser.add_argument(
-    "--force", action="store_true", help="write even if the checks fail"
+    "--accept_printer_move",
+    action="store_true",
+    help="with --apply: go on although the live printer is not at the "
+    "printer distance being applied (the printer, `view` and the outfeed "
+    "frames move by the difference)",
+  )
+  parser.add_argument(
+    "--force",
+    action="store_true",
+    help="write even if the checks fail (also implies --accept_printer_move)",
   )
   args = parser.parse_args(argv)
 
@@ -456,6 +541,7 @@ def main(argv: list[str] | None = None) -> None:
       lying,
       others,
       outfeed_settings,
+      accept_printer_move=args.accept_printer_move or args.force,
     )
     print(f"""The app's config for this target is in {out}/app_config.yaml.
 Nothing is left to apply by hand. From the repository root:
