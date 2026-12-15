@@ -18,11 +18,12 @@ sdf_scene_object(
     sdf_assets = [":rebot_b601_rs_gripper_meshes"],
 )
 
+# Also used alone, without the simulated gripper service: the real arm's
+# gripper is a part of the arm's own ICON module (--//:rebot_hardware=real).
 intrinsic_scene_object(
     name = "rebot_b601_rs_gripper_scene_object",
     manifest = ":rebot_b601_rs_gripper_scene_object_manifest.textproto",
     scene_object = ":rebot_b601_rs_gripper_sdf_scene_object",
-    visibility = ["//visibility:private"],
 )
 
 # Hardware device pairing the gripper geometry with Intrinsic's pinch gripper

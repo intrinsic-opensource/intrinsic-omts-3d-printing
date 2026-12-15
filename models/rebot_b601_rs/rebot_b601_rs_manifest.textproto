@@ -9,9 +9,9 @@ metadata {
   vendor {
     display_name: "intrinsic"
   }
-  display_name: "reBot Arm B601-RS (simulation)"
+  display_name: "reBot Arm B601-RS"
   documentation {
-    description: "Seeed Studio reBot Arm B601-RS, 6 DoF, without its gripper. Simulation only: in sim, Gazebo runs the ICON hardware module. Real-hardware support comes from Intrinsic."
+    description: "Seeed Studio reBot Arm B601-RS, 6 DoF, without its gripper. In sim, Gazebo runs the ICON hardware module; built with --//:rebot_hardware=real, the real arm runs on the actuator_chain module (7 RobStride motors on CAN)."
   }
 }
 graph {

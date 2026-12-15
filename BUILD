@@ -45,6 +45,30 @@ config_setting(
     },
 )
 
+# Which arm rebot_solution drives: "sim" (default) is the simulated reBot in
+# Gazebo; "real" is the real B601-RS through the actuator_chain ICON hardware
+# module on the realtime node (research/REAL_ARM_HANDOFF.md step 3). Real mode
+# deploys in the "real" operation mode, without Gazebo or the simulated gripper
+# service, with ICON at the chain's 200 Hz (configs/rebot/real_icon_config.textproto)
+# and the module configured for one specific arm (configs/rebot/real_arm/). It
+# needs the actuator_chain library checked out at ../actuator_chain
+# (hardware_modules/actuator_chain/README.md).
+string_flag(
+    name = "rebot_hardware",
+    build_setting_default = "sim",
+    values = [
+        "sim",
+        "real",
+    ],
+)
+
+config_setting(
+    name = "rebot_hardware_real",
+    flag_values = {
+        ":rebot_hardware": "real",
+    },
+)
+
 # Whether rebot_solution also carries the test parts (models/test_cuboids,
 # models/test_cylinders, models/test_benchy, models/test_grid) for the
 # graspability trials
@@ -253,14 +277,12 @@ intrinsic_solution(
         "@intrinsic-core//intrinsic/skills/apps:update_world_skill",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills:capture_images_skill",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
-        "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
         "@intrinsic-core//intrinsic_control/intrinsic/icon/machines/common:generic_icon_mainloop_type",
         "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/service:motion_planner_service_asset",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_asset",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:nvidia_pose_estimator_service_asset",
         "//models/rebot_b601_rs",
-        "//models/rebot_b601_rs_gripper",
         "//models/rebot_ground",
         "//models/printer",
         "//models/rebot_printed_part",
@@ -270,6 +292,16 @@ intrinsic_solution(
         ":flowstate_ros_bridge_asset",
         ":orbbec_gemini_driver_asset",
     ] + select({
+        # The real arm's gripper is a part of the arm's ICON module, so the
+        # cell takes only its geometry, and there is no simulator.
+        ":rebot_hardware_real": [
+            "//models/rebot_b601_rs_gripper:rebot_b601_rs_gripper_scene_object",
+        ],
+        "//conditions:default": [
+            "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
+            "//models/rebot_b601_rs_gripper",
+        ],
+    }) + select({
         # The pose estimator's models. A deploy uninstalls assets the solution
         # does not declare, so installing them separately (inctl, as the
         # nvidia_pose_estimator README does) does not survive it.
@@ -292,22 +324,29 @@ intrinsic_solution(
         ],
         "//conditions:default": [],
     }),
-    default_operation_mode = "sim",
+    default_operation_mode = select({
+        ":rebot_hardware_real": "real",
+        "//conditions:default": "sim",
+    }),
     instances = [
         ":flowstate_ros_bridge",
-        ":gazebo_simulator",
         ":motion_planner_service",
         ":rebot_nvidia_pose_estimator_service",
         ":orbbec_camera",
         ":orbbec_gemini_driver",
         ":printer",
         ":rebot",
-        ":rebot_gripper",
         ":rebot_icon",
         ":rebot_ground",
         ":rebot_printed_part",
         ":train_service",
     ] + select({
+        ":rebot_hardware_real": [":rebot_gripper_object"],
+        "//conditions:default": [
+            ":gazebo_simulator",
+            ":rebot_gripper",
+        ],
+    }) + select({
         ":with_test_parts": [":" + p for p in _TEST_PARTS],
         "//conditions:default": [],
     }) + select({
@@ -337,6 +376,14 @@ intrinsic_asset_instance(
     name = "rebot_gripper",
     asset = "ai.intrinsic.rebot_b601_rs_gripper",
     config = "//configs:rebot/gripper.instance.pbtxt",
+    instance_name = "gripper",
+)
+
+# The gripper's geometry alone, for the real arm (--//:rebot_hardware=real),
+# under the same instance name as the simulated gripper device.
+intrinsic_asset_instance(
+    name = "rebot_gripper_object",
+    asset = "ai.intrinsic.rebot_b601_rs_gripper_scene_object",
     instance_name = "gripper",
 )
 
@@ -374,7 +421,10 @@ intrinsic_asset_instance(
     name = "rebot_icon",
     asset = "ai.intrinsic.generic_realtime_control_service",
     instance_name = "icon",
-    service_config = "//configs:rebot/icon_config.textproto",
+    service_config = select({
+        ":rebot_hardware_real": "//configs:rebot/real_icon_config.textproto",
+        "//conditions:default": "//configs:rebot/icon_config.textproto",
+    }),
 )
 
 intrinsic_asset_instance(

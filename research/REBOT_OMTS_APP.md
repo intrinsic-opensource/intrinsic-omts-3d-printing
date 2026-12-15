@@ -269,6 +269,23 @@ part):
 bazel run -c opt //:rebot_solution -- --address=localhost:17080
 ```
 
+## Deploy for the real arm
+
+`--//:rebot_hardware=real` builds the cell for the real B601-RS on CAN: the
+actuator_chain hardware module on the realtime node, ICON at 200 Hz, no Gazebo
+(`research/REAL_ARM_HANDOFF.md`, step 3). It needs the library checked out at
+`../actuator_chain`, and its module config is one specific arm's
+(`configs/rebot/real_arm/README.md`). Have someone at the arm with the E-stop.
+
+```bash
+bazel run -c opt --//:rebot_hardware=real //:rebot_solution -- \
+  --address=127.0.0.1:17080
+```
+
+Without the USB-CAN adapter the arm's module reports "CAN interface 'can0': No
+such device" and ICON stays down. Deploy the plain solution to go back to
+simulation.
+
 ## Go back to OMTS
 
 ```bash

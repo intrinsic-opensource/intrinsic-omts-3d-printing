@@ -6,10 +6,13 @@ load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/services/build_defs:servic
 
 package(default_visibility = ["//visibility:public"])
 
-# Simulation-only ICON hardware device for the reBot Arm B601-RS (no gripper;
-# see //models/rebot_b601_rs_gripper). In sim, Gazebo runs the hardware module
-# and infers its interfaces from the arm's joints; the device ships only
-# Intrinsic's Gazebo stub image. Intrinsic's real-hardware support replaces it.
+# ICON hardware device for the reBot Arm B601-RS (no gripper; see
+# //models/rebot_b601_rs_gripper). In sim, Gazebo runs the hardware module and
+# infers its interfaces from the arm's joints, and the device ships Intrinsic's
+# Gazebo stub image. With --//:rebot_hardware=real
+# (research/REAL_ARM_HANDOFF.md step 3) its real-mode image is the
+# actuator_chain hardware module (//hardware_modules/actuator_chain), on the
+# realtime node, configured for one specific arm (configs/rebot/real_arm/).
 
 # Intrinsic's stub image is visible only inside intrinsic-core;
 # //bazel/patches:gazebo_hwm_stub_visibility.patch makes it public.
@@ -39,22 +42,43 @@ intrinsic_scene_object(
     visibility = ["//visibility:private"],
 )
 
-# The manifest tool also requires a real-mode image. There is no real driver
-# yet, so real mode gets the stub too and the device stays simulation-only.
+# Only the real build references the actuator_chain image, so the default
+# (simulation) build doesn't need the library checkout.
+_ACTUATOR_CHAIN_IMAGE = "//hardware_modules/actuator_chain:ac_icon_hwm_image.tar"
+
+# The manifest tool also requires a real-mode image. In the simulation build
+# real mode gets the stub too.
 hardware_module_manifest(
     name = "rebot_b601_rs_service_manifest",
-    image = _GAZEBO_HWM_STUB_IMAGE,
+    image = select({
+        "//:rebot_hardware_real": _ACTUATOR_CHAIN_IMAGE,
+        "//conditions:default": _GAZEBO_HWM_STUB_IMAGE,
+    }),
     image_sim = _GAZEBO_HWM_STUB_IMAGE,
     manifest = "rebot_b601_rs_service_manifest.textproto",
+    requires_rtpc_node = select({
+        "//:rebot_hardware_real": True,
+        "//conditions:default": False,
+    }),
 )
 
 intrinsic_service(
     name = "rebot_b601_rs_service",
-    default_config = ":rebot_b601_rs_default_config.pbtxt",
-    images = [_GAZEBO_HWM_STUB_IMAGE],
+    default_config = select({
+        "//:rebot_hardware_real": "//configs:rebot/real_arm/rebot_module_config.textproto",
+        "//conditions:default": ":rebot_b601_rs_default_config.pbtxt",
+    }),
+    images = select({
+        "//:rebot_hardware_real": [
+            _ACTUATOR_CHAIN_IMAGE,
+            _GAZEBO_HWM_STUB_IMAGE,
+        ],
+        "//conditions:default": [_GAZEBO_HWM_STUB_IMAGE],
+    }),
     manifest = ":rebot_b601_rs_service_manifest",
     visibility = ["//visibility:private"],
     deps = [
+        "@com_google_protobuf//:wrappers_proto",
         "@intrinsic_apis//intrinsic/assets/services/proto/v1:service_state_proto",
         "@intrinsic_apis//intrinsic/icon/hal/proto:hardware_module_config_proto",
         "@intrinsic_apis//intrinsic/icon/hardware_modules/sim_bus:sim_bus_hardware_module_proto",

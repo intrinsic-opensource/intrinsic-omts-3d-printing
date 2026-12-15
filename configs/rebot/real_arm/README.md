@@ -1,0 +1,50 @@
+# One specific arm's calibration: not for another reBot
+
+These files describe **one physical arm**: the preassembled Seeed reBot B601-RS
+on the bench next to this repository's cluster (calibrated 2026-12-10 for
+`strang_prototype_icon`). They hold its seven motors' factory UIDs and the
+caliper calibration of its stock claws. Another B601-RS has other UIDs and
+other claw readings: the module refuses to enable an arm whose UIDs don't
+match, and with someone else's claw window the gripper misreads open and
+closed. To use another arm, scan and calibrate it (see "Another arm" below)
+and replace these files.
+
+They are the real-mode config of the reBot cell's arm device
+(`--//:rebot_hardware=real`, `research/REAL_ARM_HANDOFF.md` step 3). Simulation
+does not read them.
+
+| File | What it is | From |
+| --- | --- | --- |
+| `b601_rs.local.cfg` | This arm's motor UIDs (`chain_cli scan --record`), over the library's shipped `config/b601_rs.cfg` | strang `bench/library/b601_rs.local.cfg` at `95cb741`; only the `include` path changed, to the library checkout next to this repository |
+| `b601_rs_claws.local.cfg` | This arm's claw window (closed at about 0 rad), caliper fit, claw damping and speed | strang `bench/library/b601_rs_claws.local.cfg` at `95cb741` |
+| `b601_cube.cfg` | The grip profile: firmware cap 0.5 N·m, grip 0.45 N·m | strang `configs/chain/b601_cube.cfg` at `95cb741` |
+| `b601_rs_soft.cfg` | Gravity feedforward and the softer gains for joints 1–3 | strang `configs/chain/b601_rs_soft.cfg` at `95cb741` |
+| `rebot_real.cfg` | The composition the module runs: the four above, with the external-torque residual off (the reBot cell has no force-torque part) | written here, after strang's `site/b601_real_solo/b601_rs.cfg` |
+| `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
+
+The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`
+`License.md`); the generated textproto keeps the generator's MIT header.
+
+## Regenerating the module config
+
+After changing any `.cfg` here, with the actuator_chain library checked out at
+`../actuator_chain` (`hardware_modules/actuator_chain/README.md`):
+
+```bash
+bazel build @actuator_chain//:chain_cli
+python3 -I ../actuator_chain/icon/gen_default_config.py \
+  --config configs/rebot/real_arm/rebot_real.cfg --name rebot \
+  --chain-cli bazel-bin/external/actuator_chain+/chain_cli \
+  --out configs/rebot/real_arm/rebot_module_config.textproto
+```
+
+The name must stay `rebot`, the device's instance name, which the real ICON
+config (`configs/rebot/real_icon_config.textproto`) uses as its module name.
+
+## Another arm
+
+Follow the library's bring-up (`../actuator_chain/docs/bringup_b601_rs.md`):
+record the new arm's UIDs with `chain_cli scan --record` into
+`b601_rs.local.cfg`, calibrate its claws
+(`../actuator_chain/docs/gripper_calibration.md`) into
+`b601_rs_claws.local.cfg`, then regenerate the module config.

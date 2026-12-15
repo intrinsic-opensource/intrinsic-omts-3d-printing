@@ -30,3 +30,10 @@ The library is a `local_path_override` (`MODULE.bazel`) on a manual checkout:
 clone `open-actuator/strang_prototype` (private) next to this repository as
 `actuator_chain`. A checkout without it doesn't resolve its modules, CI
 included.
+
+## Use in the reBot cell
+
+`--//:rebot_hardware=real` makes this image the real-mode image of the reBot
+arm device (`models/rebot_b601_rs/BUILD`), configured with one specific arm's
+calibration (`configs/rebot/real_arm/`). The default (simulation) build doesn't
+reference it.

@@ -1,0 +1,113 @@
+# proto-file: google/protobuf/any.proto
+# proto-message: google.protobuf.Any
+
+# ICON for the reBot cell on the real arm (--//:rebot_hardware=real,
+# research/REAL_ARM_HANDOFF.md step 3): the actuator_chain hardware module
+# "rebot" (configs/rebot/real_arm/) drives the clock at 200 Hz, its chain
+# period. After strang_prototype_icon's b601_real_solo cell
+# (bench/b601_real_solo/icon_config.textproto at 95cb741), without its leader
+# arm and its force-torque part (the reBot cell has force_sensing: false, and
+# the module runs with chain.external_torque = false).
+#
+# Parts:
+# * `arm`: the arm's six joints.
+# * `gripper`: the chain's seventh joint as two fingers, one DoF each (the
+#   chain's joint.6.gripper.fingers 2), each at -width / 2 m, zero where they
+#   touch, bound to the "gripper" object. ICON wants every interface the module
+#   advertises used by a part, so the part is here before the gripper is
+#   wired into the cell (step 5).
+[type.googleapis.com/intrinsic_proto.icon.IconMainConfig]: {
+  intrinsic_runtime {
+    name: "intrinsic_runtime"
+  }
+  control_frequency_hz: 200
+  services {
+    world_service_from_grpc {
+      world_id: "world"
+    }
+    kinematics_from_world_service: true
+    assembly_from_world_service: true
+  }
+  realtime_control_config {
+    parts_by_name {
+      key: "arm"
+      value {
+        part_type_name: "HalArmPart"
+        hardware_resource_name: "rebot"
+        safety_action_type_name: "intrinsic.stop"
+        config {
+          [type.googleapis.com/intrinsic_proto.icon.HalArmPartConfig] {
+            joint_position_command {
+              module_name: "rebot"
+              interface_name: "joint_position_command"
+            }
+            joint_commanded_position {
+              module_name: "rebot"
+              interface_name: "joint_commanded_position"
+            }
+            joint_position_state {
+              module_name: "rebot"
+              interface_name: "joint_position_state"
+            }
+            joint_velocity_state {
+              module_name: "rebot"
+              interface_name: "joint_velocity_state"
+            }
+            joint_torque_state {
+              module_name: "rebot"
+              interface_name: "joint_torque_state"
+            }
+            joint_system_limits {
+              module_name: "rebot"
+              interface_name: "joint_system_limits"
+            }
+            # The arm's raw velocity feedback at rest (0.035 to 0.078 rad/s
+            # rms on strang's bench) never lets ICON call it settled, which
+            # move_robot ends a move on; strang low-passes it at 1 Hz.
+            velocity_filter_cutoff_frequency: 1.0
+          }
+        }
+      }
+    }
+    parts_by_name {
+      key: "gripper"
+      value {
+        part_type_name: "HalArmPart"
+        hardware_resource_name: "gripper"
+        safety_action_type_name: "intrinsic.stop"
+        config {
+          [type.googleapis.com/intrinsic_proto.icon.HalArmPartConfig] {
+            joint_position_command {
+              module_name: "rebot"
+              interface_name: "gripper_position_command"
+            }
+            joint_commanded_position {
+              module_name: "rebot"
+              interface_name: "gripper_commanded_position"
+            }
+            joint_position_state {
+              module_name: "rebot"
+              interface_name: "gripper_position_state"
+            }
+            joint_velocity_state {
+              module_name: "rebot"
+              interface_name: "gripper_velocity_state"
+            }
+            joint_torque_state {
+              module_name: "rebot"
+              interface_name: "gripper_torque_state"
+            }
+            joint_system_limits {
+              module_name: "rebot"
+              interface_name: "gripper_system_limits"
+            }
+          }
+        }
+      }
+    }
+  }
+  hardware_module_names: "rebot"
+  hardware_module_that_drives_clock: "rebot"
+  hardware_module_read_write_timeout_seconds: 1
+  deactivated_hardware_configuration {}
+}

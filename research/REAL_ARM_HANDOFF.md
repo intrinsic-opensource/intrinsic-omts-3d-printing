@@ -3,9 +3,10 @@
 Plan for driving the real Seeed reBot B601-RS from OMTS's reBot cell, with the
 actuator_chain ICON hardware module from `strang_prototype_icon` (the
 `icon_teleop` repository) in place of the simulation-only device. Status: steps
-0 to 2 are done: the module image builds in OMTS, and the corrected model is
-deployed in simulation and moves through its named poses. The real arm hasn't
-moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
+0 to 3 are done: the module image builds in OMTS, the corrected model moves
+through its named poses in simulation, and a real-mode build deploys the
+module on the realtime node, where it reports the missing CAN bus as a fault.
+The real arm hasn't moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the
@@ -79,9 +80,10 @@ The cluster side is ready (2026-12-14):
 4. **The Core versions differ.** strang builds against `20260922.0`, OMTS against
    `20261022.0`. The hardware module API and the `icon_shared_memory` pin may
    need changes.
-5. **The perception deploy is failing** (2026-12-14): the deploy's 10-second check
+5. ~~**The perception deploy is failing** (2026-12-14): the deploy's 10-second check
    of the AssetArtifacts service times out, although the service answers
-   directly in about 0.01 s. The real arm doesn't need perception through step 6.
+   directly in about 0.01 s.~~ Found 2026-12-15: DNS, not the service; deploy
+   with `--address=127.0.0.1:17080` (step 2).
 
 ## 3. Steps
 
@@ -197,31 +199,56 @@ What was done:
 perception (now deployable with the `127.0.0.1` fix) or step 6's known-pose
 infeed.
 
-### Step 3: Real mode for the device, behind a flag
+### Step 3: Real mode for the device, behind a flag (done 2026-12-15)
 
-* `ai.intrinsic.rebot_b601_rs` gets the actuator_chain image as its real-mode
-  image. Gazebo's stub stays the sim image, so sim deploys are unchanged.
-* Real mode's default config is this arm's chain config:
-  * the library's `b601_rs.cfg`
-  * this arm's motor UIDs and claw calibration
-  * the cube's grip cap (`effort_max` 0.5 N·m, `effort_limit` 0.45 N·m)
-  * the soft gains for joints 1–3
+What was done:
 
-  The arm-specific files stay out of the shared repository, in a git-ignored
-  site layer as strang does it (see open question 3).
-* The real pod spec has `host_network` (for `can0`), `SYS_NICE`, `IPC_LOCK` and
-  `requires_rtpc_node`.
-* A build flag, `--//:rebot_hardware=real`, selects:
-  * `default_operation_mode = "real"`
-  * a real ICON config at 200 Hz, the chain's period: the `arm` part on the
-    chain's interfaces and a `gripper` part on joint 7. The force-torque part
-    stays out (`chain.external_torque = false`); the cell already has
-    `force_sensing: false`.
-  * no Gazebo and no simulated gripper device
+* **The flag** `--//:rebot_hardware=real` (root `BUILD`; default `sim`)
+  selects, in `//:rebot_solution`:
+  * `default_operation_mode = "real"`;
+  * ICON at 200 Hz, the chain's period (`configs/rebot/real_icon_config.textproto`):
+    an `arm` part and a `gripper` part (joint 7 as two fingers, bound to the
+    `gripper` object), no force-torque part, after strang's b601_real_solo
+    cell. `allow_non_real_time_inverse_kinematics` stays off;
+  * no Gazebo, and the gripper's geometry alone
+    (`rebot_b601_rs_gripper_scene_object`, instance `gripper`) instead of the
+    simulated gripper device.
+* **The device** `ai.intrinsic.rebot_b601_rs` takes, in the real build, the
+  actuator_chain image as its real-mode image, with `requires_rtpc_node`,
+  `host_network`, `SYS_NICE` and `IPC_LOCK` (intrinsic-core's
+  `hardware_module_manifest`), and this arm's module config as its default.
+  The sim image stays Gazebo's stub, and the sim build doesn't reference the
+  actuator_chain image, so it builds without the library checkout.
+* **This arm's files are committed** in `configs/rebot/real_arm/`, with a README
+  saying they belong to one arm: its motor UIDs and claw calibration (copied
+  from strang's `bench/`), the cube grip cap and the soft gains, composed in
+  `rebot_real.cfg`. `rebot_module_config.textproto` is generated from it with
+  the library's `gen_default_config.py`; it matches strang's b601_real_solo
+  module config key for key except `chain.external_torque = false`.
+* **Checks:** `bazel build --nobuild //...` in both modes, the real solution
+  builds, all 37 test targets and lint pass.
 
-*Demo, without the arm:* deploy real mode with the adapter unplugged. ICON and
-the module schedule on the `rtpc` node, and the module reports a clean "bus
-down" fault instead of crashing.
+*Demo (done, no adapter plugged in):* deployed with
+`--//:rebot_hardware=real -- --address=127.0.0.1:17080`. `rs-rebot-0` runs
+the actuator_chain image on the realtime node with host networking and logs
+`'rebot' on can0, 7 joint(s), chain period 5000000 ns, clock drive ... realtime,
+reality`, then `Prepare failed: CAN interface 'can0': No such device` and goes
+to `kFatallyFaulted`; the pod stays Running with no restarts. ICON loads both
+parts and shuts its main loop down with that fault. The sim build was deployed
+again afterwards.
+
+Learned:
+
+* The app chart's `gzserver` pod still starts in real mode; only the
+  `gazebo_simulator` instance is gone.
+* The real build still has the Orbbec camera's real driver, which finds no
+  camera; perception on the real cell is later work.
+* The `gripper` part binds to OMTS's gripper object, whose finger joints run 0
+  to 0.05 m, while the module reports each finger at −width / 2 (−0.053 to 0).
+  Step 5 has to reconcile them before the gripper is commanded.
+* The model's system limits allow −0.05 rad on joints 2 and 3; the chain's
+  window starts at 0 there. The module clamps, but step 4 should check what
+  ICON does at the rest pose.
 
 ### Step 4: First power-up
 
@@ -277,5 +304,6 @@ known spot on the bed, sets it down at A, and puts it back.
    pinned fetch CI can authenticate, or vendoring, is for later.
 2. ~~**Model (step 2):** replace OMTS's reBot model with strang's?~~ Yes
    (2026-12-15): step 2.
-3. **The arm's own files** (motor UIDs, claw calibration): a git-ignored site
-   layer as in strang, or committed?
+3. ~~**The arm's own files** (motor UIDs, claw calibration): a git-ignored site
+   layer as in strang, or committed?~~ Committed (2026-12-15), in
+   `configs/rebot/real_arm/` with a README saying they are one arm's.

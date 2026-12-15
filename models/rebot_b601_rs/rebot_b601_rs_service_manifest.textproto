@@ -9,8 +9,8 @@ metadata {
   vendor {
     display_name: "intrinsic"
   }
-  display_name: "reBot Arm B601-RS hardware module (simulation)"
+  display_name: "reBot Arm B601-RS hardware module"
   documentation {
-    description: "Simulation-only ICON hardware module for the reBot Arm B601-RS."
+    description: "ICON hardware module for the reBot Arm B601-RS: Gazebo's in simulation, the actuator_chain module on the real arm (built with --//:rebot_hardware=real)."
   }
 }
