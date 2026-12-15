@@ -14,8 +14,11 @@
 
 """reBot B601-RS forward and numeric inverse kinematics.
 
-Joint origins, axes and limits are copied from
-models/rebot_b601_rs/rebot_b601_rs.sdf. The tool frame is the gripper's
+Joint origins and axes are copied from
+models/rebot_b601_rs/rebot_b601_rs.sdf, in the real arm's sign convention; the
+limits are the arm's application limits
+(models/rebot_b601_rs/rebot_b601_rs_limits.updates.pbtxt), which the motion
+planner uses. The tool frame is the gripper's
 `tool_frame`: the flange plus 0.16621 m along its z axis. The base is at the
 world origin, as in configs/rebot/.
 """
@@ -27,15 +30,15 @@ from scipy.optimize import least_squares
 
 # Per joint: origin xyz and rpy in the parent link frame, and the joint axis.
 JOINTS = [
-  ((-0.00034283, -0.00098683, 0.075), (0, 0, 0), (0, 0, 1)),
-  ((0.020343, 0.027237, 0.07), (-1.5708, 0, 0), (0, 0, -1)),
-  ((-0.236, 0, 0), (0, 0, 0), (0, 0, 1)),
-  ((0.228, -0.072746, 0.0045), (0, 0, 0), (0, 0, 1)),
-  ((0.087, -0.048, -0.03075), (-1.5708, 0, 0), (0, 0, 1)),
-  ((0.0365, 0, 0.048), (0, 1.5708, 0), (0, 0, 1)),
+  ((-0.00034283, -0.00098683, 0.075), (0, 0, 0), (0, 0, -1)),
+  ((0.020343, 0.027237, 0.07), (-1.5708, 0, 0), (0, 0, 1)),
+  ((-0.236, 0, 0), (0, 0, 0), (0, 0, -1)),
+  ((0.228, -0.072746, 0.0045), (0, 0, 0), (0, 0, -1)),
+  ((0.087, -0.048, -0.03075), (-1.5708, 0, 0), (0, 0, -1)),
+  ((0.0365, 0, 0.048), (0, 1.5708, 0), (0, 0, -1)),
 ]
-LOWER = np.array([-2.8, -3.14, -3.14, -1.79, -1.57, -3.14])
-UPPER = np.array([2.8, 0, 0, 1.69, 1.57, 3.14])
+LOWER = np.array([-2.53, -0.05, -0.05, -1.4, -1.57, -1.57])
+UPPER = np.array([2.53, 2.97, 3.14159, 1.57, 1.57, 1.57])
 TOOL_Z = 0.16621
 
 

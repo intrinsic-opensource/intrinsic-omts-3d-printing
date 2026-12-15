@@ -3,8 +3,9 @@
 Plan for driving the real Seeed reBot B601-RS from OMTS's reBot cell, with the
 actuator_chain ICON hardware module from `strang_prototype_icon` (the
 `icon_teleop` repository) in place of the simulation-only device. Status: steps
-0 and 1 are done (the module image builds in OMTS); nothing is deployed and the
-arm hasn't moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
+0 to 2 are done: the module image builds in OMTS, and the corrected model is
+deployed in simulation and moves through its named poses. The real arm hasn't
+moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the
@@ -99,9 +100,10 @@ it adds a module rather than conflicting with one.
 strang's `MODULE.bazel` and its site configs
 (`bench/b601_real_solo/b601_rs.cfg`) reach the library as `../actuator_chain`.
 OMTS is a sibling checkout too, so step 1 uses `local_path_override` to
-`../actuator_chain`. CI runs analysis on `//...` and has no checkout, so
-before merging, the override becomes a pinned `git_override` with a token or
-deploy key on CI.
+`../actuator_chain`. Decided 2026-12-15: the library stays a dependency on a
+manual checkout for now, cloned next to this repository by hand. CI runs
+analysis on `//...` and has no checkout, so CI's Bazel job fails to resolve
+modules until the library is fetched another way.
 
 *Demo (in step 1):* `bazel fetch @actuator_chain`.
 
@@ -121,8 +123,8 @@ What was learned:
   so `BUILD` rebuilds it from Core's pinned `@distroless_base` and
   `dumb-init` instead of adding strang's own `distroless/cc` pull.
 * **CI can't resolve the modules yet.** `MODULE.bazel` points at
-  `../actuator_chain` with `local_path_override`; a pinned `git_override` with
-  CI credentials replaces it before merging (open question 1).
+  `../actuator_chain` with `local_path_override`, a manual checkout (decided
+  2026-12-15; open question 1).
 
 What was planned:
 
@@ -138,23 +140,62 @@ What was planned:
 `bazel test //hardware_modules/...`, `bazel build --nobuild //...`, and the
 `omts` and `lab_bb_01` cells still build.
 
-### Step 2: The model matches the real arm
+### Step 2: The model matches the real arm (done 2026-12-15)
 
 Before anything moves, give `rebot_b601_rs` the real arm's conventions: axes,
-zero pose and limits. Recommended: adopt the geometry and limits of strang's
-`models/b601_rs`, which were measured on this arm.
+zero pose and limits, adopting strang's `models/b601_rs` (decided 2026-12-15).
 
-The same model drives the simulation, so this is a simulation change first:
+What was done:
 
-* Regenerate the named configurations (`home`, `park_left`, `ready`).
-* Re-check the cell's frames in `configs/rebot/scene.updates.pbtxt`. They are
-  hand-tuned in the current sign convention, so `view`, the 75° grasp tilt and
-  the frames at A all move.
-* Re-run `research/tools:configure_cell`'s offline checks (`HANDOFF.md`
-  section 5d).
+* **The arm is regenerated from the URDF strang's model follows**, Seeed's
+  reBotArmController_ROS2 `ReBot_Arm_RS.urdf` at `7506dc0`, with the
+  generator's usual flags (`models/rebot_b601_rs/README.md`). It differs from
+  the old reBot-Isaacsim URDF only in what matters here: every joint axis is
+  flipped, joint2 and joint3 run 0 to 3.14 (folded at 0), the inertia tensors
+  and link5's centre of mass match strang's. Joint origins, masses and meshes
+  are the same (per-link mesh bounds within 3 mm), so OMTS's coloured meshes
+  stay. Strang's own SDF moves some mass between links; this one keeps the
+  URDF's, which the driver's gravity model also uses.
+* **Limits** (`rebot_b601_rs_limits.updates.pbtxt`): system limits are the
+  driver's envelope from strang's generated `b601_rs_limits.pbtxt`.
+  Application limits have the same positions but keep OMTS's slow speeds
+  (0.5–0.75 rad/s, 3 rad/s²), with jerk 360 and strang's effort caps; OMTS's
+  old application jerk (4000) was above the arm's system jerk (400).
+* **Joint-space values change sign; Cartesian frames don't.** The plan expected
+  `view`, the grasp tilt and the frames at A to move; they are poses, not joint
+  angles, and stay. What changed: `home` is the real rest (every joint 0,
+  was −0.05 on joint2 and joint3), `park_left` turns `joint1` to −1.5708, `ready`
+  negates its joints, and the cell's start pose in
+  `configs/rebot/scene.updates.pbtxt` follows `park_left`.
+* **Self-collision at the rest.** Folded at 0, link5's collision mesh is 2 mm
+  from link2's (sampled; 10 mm at 0.05 rad, 85 mm at 0.4). Strang's rule that
+  doesn't check that pair is adopted (`rebot_b601_rs_collisions.updates.pbtxt`).
+* **`research/tools/kin.py`** has the new axes and the application limits.
+* **Checks:** `configure_cell` passes with the committed cell; the committed
+  `view` reaches (margin 0.65 rad); A at radius 0.55 m reaches with ≥ 0.15 rad
+  (at 0.45 m it no longer does: joint6 is now ±1.57, was ±3.14); the 75° bed
+  grasps keep ≥ 0.66 rad. `bazel build --nobuild //...`, all 37 test targets
+  and lint pass.
 
-*Demo:* the simulated reBot cell runs a full `omts_app` cycle on the corrected
-model. Until the perception deploy works, run it with step 6's known-pose infeed.
+* **Simulation check (2026-12-15).** `//:rebot_solution` deployed without
+  perception models (`-- --address=127.0.0.1:17080`; the pose estimator pod
+  stays Pending, as expected). After `apply_scene_updates --files --reset_sim`
+  the simulated arm moved `park_left` → `ready` → `home` → `park_left` with
+  `//tools/jogging:move_to_joint`. Every motion planned and executed, and the
+  world reports the new named configurations.
+* **Deploy fix: use `127.0.0.1`, not `localhost`.** The earlier deploy
+  failures ("AssetArtifacts is unavailable: DeadlineExceeded") came from DNS
+  rather than the model files. gRPC's resolver looks `localhost` up with the
+  host's search domains, and the NetBird search domain
+  (`netbird.selfhosted`, no nameserver answering) hangs each lookup for about
+  15 s, beyond the deploy tool's 10 s probe. With `--address=127.0.0.1:17080`
+  the deploy goes through. Fixing the NetBird DNS (or dropping its search
+  domain) would make `localhost` work again.
+
+*Demo (done):* the simulated arm moves through `park_left`, `ready` and
+`home` on the corrected model. A full `omts_app` cycle on it waits for
+perception (now deployable with the `127.0.0.1` fix) or step 6's known-pose
+infeed.
 
 ### Step 3: Real mode for the device, behind a flag
 
@@ -231,9 +272,10 @@ known spot on the bed, sets it down at A, and puts it back.
 
 ## 5. Open questions
 
-1. **Library access for CI:** the cluster host has a checkout (step 0). CI still
-   needs a way to fetch the private repository before this merges.
-2. **Model (step 2):** replace OMTS's reBot model with strang's measured `b601_rs`
-   geometry and limits?
+1. **Library access for CI:** decided 2026-12-15 to keep the library a manual
+   checkout for now. CI has none, so its Bazel job can't resolve modules; a
+   pinned fetch CI can authenticate, or vendoring, is for later.
+2. ~~**Model (step 2):** replace OMTS's reBot model with strang's?~~ Yes
+   (2026-12-15): step 2.
 3. **The arm's own files** (motor UIDs, claw calibration): a git-ignored site
    layer as in strang, or committed?

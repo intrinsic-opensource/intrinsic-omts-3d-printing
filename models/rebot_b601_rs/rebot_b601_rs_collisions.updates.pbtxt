@@ -1,0 +1,36 @@
+# proto-file: intrinsic/scene/proto/v1/scene_object_updates.proto
+# proto-message: intrinsic_proto.scene_object.v1.SceneObjectUpdates
+
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The arm's self-collision rule, as strang_prototype_icon's models/b601_rs has it
+# for the same arm. Folded at the rest (every joint 0), the wrist (link5) is
+# 2 mm from the upper arm (link2) in these collision meshes, and inside
+# link2's hull in strang's, where the planner refused every move out of the
+# rest. The pair is not checked: they come that close only with joint2 and
+# joint3 folded toward the rest (10 mm apart at 0.05 rad, 36 mm at 0.2,
+# 85 mm at 0.4; offline, 2026-12-15), where the real arm nests them.
+updates {
+  update_collision_rules {
+    policy: POLICY_APPEND
+    exclusion_rule {
+      entity_pair {
+        left_entity { entity_name: "link2" }
+        right_entity { entity_name: "link5" }
+      }
+      is_excluded: true
+    }
+  }
+}

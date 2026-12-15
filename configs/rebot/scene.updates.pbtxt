@@ -137,9 +137,9 @@ updates {
         object_name: "rebot"
       }
     }
-    joint_positions: 1.5708
-    joint_positions: -0.05
-    joint_positions: -0.05
+    joint_positions: -1.5708
+    joint_positions: 0
+    joint_positions: 0
     joint_positions: 0
     joint_positions: 0
     joint_positions: 0

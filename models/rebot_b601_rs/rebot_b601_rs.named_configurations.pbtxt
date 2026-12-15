@@ -15,7 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# "home": folded rest pose, just inside the joint2/joint3 limits at zero.
+# Joint values are in the real arm's sign convention (README.md).
+# "home": the folded rest pose, every joint at 0, as the arm powers up.
 # "ready": gripper pointing straight down, 0.30 m in front of the base and
 # 0.10 m above it (fingertips).
 # "park_left": "home" turned 90 deg to the robot's left (joint1), for cells
@@ -26,15 +27,15 @@ updates {
       name: "park_left"
       joint_positions {
         key: "joint1"
-        value: 1.5708
+        value: -1.5708
       }
       joint_positions {
         key: "joint2"
-        value: -0.05
+        value: 0
       }
       joint_positions {
         key: "joint3"
-        value: -0.05
+        value: 0
       }
       joint_positions {
         key: "joint4"
@@ -57,11 +58,11 @@ updates {
       }
       joint_positions {
         key: "joint2"
-        value: -0.05
+        value: 0
       }
       joint_positions {
         key: "joint3"
-        value: -0.05
+        value: 0
       }
       joint_positions {
         key: "joint4"
@@ -84,15 +85,15 @@ updates {
       }
       joint_positions {
         key: "joint2"
-        value: -1.745
+        value: 1.745
       }
       joint_positions {
         key: "joint3"
-        value: -1.488
+        value: 1.488
       }
       joint_positions {
         key: "joint4"
-        value: 1.313
+        value: -1.313
       }
       joint_positions {
         key: "joint5"

@@ -28,6 +28,7 @@ sdf_scene_object(
     updates_pbtxts = [
         "rebot_b601_rs.named_configurations.pbtxt",
         "rebot_b601_rs_limits.updates.pbtxt",
+        "rebot_b601_rs_collisions.updates.pbtxt",
     ],
 )
 

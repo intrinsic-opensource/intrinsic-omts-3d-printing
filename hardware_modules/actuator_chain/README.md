@@ -26,5 +26,7 @@ bazel build //hardware_modules/actuator_chain:ac_icon_hwm_image
 bazel test //hardware_modules/actuator_chain:realtime_cores_test
 ```
 
-The library is a `local_path_override` (`MODULE.bazel`), so a checkout without
-`../actuator_chain` doesn't resolve its modules. That includes CI.
+The library is a `local_path_override` (`MODULE.bazel`) on a manual checkout:
+clone `open-actuator/strang_prototype` (private) next to this repository as
+`actuator_chain`. A checkout without it doesn't resolve its modules, CI
+included.

@@ -94,8 +94,8 @@ use_repo(
 # The real reBot B601-RS's ICON hardware module (//hardware_modules/actuator_chain,
 # research/REAL_ARM_HANDOFF.md): the actuator_chain library, a private repository
 # (open-actuator/strang_prototype) checked out next to this one. A checkout
-# without ../actuator_chain, CI included, does not resolve; the plan replaces
-# this with a pinned git_override before merging.
+# without ../actuator_chain, CI included, does not resolve. A manual checkout
+# for now (decided 2026-12-15): clone it next to this repository by hand.
 bazel_dep(name = "actuator_chain", version = "0.1.0")
 local_path_override(
     module_name = "actuator_chain",

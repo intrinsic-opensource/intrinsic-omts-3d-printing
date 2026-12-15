@@ -15,13 +15,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Position limits come from Seeed's reBot-Isaacsim RS URDF. Velocity,
-# acceleration and jerk are placeholders for simulation, not measured on the
-# arm: revisit once Intrinsic's hardware support lands. The application limits,
-# which the motion planner uses, are kept slow (0.5-0.75 rad/s, 3 rad/s^2) so
-# the demo is easy to follow.
-# The initial joint positions are the folded "home" configuration, the reBot's
-# standard resting pose.
+# The real arm's envelope, in its own sign convention (Seeed's ROS 2 URDF,
+# README.md). System limits are the actuator_chain driver's for this arm
+# (actuator_chain config/b601_rs.cfg: pos_min/pos_max, vel_max, accel_max,
+# jerk_max, effort_max), as strang_prototype_icon's models/b601_rs generates
+# them; the hardware module clamps to the same window. joint2 and joint3 get
+# 0.05 rad of room below the rest at 0, which ICON's stop-trajectory check needs
+# at the rest. Application limits, which the motion planner uses, have the same
+# positions and stay slow (0.5-0.75 rad/s, 3 rad/s^2) so moves are easy to
+# follow, on the real arm too.
+# The initial joint positions are the rest pose, every joint at 0: the arm
+# folded, as it powers up.
 updates: {
   update_joints {
     joint_positions {
@@ -30,11 +34,11 @@ updates: {
     }
     joint_positions {
       key: "joint2"
-      value: -0.05
+      value: 0
     }
     joint_positions {
       key: "joint3"
-      value: -0.05
+      value: 0
     }
     joint_positions {
       key: "joint4"
@@ -51,45 +55,45 @@ updates: {
     joint_system_limits: {
       key: "joint1"
       value: {
-        min_position: -2.8
-        max_position: 2.8
-        max_velocity: 3
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 36
+        min_position: -2.53
+        max_position: 2.53
+        max_velocity: 20
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 12
       }
     }
     joint_system_limits: {
       key: "joint2"
       value: {
-        min_position: -3.14
-        max_position: 0
-        max_velocity: 3
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 36
+        min_position: -0.05
+        max_position: 2.97
+        max_velocity: 20
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 20
       }
     }
     joint_system_limits: {
       key: "joint3"
       value: {
-        min_position: -3.14
-        max_position: 0
-        max_velocity: 3
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 36
+        min_position: -0.05
+        max_position: 3.14159
+        max_velocity: 20
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 20
       }
     }
     joint_system_limits: {
       key: "joint4"
       value: {
-        min_position: -1.79
-        max_position: 1.69
-        max_velocity: 4
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 14
+        min_position: -1.4
+        max_position: 1.57
+        max_velocity: 15
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 4
       }
     }
     joint_system_limits: {
@@ -97,87 +101,87 @@ updates: {
       value: {
         min_position: -1.57
         max_position: 1.57
-        max_velocity: 4
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 14
+        max_velocity: 15
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 4
       }
     }
     joint_system_limits: {
       key: "joint6"
       value: {
-        min_position: -3.14
-        max_position: 3.14
-        max_velocity: 4
-        max_acceleration: 15
-        max_jerk: 5000
-        max_effort: 14
+        min_position: -1.57
+        max_position: 1.57
+        max_velocity: 15
+        max_acceleration: 20
+        max_jerk: 400
+        max_effort: 4
       }
     }
     joint_application_limits: {
       key: "joint1"
       value: {
-        min_position: -2.78
-        max_position: 2.78
+        min_position: -2.53
+        max_position: 2.53
         max_velocity: 0.5
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 36
+        max_jerk: 360
+        max_effort: 12
       }
     }
     joint_application_limits: {
       key: "joint2"
       value: {
-        min_position: -3.12
-        max_position: -0.02
+        min_position: -0.05
+        max_position: 2.97
         max_velocity: 0.5
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 36
+        max_jerk: 360
+        max_effort: 20
       }
     }
     joint_application_limits: {
       key: "joint3"
       value: {
-        min_position: -3.12
-        max_position: -0.02
+        min_position: -0.05
+        max_position: 3.14159
         max_velocity: 0.5
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 36
+        max_jerk: 360
+        max_effort: 20
       }
     }
     joint_application_limits: {
       key: "joint4"
       value: {
-        min_position: -1.77
-        max_position: 1.67
+        min_position: -1.4
+        max_position: 1.57
         max_velocity: 0.75
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 14
+        max_jerk: 360
+        max_effort: 4
       }
     }
     joint_application_limits: {
       key: "joint5"
       value: {
-        min_position: -1.55
-        max_position: 1.55
+        min_position: -1.57
+        max_position: 1.57
         max_velocity: 0.75
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 14
+        max_jerk: 360
+        max_effort: 4
       }
     }
     joint_application_limits: {
       key: "joint6"
       value: {
-        min_position: -3.12
-        max_position: 3.12
+        min_position: -1.57
+        max_position: 1.57
         max_velocity: 0.75
         max_acceleration: 3
-        max_jerk: 4000
-        max_effort: 14
+        max_jerk: 360
+        max_effort: 4
       }
     }
   }

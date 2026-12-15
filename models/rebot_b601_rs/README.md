@@ -17,21 +17,56 @@ mode. Real hardware support comes from Intrinsic.
 | File | Origin |
 | --- | --- |
 | `rebot_b601_rs.sdf`, `*.glb` | Generated (see below). The arm carries `intrinsic:ik_solver` (`kinematic_chain`) and a `flange` attachment frame at `link6`. |
-| `rebot_b601_rs_limits.updates.pbtxt` | Hand-written. Initial joint positions (folded `home`, the reBot's resting pose) and joint limits. Positions come from the URDF; velocity, acceleration and jerk are simulation placeholders, not measured on the arm. The application limits the planner uses are kept slow (0.5–0.75 rad/s, 3 rad/s²) so the demo is easy to follow. |
-| `rebot_b601_rs.named_configurations.pbtxt` | Hand-written. `home` (folded), `park_left` (`home` turned 90° to the left, for cells with something in front of the robot) and `ready` (tool pointing straight down, 0.30 m in front of the base, 0.10 m up). |
+| `rebot_b601_rs_limits.updates.pbtxt` | Hand-written. Initial joint positions (the rest pose, every joint at 0) and joint limits. The system limits are the real arm's envelope from its actuator_chain driver config (`config/b601_rs.cfg`), as strang_prototype_icon's `models/b601_rs` generates them, with 0.05 rad of room below the rest for `joint2` and `joint3`. The application limits the planner uses have the same positions and are kept slow (0.5–0.75 rad/s, 3 rad/s²) so moves are easy to follow. |
+| `rebot_b601_rs.named_configurations.pbtxt` | Hand-written. `home` (the folded rest, every joint at 0), `park_left` (`home` turned 90° to the left, `joint1` = −1.5708, for cells with something in front of the robot) and `ready` (tool pointing straight down, 0.30 m in front of the base, 0.10 m up). |
+| `rebot_b601_rs_collisions.updates.pbtxt` | Hand-written. `link2` against `link5` is not checked: folded at the rest they are 2 mm apart, as on strang's model of the same arm. |
 | `rebot_b601_rs_*manifest.textproto`, `rebot_b601_rs_default_config.pbtxt`, `BUILD` | Hardware device, scene object and service packaging. |
 | `mesh_colors.json` | Color rules for the generator, shared with the gripper. |
 
 ## Source
 
-Generated from Seeed's
-[reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim) RS URDF,
-`urdf/00-arm-rs_asm-v3/` at commit `158f87317fcaa35a7d1706ef364e324d3565939e`
-(2026-09-22), licensed MIT (see [`LICENSE.reBot-Isaacsim`](LICENSE.reBot-Isaacsim)).
-That URDF corrects the finger travel of Seeed's other RS URDFs (both fingers
-0–0.05 m); `research/HANDOFF.md` §6.2 has the details.
+The arm is generated from Seeed's
+[reBotArmController_ROS2](https://github.com/Seeed-Projects/reBotArmController_ROS2)
+RS URDF, `src/rebotarm_bringup/description/RS/urdf/ReBot_Arm_RS.urdf` at commit
+`7506dc0fc5c2a7787dcb974d89d13f9f49d16d61`, licensed Apache-2.0 (its
+`rebotarm_bringup/package.xml`; the repository has no LICENSE file). It is the
+URDF the real arm's actuator_chain driver and strang_prototype_icon's
+`models/b601_rs` follow, so joint angles here are the real arm's
+(`research/REAL_ARM_HANDOFF.md`, step 2).
+
+Until 2026-12-15 the arm came from
+[reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim)'s
+`urdf/00-arm-rs_asm-v3/` (commit `158f87317fcaa35a7d1706ef364e324d3565939e`,
+MIT, [`LICENSE.reBot-Isaacsim`](LICENSE.reBot-Isaacsim)). It has the same joint
+origins and meshes (within 3 mm per link), but every joint axis has the
+opposite sign, so a joint angle there is the negative of the real arm's. The
+gripper, [`//models/rebot_b601_rs_gripper`](../rebot_b601_rs_gripper/), is still
+generated from reBot-Isaacsim, which corrects the finger travel of Seeed's
+other RS URDFs (both fingers 0–0.05 m); `research/HANDOFF.md` §6.2 has the
+details. The gripper's mount on the flange is the same in both URDFs.
 
 ## Regenerating
+
+The arm, from reBotArmController_ROS2. Its meshes are in two folders, and the
+generator finds them by file name in one, so link them together first:
+
+```bash
+curl -fsSL -o /tmp/rebot_ros2.tgz https://github.com/Seeed-Projects/reBotArmController_ROS2/archive/7506dc0fc5c2a7787dcb974d89d13f9f49d16d61.tar.gz
+echo "60fbcb34b5da12dc908af28383f54c5d2f192747713e0d3cbdf5ef2d94c99b67  /tmp/rebot_ros2.tgz" | sha256sum -c
+mkdir -p /tmp/rebot_ros2 /tmp/rebot_ros2_meshes && tar -xzf /tmp/rebot_ros2.tgz -C /tmp/rebot_ros2
+R=/tmp/rebot_ros2/reBotArmController_ROS2-7506dc0fc5c2a7787dcb974d89d13f9f49d16d61/src/rebotarm_bringup/description/RS
+ln -sf $R/meshes/shared/*.STL $R/meshes/visual/*.STL /tmp/rebot_ros2_meshes/
+
+# Arm: everything except the gripper subtree.
+bazel run //tools/models:urdf_to_sdf -- \
+  --urdf=$R/urdf/ReBot_Arm_RS.urdf --mesh_dir=/tmp/rebot_ros2_meshes \
+  --colors=models/rebot_b601_rs/mesh_colors.json \
+  --visual_cell_size=0.002 --collision_cell_size=0.008 \
+  --out_dir=models/rebot_b601_rs --model_name=rebot_b601_rs \
+  --exclude_links=gripper_end --ik_solver=kinematic_chain --flange_link=link6
+```
+
+The gripper, from reBot-Isaacsim:
 
 ```bash
 git clone --depth 1 https://github.com/Seeed-Projects/reBot-Isaacsim.git /tmp/reBot-Isaacsim
@@ -40,11 +75,6 @@ M=/tmp/reBot-Isaacsim/urdf/00-arm-rs_asm-v3
 COMMON="--urdf=$M/urdf/00-arm-rs_asm-v3.urdf --mesh_dir=$M/meshes \
   --colors=models/rebot_b601_rs/mesh_colors.json \
   --visual_cell_size=0.002 --collision_cell_size=0.008"
-
-# Arm: everything except the gripper subtree.
-bazel run //tools/models:urdf_to_sdf -- $COMMON \
-  --out_dir=models/rebot_b601_rs --model_name=rebot_b601_rs \
-  --exclude_links=gripper_end --ik_solver=kinematic_chain --flange_link=link6
 
 # Gripper: the subtree from gripper_end, with box collisions for the fingers.
 bazel run //tools/models:urdf_to_sdf -- $COMMON \
@@ -85,14 +115,16 @@ closed and 0.05 m is open, so the config sets `is_default_closed`.
 
 ## Current limitations
 
-* **Joint limits beyond position are placeholders.** Revisit them against the
-  real arm once Intrinsic's hardware support lands.
+* **The system limits are the driver's envelope, not tested in this cell.**
+  They come from the actuator_chain config, which has run on the real arm in
+  strang_prototype_icon; check them again on the first power-up here
+  (`research/REAL_ARM_HANDOFF.md`, step 4).
 * **The gripper's command path is a simulation choice.** Real hardware will
   depend on how Intrinsic exposes the gripper motor (HANDOFF question 4.1.5);
   the signal names in the instance config are placeholders until then.
 * **Collision meshes are coarse simplifications** (8 mm vertex clustering),
   not conservative hulls. Revisit before relying on motion planning near
   obstacles. The fingers use boxes instead (see Regenerating).
-* **Joint sign convention** follows the reBot-Isaacsim URDF (`joint2`,
-  `joint3` from −3.14 to 0), which differs from Seeed's other RS URDFs.
-  Confirm against Intrinsic's hardware support when it lands.
+* **Joint sign convention** is the real arm's (`joint2` and `joint3` from 0 to
+  3.14, folded at 0), from Seeed's ROS 2 URDF. The real arm's motors haven't
+  confirmed it in this cell yet; the first power-up does (step 4).
