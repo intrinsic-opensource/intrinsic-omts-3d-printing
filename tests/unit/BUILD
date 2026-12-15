@@ -794,4 +794,12 @@ py_test(
     ],
 )
 
+py_test(
+    name = "test_printer_distance_guard",
+    srcs = ["test_printer_distance_guard.py"],
+    deps = [
+        "//research/tools:configure_cell",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
 # ---- end camera tools ----

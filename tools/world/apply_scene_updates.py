@@ -17,6 +17,7 @@
 import argparse
 import logging
 import os
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -47,6 +48,50 @@ def discover_setup_update_files(setup: str = "omts") -> list[str]:
 
 
 DEFAULT_UPDATE_FILES = discover_setup_update_files("omts")
+
+# The reBot cell's layouts: each of these files sets the printer's pose (and the
+# part's), overriding printer.updates.pbtxt and printed_part.updates.pbtxt. The
+# deploy applies at most one (//models/printer:layout, //:cube40); applying
+# several, or one before the base files, leaves a mix.
+_LAYOUT_FILES = ("cube40.updates.pbtxt", "printer_door_test.updates.pbtxt")
+# Files whose poses a layout file overrides, so they must come before it.
+_LAYOUT_BASE_FILES = ("printer.updates.pbtxt", "printed_part.updates.pbtxt")
+# The two door states set the same joints: the last one applied wins.
+_DOOR_STATE_FILES = (
+  "printer_door_closed.updates.pbtxt",
+  "printer_door_open.updates.pbtxt",
+)
+
+
+def layout_warnings(files: Sequence[str], discovered: bool) -> list[str]:
+  """Warnings for a set of update files that override each other, in the order
+  they will be applied. `discovered`: the list came from `--setup` (every
+  *.updates.pbtxt of the directory, alphabetically) rather than `--files`."""
+  names = [os.path.basename(f) for f in files]
+  layouts = [n for n in names if n in _LAYOUT_FILES]
+  warnings = []
+  if len(layouts) > 1:
+    warnings.append(
+      "these layout files each set the printer's pose and override each "
+      f"other: {', '.join(layouts)}. Only the last, {layouts[-1]}, is left in "
+      "effect for the printer. Apply one layout with --files."
+    )
+  if discovered and layouts:
+    first = names.index(layouts[0])
+    later = [n for n in names[first + 1 :] if n in _LAYOUT_BASE_FILES]
+    if later:
+      warnings.append(
+        f"--setup without --files applies every file alphabetically, so "
+        f"{layouts[0]} is applied before, and overridden by, "
+        f"{', '.join(later)}. Pass --files with the base files first and "
+        "the one layout last (research/REBOT_OMTS_APP.md)."
+      )
+  doors = [n for n in names if n in _DOOR_STATE_FILES]
+  if len(doors) > 1:
+    warnings.append(
+      f"{', '.join(doors)} set the same door joints: {doors[-1]} wins."
+    )
+  return warnings
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -96,6 +141,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     ),
   )
   args = parser.parse_args(argv)
+  args.files_discovered = args.files is None
   if args.files is None:
     args.files = discover_setup_update_files(args.setup)
   return args
@@ -429,6 +475,9 @@ def main(argv: Sequence[str] | None = None) -> None:
   init_world = (
     connect_initial_world(solution) if args.update_init_world else None
   )
+
+  for warning in layout_warnings(args.files, args.files_discovered):
+    print(f"WARNING: {warning}", file=sys.stderr)
 
   print(f"\n=== Applying {len(args.files)} World Update File(s) Live ===")
   joint_updates = object_world_updates_pb2.ObjectWorldUpdates()
