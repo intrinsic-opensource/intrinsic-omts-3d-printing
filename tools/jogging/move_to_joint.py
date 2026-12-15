@@ -117,6 +117,7 @@ def move_robot_to_joint(
   solution: Any,
   joint_target: str | JointPosition | Sequence[float],
   arm_part_name: str = "ur_module",
+  ignore_is_settled: bool = False,
 ) -> None:
   """Plans and executes a joint motion moving the robot to the target pose."""
   target_pos: str | JointPosition
@@ -136,6 +137,7 @@ def move_robot_to_joint(
     arm_part_name=arm_part_name,
     tool_object_name="gripper",
     tool_frame_name="tool_frame",
+    ignore_is_settled=ignore_is_settled,
   )
   robot = Robot(
     solution=solution,
@@ -214,6 +216,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     default="ur_module",
     help="Robot object name in the world (default: 'ur_module').",
   )
+  parser.add_argument(
+    "--ignore_is_settled",
+    action="store_true",
+    help=(
+      "End the move when its trajectory does, not when ICON reports the arm"
+      " settled (the real reBot: robot.ignore_is_settled in the app config)."
+    ),
+  )
   return parser.parse_args(argv)
 
 
@@ -246,6 +256,7 @@ def main(argv: Sequence[str] | None = None) -> None:
       solution=solution,
       joint_target=target,
       arm_part_name=args.robot_name,
+      ignore_is_settled=args.ignore_is_settled,
     )
     return
 
@@ -262,6 +273,7 @@ def main(argv: Sequence[str] | None = None) -> None:
       solution=solution,
       joint_target=selected,
       arm_part_name=args.robot_name,
+      ignore_is_settled=args.ignore_is_settled,
     )
 
 

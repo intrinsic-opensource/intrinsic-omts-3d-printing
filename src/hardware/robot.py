@@ -71,6 +71,7 @@ class Robot:
     self._tool_frame_name = config.tool_frame_name
     self._move_robot_skill = solution.skills.ai.intrinsic.move_robot
     self._move_to_contact_skill = solution.skills.ai.intrinsic.move_to_contact
+    self._ignore_is_settled = config.ignore_is_settled
 
   @property
   def arm_part(self) -> Any:
@@ -95,6 +96,21 @@ class Robot:
       "LINEAR": motion_proto.LINEAR,
       "JOINT": motion_proto.JOINT,
     }.get(motion_type.upper(), motion_proto.ANY)
+
+  def _move_robot(self, motion_segments: list[Any]) -> Any:
+    """Builds a move_robot skill action for the given segments."""
+    kwargs = {}
+    if self._ignore_is_settled:
+      kwargs["execution_parameters"] = (
+        self._move_robot_skill.intrinsic_proto.skills.ExecutionParameters(
+          ignore_is_settled_condition=True
+        )
+      )
+    return self._move_robot_skill(
+      motion_segments=motion_segments,
+      arm_part=self.arm_part,
+      **kwargs,
+    )
 
   def build_move_joint_task(
     self,
@@ -126,10 +142,7 @@ class Robot:
         motion_type=self._motion_type_enum("JOINT"),
       )
     )
-    skill_action = self._move_robot_skill(
-      motion_segments=[motion_segment],
-      arm_part=self.arm_part,
-    )
+    skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)
 
   def build_move_to_joint_position_task(
@@ -245,10 +258,7 @@ class Robot:
       )
     )
 
-    skill_action = self._move_robot_skill(
-      motion_segments=[motion_segment],
-      arm_part=self.arm_part,
-    )
+    skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)
 
   def _build_collision_settings(
@@ -353,10 +363,7 @@ class Robot:
         )
       )
 
-    skill_action = self._move_robot_skill(
-      motion_segments=motion_segments,
-      arm_part=self.arm_part,
-    )
+    skill_action = self._move_robot(motion_segments)
     return bt.Task(action=skill_action, name=task_name)
 
   def build_move_relative_cartesian_task(
@@ -397,10 +404,7 @@ class Robot:
       )
     )
 
-    skill_action = self._move_robot_skill(
-      motion_segments=[motion_segment],
-      arm_part=self.arm_part,
-    )
+    skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)
 
   def build_move_to_contact_task(

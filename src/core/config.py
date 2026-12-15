@@ -37,6 +37,11 @@ class RobotConfig:
       force_sensing: Whether the arm can sense contact forces. Without it,
         `move_to_contact` has no robot to bind to, so compliant touchdowns are
         replaced by linear moves to the seated pose.
+      ignore_is_settled: End each `move_robot` when its trajectory does, not
+        when ICON reports the arm settled. ICON's settled check wants the
+        filtered joint velocities near zero; the real reBot's velocity
+        feedback wanders at rest, so moves that arrived fail with "Failed to
+        reach tolerance of goal within 2 seconds". Off in simulation.
   """
 
   arm_part_name: str
@@ -44,6 +49,7 @@ class RobotConfig:
   tool_frame_name: str
   enclosure_object_name: str | None = None
   force_sensing: bool = True
+  ignore_is_settled: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

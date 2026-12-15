@@ -450,6 +450,44 @@ class HardwareAdaptersTest(absltest.TestCase):
       action_name="/custom/action",
     )
 
+  def test_robot_ignore_is_settled(self):
+    mock_solution = mock.MagicMock()
+    mock_move_robot = mock_solution.skills.ai.intrinsic.move_robot
+    mock_move_robot.return_value = bt.PythonScript(function_body="pass")
+
+    # Default: move_robot waits for ICON's settled check.
+    Robot(
+      solution=mock_solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    ).build_move_joint_task("home")
+    self.assertNotIn("execution_parameters", mock_move_robot.call_args.kwargs)
+
+    # The real reBot: each move ends with its trajectory.
+    robot = Robot(
+      solution=mock_solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+        ignore_is_settled=True,
+      ),
+    )
+    params = mock_move_robot.intrinsic_proto.skills.ExecutionParameters
+    for task in (
+      robot.build_move_joint_task("home"),
+      robot.build_move_joint_task([0.1, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    ):
+      self.assertIsInstance(task, bt.Task)
+      params.assert_called_with(ignore_is_settled_condition=True)
+      self.assertIs(
+        mock_move_robot.call_args.kwargs["execution_parameters"],
+        params.return_value,
+      )
+
   def test_dio_cnc_machine_with_world_joint_sync(self):
     mock_solution = mock.MagicMock()
     mock_solution.skills.ai.intrinsic.dio_set_output.return_value = (

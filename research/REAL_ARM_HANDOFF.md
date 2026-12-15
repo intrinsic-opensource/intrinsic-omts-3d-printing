@@ -364,6 +364,52 @@ grid tray for the reBot cell.
 *Demo:* `omts_app --num_cycles=1` on the real arm picks the 40 mm part from a
 known spot on the bed, sets it down at A, and puts it back.
 
+Split into sub-steps (2026-12-15), each with its own demo:
+
+* **6a. Moves end with their trajectory.** Step 4's tolerance failures are not
+  a position tolerance. `move_robot` waits for ICON's `is_settled`
+  (`trajectory_execution_utils.cc`), which is a belief over the *filtered
+  joint velocities* (`is_settled_criterion.cc`: cost 1e4·|v|², plus a
+  term while the trajectory runs); position error does not enter it. ICON
+  filters the module's sensed velocity at the HAL part's 1 Hz cutoff. The
+  B601's velocity feedback wanders at rest (strang: 2 s means to ±0.008 rad/s,
+  0.06–0.07 rad/s rms of noise), and after a move the filter's tail keeps the
+  belief from converging inside `move_robot`'s 2 s. strang's real-mode cube
+  cycle sets `ExecutionParameters.ignore_is_settled_condition` on every
+  `move_robot`. Here: `robot.ignore_is_settled` in the app config (default
+  off, so sim and the other cells are unchanged), applied by
+  `Robot._move_robot` to every move, and `move_to_joint --ignore_is_settled`.
+  The wrist ending 6–10 mrad short is a separate, smaller matter (soft wrist
+  gains against friction, about 0.5°); it is left as it is unless the grasp
+  needs better.
+  *Demo:* round trips to `home` and back on the real arm, none failing.
+  Done 2026-12-15: `move_to_joint --ignore_is_settled`, home, then three
+  round trips home ↔ (0.35, 0, 0, 0, 0.2, 0.2): 7 of 7 moves succeeded
+  (without the option, step 4 had 3 failures in 7). End positions repeat to
+  0.4 mrad. At home, joints 1–4 are within 1 mrad and the wrist stays short
+  (j5 +10 mrad, j6 −4 mrad). At the offset pose, joint4 ends 17 mrad off
+  (about 1°) and joints 2 and 3 end 5–8 mrad off. These are the soft gains
+  against load and friction, consistent across trips; watch them at the grasp
+  (6d), where 17 mrad on joint4 is a few mm at the jaws.
+* ~~**6b. A known-pose infeed and a real-arm app config, in sim.**~~ Skipped
+  (2026-12-15). The sim build has no `icon_jaws` path (`move_gripper_joints`
+  is in the real build only; the sim gripper goes through Gazebo), so a sim
+  run would test a different gripper adapter, and each switch between the
+  builds costs about 5 minutes of redeploy plus an ICON restart. Its checks
+  move into 6c, on the deployed real build.
+* **6c. The cycle on the real arm without a part.** The real-arm app config
+  (an `icon_jaws` gripper section, `robot.ignore_is_settled`) and the part's
+  pose from the belief world. Before the arm moves: unit tests and config
+  loading, then a dry run with `omts_app --simulation_mode=fast_preview` on
+  the real deployment if preview works there (otherwise build the tree and
+  plan its motions without executing them). *Demo:* the cycle's motions on the
+  real arm, slowly, with no part.
+* **6d. With the 40 mm part:** the grasp, and the sensed-width check. strang
+  found the in-tree release after a stall on the part refused by ICON's move
+  checker (the jaws' last setpoint sits inside the sensed width, and tracking
+  closes the gap too fast); its cube cycle opens the jaws outside the tree.
+  Expect the same here.
+
 ### Later, not planned now
 
 * Perception on the real cell: needs the AssetArtifacts deploy fixed and the
