@@ -1340,6 +1340,15 @@ the edge is not a guarantee. Use the left column.
   After changing a part's mesh, restart the pose estimator's pod, which caches by
   id.
 
+## 5e. Milestone 4: The Real reBot Arm (planned 2026-12-14)
+
+Drive the real B601-RS from `//:rebot_solution` with the actuator_chain ICON
+hardware module from `strang_prototype_icon`, behind a build flag, simulation
+staying the default. Not started. It reverses the "no driver" decision in 3.1,
+and OMTS's reBot model is mirrored against the real arm (every joint axis has
+the opposite sign), so the model is fixed before anything moves. Plan, steps and
+open questions: [`REAL_ARM_HANDOFF.md`](REAL_ARM_HANDOFF.md).
+
 ## 6. Findings
 
 ### 6.1 reBot top-down reach (checked offline, 2026-10-20)

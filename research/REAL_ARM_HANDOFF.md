@@ -1,0 +1,222 @@
+# Real arm handoff: the reBot B601-RS on hardware in `//:rebot_solution`
+
+Plan for driving the real Seeed reBot B601-RS from OMTS's reBot cell, with the
+actuator_chain ICON hardware module from `strang_prototype_icon` (the
+`icon_teleop` repository) in place of the simulation-only device. Nothing here
+is built yet. The cell plan stays in `HANDOFF.md` (section 5e points here).
+
+**Goal.** `//:rebot_solution` drives the real arm through ICON and runs
+`omts_app`'s cycle on it. Simulation stays the default and keeps working, the
+`omts` and `lab_bb_01` cells keep building, and the solution stays on this
+repository's Intrinsic Core pin (`20261022.0`, `MODULE.bazel`).
+
+**Decision this reverses.** `HANDOFF.md` section 3.1 says this project does not
+write or validate a driver and waits for Intrinsic Core's reBot support. Neither
+the pinned Core nor Core's `main` (checked 2026-12-14 at `91a6aa67`) has one.
+`strang_prototype_icon` has a working module: teleop has run on the real arm, and
+its cube pick-and-place without perception has run in simulation (its
+`research/cube_pick_place/HANDOFF.md`, 2026-12-09; the real-arm steps there are
+not run yet). Adopting it is the decision to record in section 3.1 once step 1
+lands.
+
+## 1. What exists
+
+| Piece | Where |
+| --- | --- |
+| Hardware module binary and image (one image, any chain) | `strang_prototype_icon/hardware_modules/actuator_chain/` (`hwm_main.cpp`, `realtime_cores.hpp`, `hardware_module_image`) |
+| The chain library the module wraps (CAN transport, RobStride motors, gripper mapping, gravity model) | `actuator_chain`, the repository `open-actuator/strang_prototype`, checked out next to `strang_prototype_icon` |
+| Device packaging (service manifest with `host_network`, `SYS_NICE`, `IPC_LOCK`, `requires_rtpc_node`) | `strang_prototype_icon/bazel/devices.bzl`, `devices/b601_rs/` |
+| The real cell without a leader arm | `b601_real_solo` (`bazel/cells.bzl`), its files in `bench/b601_real_solo/` |
+| This arm's own files: motor UIDs, claw window and caliper fit | `bench/library/*.local.cfg` |
+| The arm's geometry and measured limits | `strang_prototype_icon/models/b601_rs/` |
+| Host setup for real mode: realtime node, CAN, site layer | `strang_prototype_icon/docs/SETUP.md` section 7 |
+
+The cluster side is ready (2026-12-14):
+
+* **Realtime node.** gonzo-elitebook runs PREEMPT_RT with CPU 1 isolated
+  (`isolcpus=managed_irq,domain,1`, `rcu_nocbs=1`), TuneD's
+  `intrinsic-realtime` profile, and the `intrinsic.ai/node-role=rtpc` label.
+  ICON and the module take their realtime core from `rcu_nocbs` when their
+  configs don't set one. `cyclictest` on CPU 1 at 1 kHz under load: 32 µs worst
+  case over 5 minutes.
+* **Two nodes.** legion, the GPU node, joined over the wired link. It is
+  tainted, so only pods that request a GPU land there. Real mode pins ICON and
+  the module to the `rtpc` node.
+* **Not yet:** a USB-CAN adapter (no `can0`), or the library's udev rule that
+  brings `can0` up at the right bitrate.
+
+## 2. Findings that shape the plan
+
+1. **The library is private.** `open-actuator/strang_prototype` needs
+   credentials to fetch. The module is a thin main around the library, so
+   nothing builds without it. The cluster host has a checkout since 2026-12-14
+   (step 0); CI doesn't.
+2. **OMTS's reBot model is mirrored against the arm's driver.** The joint
+   origins in `models/rebot_b601_rs/rebot_b601_rs.sdf` match the chain config's
+   `joint.N.frame`, but every axis has the opposite sign, and the limits
+   disagree:
+
+   | Joint | OMTS axis | Driver axis | OMTS limits (rad) | Driver limits (rad) |
+   | --- | --- | --- | --- | --- |
+   | joint1 | +z | −z | ±2.8 | ±2.53 |
+   | joint2 | −z | +z | −3.14 to 0 | 0 to 2.97 |
+   | joint3 | +z | −z | −3.14 to 0 | 0 to 3.14 |
+   | joint4 | +z | −z | −1.79 to 1.69 | −1.40 to 1.57 |
+   | joint5 | +z | −z | ±1.57 | ±1.57 |
+   | joint6 | +z | −z | ±3.14 | ±1.57 |
+
+   OMTS's model comes from Seeed's reBot-Isaacsim URDF, strang's from Seeed's
+   reBotArmController_ROS2. **With OMTS's current model, every joint of the
+   real arm would move the wrong way.** The model has to be fixed before
+   anything moves.
+3. **The gripper is a different interface.** OMTS has a separate pinch-gripper
+   device driven by GPIO signals, which only Gazebo provides. On the real arm,
+   the jaws are the seventh RobStride motor on the same CAN bus, exposed as an
+   ICON `gripper` arm part commanded by width. ICON also refuses a module
+   interface that no part uses, so the real ICON config needs the `gripper`
+   part even before OMTS commands it.
+4. **The Core versions differ.** strang builds against `20260922.0`, OMTS against
+   `20261022.0`. The hardware module API and the `icon_shared_memory` pin may
+   need changes.
+5. **The perception deploy is failing** (2026-12-14): the deploy's 10-second check
+   of the AssetArtifacts service times out, although the service answers
+   directly in about 0.01 s. The real arm doesn't need perception through step 6.
+
+## 3. Steps
+
+One demo at the end of each. Every step with the real arm needs someone at the
+arm with the E-stop.
+
+### Step 0: Access to the library (done 2026-12-14)
+
+`actuator_chain` is cloned at `~/actuator_chain` (`main`, `561eb56`, the same
+as `origin/main` on 2026-12-14), next to `~/strang_prototype_icon` where strang
+expects it. It has `config/b601_rs.cfg`, the grip profiles
+(`config/grip/`) and the external torque residual the real cell's config uses.
+`intrinsic-core` doesn't depend on `icon_shared_memory`, so the library's pin of
+it adds a module rather than conflicting with one.
+
+strang's `MODULE.bazel` and its site configs
+(`bench/b601_real_solo/b601_rs.cfg`) reach the library as `../actuator_chain`.
+OMTS is a sibling checkout too, so step 1 uses `local_path_override` to
+`../actuator_chain`. CI runs analysis on `//...` and has no checkout, so
+before merging, the override becomes a pinned `git_override` with a token or
+deploy key on CI.
+
+*Demo (in step 1):* `bazel fetch @actuator_chain`.
+
+### Step 1: The module image builds inside OMTS
+
+No hardware and no deploy.
+
+* `MODULE.bazel`: add `actuator_chain` and `icon_shared_memory` at the commit the
+  library pins, with strang's `icon_shared_memory_libcxx_experimental.patch`,
+  and the distroless base image (`rules_oci` pull).
+* Copy `hardware_modules/actuator_chain/` from strang: `hwm_main.cpp`,
+  `realtime_cores.hpp` and its test, the base image and `hardware_module_image`.
+  strang is MIT: keep its notice next to the files.
+* Fix whatever `20261022.0` breaks.
+
+*Demo:* `bazel build //hardware_modules/actuator_chain:ac_icon_hwm_image`,
+`bazel test //hardware_modules/...`, `bazel build --nobuild //...`, and the
+`omts` and `lab_bb_01` cells still build.
+
+### Step 2: The model matches the real arm
+
+Before anything moves, give `rebot_b601_rs` the real arm's conventions: axes,
+zero pose and limits. Recommended: adopt the geometry and limits of strang's
+`models/b601_rs`, which were measured on this arm.
+
+The same model drives the simulation, so this is a simulation change first:
+
+* Regenerate the named configurations (`home`, `park_left`, `ready`).
+* Re-check the cell's frames in `configs/rebot/scene.updates.pbtxt`. They are
+  hand-tuned in the current sign convention, so `view`, the 75° grasp tilt and
+  the frames at A all move.
+* Re-run `research/tools:configure_cell`'s offline checks (`HANDOFF.md`
+  section 5d).
+
+*Demo:* the simulated reBot cell runs a full `omts_app` cycle on the corrected
+model. Until the perception deploy works, run it with step 6's known-pose infeed.
+
+### Step 3: Real mode for the device, behind a flag
+
+* `ai.intrinsic.rebot_b601_rs` gets the actuator_chain image as its real-mode
+  image. Gazebo's stub stays the sim image, so sim deploys are unchanged.
+* Real mode's default config is this arm's chain config:
+  * the library's `b601_rs.cfg`
+  * this arm's motor UIDs and claw calibration
+  * the cube's grip cap (`effort_max` 0.5 N·m, `effort_limit` 0.45 N·m)
+  * the soft gains for joints 1–3
+
+  The arm-specific files stay out of the shared repository, in a git-ignored
+  site layer as strang does it (see open question 3).
+* The real pod spec has `host_network` (for `can0`), `SYS_NICE`, `IPC_LOCK` and
+  `requires_rtpc_node`.
+* A build flag, `--//:rebot_hardware=real`, selects:
+  * `default_operation_mode = "real"`
+  * a real ICON config at 200 Hz, the chain's period: the `arm` part on the
+    chain's interfaces and a `gripper` part on joint 7. The force-torque part
+    stays out (`chain.external_torque = false`); the cell already has
+    `force_sensing: false`.
+  * no Gazebo and no simulated gripper device
+
+*Demo, without the arm:* deploy real mode with the adapter unplugged. ICON and
+the module schedule on the `rtpc` node, and the module reports a clean "bus
+down" fault instead of crashing.
+
+### Step 4: First power-up
+
+* Plug in the USB-CAN adapter. Install the library's udev rule for `can0`
+  (sudo; strang `docs/SETUP.md` section 7.2).
+* Deploy, then check: all seven motor UIDs match, the joint states read sensibly
+  against the corrected model, and ICON enables with no overruns on CPU 1.
+* Then the smallest moves, with the jogging tools (`tools/README.md`): one joint a
+  few degrees, then `home`.
+
+*Demo:* the real arm jogs and goes to `home` from OMTS's tools.
+
+### Step 5: The gripper on the real arm
+
+A real-mode branch of OMTS's gripper adapter commands ICON's `gripper` part by
+width: open, close to a squeeze width, and check the sensed width, as strang's
+cube cycle does. It sits behind the same flag; the Gazebo GPIO path stays for
+sim.
+
+*Demo:* open and close the real jaws from OMTS's gripper tool.
+
+### Step 6: The OMTS cycle on the real arm, without perception
+
+A known-pose infeed: the part's pose comes from the belief world, as in strang's
+cube demo. Either a `known_pose` value for `vision.infeed_mode`, or a one-slot
+grid tray for the reBot cell.
+
+*Demo:* `omts_app --num_cycles=1` on the real arm picks the 40 mm part from a
+known spot on the bed, sets it down at A, and puts it back.
+
+### Later, not planned now
+
+* Perception on the real cell: needs the AssetArtifacts deploy fixed and the
+  Orbbec camera mounted.
+* Force sensing through the `ft` part (`move_to_contact`).
+* The Jetson (ARM64) target.
+
+## 4. Risks
+
+* **Core version gap.** `20260922.0` to `20261022.0` is the main unknown in
+  step 1.
+* **Safety limits.** strang's measured caps must carry over unchanged: the
+  gripper's 0.5 N·m firmware cap, the quiet gains, `rest_pose` and its
+  tolerance.
+* **Realtime IK.** strang's ICON config sets
+  `allow_non_real_time_inverse_kinematics` only for `move_to_contact`. Leave it
+  off while the force-torque part is out.
+
+## 5. Open questions
+
+1. **Library access for CI:** the cluster host has a checkout (step 0). CI still
+   needs a way to fetch the private repository before this merges.
+2. **Model (step 2):** replace OMTS's reBot model with strang's measured `b601_rs`
+   geometry and limits?
+3. **The arm's own files** (motor UIDs, claw calibration): a git-ignored site
+   layer as in strang, or committed?
