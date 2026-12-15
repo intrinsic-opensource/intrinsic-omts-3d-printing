@@ -1,28 +1,75 @@
 # proto-file: intrinsic/world/public/proto/object_world_updates.proto
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 
-# The reBot cell with the real 40 mm cube (models/perception_box) as the
-# target, and the printer out of the arm's reach. Loaded by //:rebot_solution
-# only with --//:cube40, after printer.updates.pbtxt, printed_part.updates.pbtxt
-# and the printer door/layout files (BUILD lists it last), whose printer and part
-# poses it overrides.
+# The reBot cell with a 40 mm cube (ai.intrinsic.test_cuboid_40x40x40) as the
+# target, placed from a real RealSense measurement, and the printer out of the
+# arm's reach. Loaded by //:rebot_solution only with
+# --//models/printer:layout=cube40, after printer.updates.pbtxt,
+# printed_part.updates.pbtxt and the printer door files (BUILD lists it last),
+# whose printer and part poses it overrides. Run it with
+# configs/rebot/app_config_cube40.yaml.
 #
-# The wrist camera at `view` copies the real RealSense: the same height
-# (0.324 m), pitch (29.6 deg down) and roll (-1.3 deg) as calibrate_scene
-# measured, and the same heading relative to the table frame, whose axes are
-# root's. `view` (the tool pose) is in line with the reBot's base, y = 0, and
-# not at the origin, where the arm would have to fold over its base: at
-# x = 0.2375 the offline check (research/tools/cell.py) reaches `view`, the
-# cube's grasp and its pre-grasp with joint margins of 0.32, 0.36 and 0.56 rad.
-# Further out `view` gains margin and the grasp loses it. The camera is then
-# at root (0.1953, 0.0288, 0.3235).
+# What was measured, what was chosen, what is assumed
+# ---------------------------------------------------
+# MEASURED, on 2026-12-10 with a real D415 on a tripod, in front of a table and
+# a wall (research/tools: calibrate_scene, estimate_box):
+#   * Camera in the table frame (calibrate_scene: a plane fit to the table and
+#     to the wall; the table frame has its origin on the table under the camera,
+#     z up, x along the wall's horizontal normal): 0.324 m high, pitch 29.6 deg
+#     down, roll -1.3 deg, yaw to the wall -4.2 deg.
+#   * The 40 mm cube, 3 estimates at 11:44: centre (0.474, -0.134) m from the
+#     point under the camera, yaw 47.6 deg (mod 90, the cube is symmetric),
+#     height of its centre 19.3 mm.
+# How good that is. The 0.2 mm spread of the three estimates is repeatability,
+# not accuracy: nothing was checked against a ruler or a protractor, and there
+# is no hand-eye calibration. The fit found the wall and the table 88.9 deg
+# apart, not 90: at the cube's 0.58 m from the camera 1.1 deg is about 1 cm.
+# So the cube's position is good to about a centimetre at best, and these
+# numbers are given to the millimetre and the tenth of a degree, no further.
 #
-# The cube is where the real cube was relative to the real camera: the
-# RealSense estimate of 2026-12-10 11:44 (3 estimates, spread 0.2 mm,
-# research/REALSENSE_PERCEPTION_PLAN.md) put it at table (0.4740, -0.1336),
-# yaw 47.6 deg (mod 90), from the point under the camera; here that offset is
-# added to the camera's point, root (0.1953, 0.0288). z is the model's half
-# height (the estimate read 19.3 mm).
+# CHOSEN, not measured: where the simulated camera stands. `view` is the tool
+# pose, in line with the reBot's base (y = 0) at x = 0.238, because at the
+# origin the arm would have to fold over its base. Along that line, with
+# research/tools/kin.py's IK, `view` gains joint margin and the cube's grasp
+# loses it the further out it is; at 0.238 both are about 0.3 rad or more
+# (below). Anything within a centimetre or so of it is as good.
+#
+# ASSUMED:
+#   * The table frame's axes are root's: the real wall's normal is the
+#     simulation's +x. The cube's offset from the camera is added to the camera's
+#     position in root without rotating it.
+#   * The simulated camera is the Orbbec on the wrist, through its mount
+#     (orbbec_gemini.updates.pbtxt), not a RealSense on a tripod: only the
+#     camera's pose is copied. The mount is the simulation's, not the real
+#     arm's, which has no RealSense mount.
+#   * The camera's height and angles are taken to hold at the new position,
+#     with the ground of the simulation as the table.
+#
+# DERIVATION of every number below (a formula, no script; kin and cell are
+# research/tools/kin.py and cell.py, run with tests/unit/test_cube40_reach.py):
+#   camera = view * cell.tool_t_camera()
+#            = root (0.196, 0.029, 0.324) m, whose orientation is the measured
+#              pitch 29.6 deg and roll -1.3 deg and a heading of -4.24 deg
+#              (calibrate_scene's -4.2 deg yaw to the wall, from the two
+#              planes' fit). The heading is carried by the quaternion of
+#              `view` at the end of this file, and nowhere else.
+#   view   = camera * inverse(tool_t_camera): position (0.238, 0, 0.219) for
+#            the camera above. Its quaternion is the arithmetic result of the
+#            three angles through the mount, printed to six places; the
+#            measurement behind it is good to a tenth of a degree.
+#   cube xy = camera xy + (0.474, -0.134) = (0.670, -0.105)
+#   cube z  = 0.020, the model's half height (the estimate read 19.3 mm)
+#   cube yaw = 47.6 deg: quaternion (0, 0, sin(23.8 deg), cos(23.8 deg))
+# Reach, offline (cell.py's IK, 40 random seeds each; the cube at yaw -42.4 deg,
+# which is 47.6 deg less a quarter turn, the only one of the cube's four
+# quarter-turn yaws the arm reaches; 75 deg tilt as in app_config_cube40.yaml;
+# pre-grasp 0.06 m back along the approach): the joint margins, the smallest
+# distance of any joint to its limit, are 0.32 rad at `view`, 0.36 at the grasp
+# and 0.56 at the pre-grasp (reproduced on 2026-12-15; the test asserts at
+# least 0.3). The cube is 0.68 m from the robot's base.
+#
+# The printer, the printed part and outfeed spot 0 below are not measured: they
+# only get out of the way.
 
 # The printer behind the robot, clear of the parked test parts (x -0.85) and
 # past joint1's reach (research/HANDOFF.md: straight behind is unreachable).
@@ -64,19 +111,19 @@ updates {
 }
 updates {
   reparent_object {
-    object { by_name { object_name: "perception_box_40x40x40" } }
+    object { by_name { object_name: "test_cuboid_40x40x40" } }
     new_parent { reference { by_name { object_name: "root" } } }
   }
 }
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }
-    node_b { by_name { object { object_name: "perception_box_40x40x40" } } }
+    node_b { by_name { object { object_name: "test_cuboid_40x40x40" } } }
     node_to_update {
-      by_name { object { object_name: "perception_box_40x40x40" } }
+      by_name { object { object_name: "test_cuboid_40x40x40" } }
     }
     a_t_b {
-      position { x: 0.6693 y: -0.1048 z: 0.0200 }
+      position { x: 0.6700 y: -0.1050 z: 0.0200 }
       orientation { x: 0.000000 y: 0.000000 z: 0.403545 w: 0.914960 }
     }
   }
@@ -134,7 +181,7 @@ updates {
     node_b { by_name { frame { object_name: "root" frame_name: "view" } } }
     node_to_update { by_name { frame { object_name: "root" frame_name: "view" } } }
     a_t_b {
-      position { x: 0.2375 y: 0.0000 z: 0.2186 }
+      position { x: 0.2380 y: 0.0000 z: 0.2190 }
       orientation { x: 0.863809 y: -0.022265 z: 0.502740 w: 0.024287 }
     }
   }

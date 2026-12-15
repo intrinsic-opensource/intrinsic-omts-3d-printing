@@ -5,9 +5,17 @@ load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/scene_objects/build_defs:s
 
 package(default_visibility = ["//visibility:public"])
 
-# An Intel RealSense D415 as the flowstate_realsense adapter serves it
-# (research/REALSENSE_PERCEPTION_PLAN.md): the same structure as Intrinsic
-# Core's orbbec_gemini_335le_hardware_device, with the adapter's sensor ids.
+# For tests/unit/test_realsense_wiring.py.
+exports_files([
+    "realsense_d415.sdf",
+    "realsense_d415_data_manifest.textproto",
+    "realsense_d415_hardware_device_manifest.textproto",
+    "realsense_d415_scene_object_manifest.textproto",
+])
+
+# An Intel RealSense D415 as the flowstate_realsense adapter serves it: the
+# same structure as Intrinsic Core's orbbec_gemini_335le_hardware_device, with
+# the adapter's sensor ids.
 
 sdf_scene_object(
     name = "realsense_d415_sdf",
