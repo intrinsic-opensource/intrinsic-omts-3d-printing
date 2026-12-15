@@ -2,8 +2,9 @@
 
 Plan for driving the real Seeed reBot B601-RS from OMTS's reBot cell, with the
 actuator_chain ICON hardware module from `strang_prototype_icon` (the
-`icon_teleop` repository) in place of the simulation-only device. Nothing here
-is built yet. The cell plan stays in `HANDOFF.md` (section 5e points here).
+`icon_teleop` repository) in place of the simulation-only device. Status: steps
+0 and 1 are done (the module image builds in OMTS); nothing is deployed and the
+arm hasn't moved. The cell plan stays in `HANDOFF.md` (section 5e points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the
@@ -16,8 +17,7 @@ the pinned Core nor Core's `main` (checked 2026-12-14 at `91a6aa67`) has one.
 `strang_prototype_icon` has a working module: teleop has run on the real arm, and
 its cube pick-and-place without perception has run in simulation (its
 `research/cube_pick_place/HANDOFF.md`, 2026-12-09; the real-arm steps there are
-not run yet). Adopting it is the decision to record in section 3.1 once step 1
-lands.
+not run yet). Adopting it is recorded in `HANDOFF.md` section 3.1 (2026-12-15).
 
 ## 1. What exists
 
@@ -105,9 +105,26 @@ deploy key on CI.
 
 *Demo (in step 1):* `bazel fetch @actuator_chain`.
 
-### Step 1: The module image builds inside OMTS
+### Step 1: The module image builds inside OMTS (done 2026-12-15)
 
-No hardware and no deploy.
+`//hardware_modules/actuator_chain:ac_icon_hwm_image` and its `.tar` build on
+`20261022.0` in 33 s (177 actions). The repo-wide analysis passes (475 targets),
+as do all 37 test targets, `realtime_cores_test` included, and `tools/lint.sh`.
+What was learned:
+
+* **No source change was needed.** strang's four files are copied unchanged
+  from `95cb741` (`hardware_modules/actuator_chain/README.md`).
+* **strang's `icon_shared_memory_libcxx_experimental.patch` isn't needed.** It
+  makes `std::jthread` available under LLVM 19's libc++, and OMTS's newer
+  hermetic LLVM toolchain already has it.
+* **The base image is Core's recipe.** Core's C++ base image is private to Core,
+  so `BUILD` rebuilds it from Core's pinned `@distroless_base` and
+  `dumb-init` instead of adding strang's own `distroless/cc` pull.
+* **CI can't resolve the modules yet.** `MODULE.bazel` points at
+  `../actuator_chain` with `local_path_override`; a pinned `git_override` with
+  CI credentials replaces it before merging (open question 1).
+
+What was planned:
 
 * `MODULE.bazel`: add `actuator_chain` and `icon_shared_memory` at the commit the
   library pins, with strang's `icon_shared_memory_libcxx_experimental.patch`,

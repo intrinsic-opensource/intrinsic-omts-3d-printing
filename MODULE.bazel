@@ -83,7 +83,39 @@ bazel_dep(name = "rules_oci", version = "2.3.0")
 # imports an indirect dependency and suggests `bazel mod tidy`; do not run it:
 # it drops the line, and @distroless_python3 stops resolving.
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
-use_repo(oci, "distroless_python3")
+use_repo(
+    oci,
+    "distroless_python3",
+    # The base of //hardware_modules/actuator_chain's image (Core's C++ base
+    # image recipe; the image itself is private to Core).
+    "distroless_base",
+)
+
+# The real reBot B601-RS's ICON hardware module (//hardware_modules/actuator_chain,
+# research/REAL_ARM_HANDOFF.md): the actuator_chain library, a private repository
+# (open-actuator/strang_prototype) checked out next to this one. A checkout
+# without ../actuator_chain, CI included, does not resolve; the plan replaces
+# this with a pinned git_override before merging.
+bazel_dep(name = "actuator_chain", version = "0.1.0")
+local_path_override(
+    module_name = "actuator_chain",
+    path = "../actuator_chain",
+)
+
+# Intrinsic's shared-memory HAL, at the commit the library pins (overrides of a
+# dependency are ignored, so the root repeats it).
+bazel_dep(name = "icon_shared_memory", version = "1.0.0")
+archive_override(
+    module_name = "icon_shared_memory",
+    integrity = "sha256-5M27DAqC/xSd6WjPfg0iDXhT/cgZN6780JRH69f5UHk=",
+    strip_prefix = "icon-shared-memory-5e4aed199fb6cc006144d1215b01426efd75eb68",
+    urls = ["https://github.com/intrinsic-ai/icon-shared-memory/archive/5e4aed199fb6cc006144d1215b01426efd75eb68.tar.gz"],
+)
+
+bazel_dep(name = "dumb-init", version = "1.2.5")
+bazel_dep(name = "platforms", version = "1.1.0")
+
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2", dev_dependency = True)
 
 # Bzlmod ignores `single_version_override` directives in non-root modules
 # (@intrinsic-core), so the overrides below are mirrored from

@@ -77,7 +77,7 @@ pip; it was installed per-user with `get-pip.py --user`, then
 | Decision | Consequence |
 | --- | --- |
 | **Arm: Seeed reBot Arm** | Replaces the SO-101 plan (study section 7, at commit `d2501bb`). The B601-RS is the working assumption until the variant is confirmed. |
-| **ICON support for the reBot is expected from Intrinsic Core** | Hardware only, likely for the B601-RS. This project does not write or validate a driver; the community-driver risks (section 6.3) apply only if that changes. The simulation model is ours to build. |
+| ~~**ICON support for the reBot is expected from Intrinsic Core**~~ Superseded 2026-12-15 | Was: hardware only, likely for the B601-RS; this project would not write or validate a driver. Neither the pinned Core nor Core's `main` has one (2026-12-14). Now: the real arm runs on `strang_prototype_icon`'s actuator_chain ICON hardware module (`hardware_modules/actuator_chain`, built in OMTS since step 1 of `REAL_ARM_HANDOFF.md`), behind a build flag. The simulation model stays ours, and is to be corrected to the real arm's conventions (section 5e). |
 | **Target compute: NVIDIA Jetson (Orin or Thor)** | ARM64 support is expected. Seeed sells reBot kits bundled with Jetson Orin or Thor. |
 | **Simulation first** | Hardware waits for ICON support for the arm. All milestone 1 work runs in Gazebo (`--operation_mode=sim`). |
 | **No target printer yet** | The target printer stays undecided. Milestone 1 started in an empty cell; a stand-in printer joined in step 2a, and a Prusa Core One model replaced it in step 3c-2 as the cell's printer for now. |
@@ -1344,7 +1344,8 @@ the edge is not a guarantee. Use the left column.
 
 Drive the real B601-RS from `//:rebot_solution` with the actuator_chain ICON
 hardware module from `strang_prototype_icon`, behind a build flag, simulation
-staying the default. Not started. It reverses the "no driver" decision in 3.1,
+staying the default. Step 1 is done (2026-12-15): the module image builds in
+OMTS. It reverses the "no driver" decision in 3.1,
 and OMTS's reBot model is mirrored against the real arm (every joint axis has
 the opposite sign), so the model is fixed before anything moves. Plan, steps and
 open questions: [`REAL_ARM_HANDOFF.md`](REAL_ARM_HANDOFF.md).

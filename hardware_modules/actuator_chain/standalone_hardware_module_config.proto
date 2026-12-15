@@ -1,0 +1,15 @@
+// Copyright 2026. Licensed under the MIT License (see License.md).
+syntax = "proto3";
+
+package icon_teleop;
+
+import "intrinsic/icon/hal/proto/hardware_module_config.proto";
+
+// A hardware module that runs as its own service in simulation too. Gazebo (the
+// ai.intrinsic.gazebo_simulator asset) simulates every asset instance whose service config is an
+// intrinsic_proto.icon.HardwareModuleConfig and serves that module's ICON socket itself; an
+// instance configured with this message is left to its own pod: the leader arm, fake or real,
+// beside a follower Gazebo simulates (the b601_sim cells). ac_icon_hwm reads either message.
+message StandaloneHardwareModuleConfig {
+  intrinsic_proto.icon.HardwareModuleConfig module = 1;
+}
