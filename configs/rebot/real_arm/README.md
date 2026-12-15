@@ -15,7 +15,7 @@ does not read them.
 
 | File | What it is | From |
 | --- | --- | --- |
-| `b601_rs.local.cfg` | This arm's motor UIDs (`chain_cli scan --record`), over the library's shipped `config/b601_rs.cfg` | strang `bench/library/b601_rs.local.cfg` at `95cb741`; only the `include` path changed, to the library checkout next to this repository |
+| `b601_rs.local.cfg` | This arm's motor UIDs (`chain_cli scan --record`), over the library's shipped `config/b601_rs.cfg`, and its joint2 zero offset (`joint.1.offset_rad`, measured with a ruler at two poses, 2026-12-15) | strang `bench/library/b601_rs.local.cfg` at `95cb741`; the `include` path changed, to the library checkout next to this repository, and the offset added here |
 | `b601_rs_claws.local.cfg` | This arm's claw window (closed at about 0 rad), caliper fit, claw damping and speed | strang `bench/library/b601_rs_claws.local.cfg` at `95cb741` |
 | `b601_cube.cfg` | The grip profile: firmware cap 0.5 N·m, grip 0.45 N·m | strang `configs/chain/b601_cube.cfg` at `95cb741` |
 | `b601_rs_soft.cfg` | Gravity feedforward and the softer gains for joints 1–3 | strang `configs/chain/b601_rs_soft.cfg` at `95cb741` |
