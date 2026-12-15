@@ -1,0 +1,42 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+#
+# A, the set-down spot, for the real arm's cell (applied after
+# configs/rebot/scene.updates.pbtxt in the --//:rebot_hardware=real build only;
+# the sim cell keeps its A). Moved 2026-12-15 so the release clears the bench's
+# E-stop: at 90 deg from the arm's forward axis (+y, the arm's left) instead of
+# 130 deg, the part's centre still 0.55 m from the base axis. The three frames
+# are the sim cell's, turned -40 deg about the base's z axis; the approach stays
+# radial, 75 deg from vertical. Closer does not reach: at 0.45 and 0.4 m no IK
+# solution puts the gripper at pre_place_vise with that tilt (the wrist would
+# sit low against the base).
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { frame { object_name: "root" frame_name: "machine_approach" } } }
+    a_t_b {
+      position { x: 0.0 y: 0.4728 z: 0.1357 }
+      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+    }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { frame { object_name: "root" frame_name: "pre_place_vise" } } }
+    a_t_b {
+      position { x: 0.0 y: 0.4728 z: 0.0357 }
+      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+    }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { frame { object_name: "root" frame_name: "place_vise" } } }
+    a_t_b {
+      position { x: 0.0 y: 0.55 z: 0.015 }
+      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+    }
+  }
+}

@@ -48,6 +48,7 @@ py_library(
     name = "gripper",
     srcs = ["gripper.py"],
     deps = [
+        ":robot",
         "//src/core:config",
         "//src/utils:math_utils",
         "//src/utils:script_utils",
@@ -97,5 +98,16 @@ py_library(
         ":machine",
         ":robot",
         ":vision",
+    ],
+)
+
+py_library(
+    name = "known_pose",
+    srcs = ["known_pose.py"],
+    deps = [
+        ":vision",
+        "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
     ],
 )

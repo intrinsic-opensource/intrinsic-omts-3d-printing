@@ -1,0 +1,111 @@
+# omts_app config for the reBot cell on the real arm (step 6 of
+# research/REAL_ARM_HANDOFF.md): the solution built with
+# --//:rebot_hardware=real. The same cycle and frames as app_config.yaml (the
+# sim cell), with three differences:
+# - the jaws are ICON's `gripper` part, moved by width (`icon_jaws`);
+# - each move ends with its trajectory (`robot.ignore_is_settled`);
+# - no camera yet: the part's pose is read from the belief world
+#   (`vision.infeed_mode: known_pose`), and the return puts the part back where
+#   it was picked (no `cycle.return_shift`).
+# The part's spot is configs/rebot/printed_part.updates.pbtxt: its centre at
+# (0.56, 0, 0.1584) in the arm's base frame, on a support 0.1434 m above the
+# arm's mounting surface.
+
+cell_name: "rebot"
+
+robot:
+  arm_part_name: "rebot"
+  tool_object_name: "gripper"
+  tool_frame_name: "tool_frame"
+  # The part rests on the printer's bed; excludes part<->printer contact once
+  # the part is attached, and gripper<->printer while placing it.
+  enclosure_object_name: "printer"
+  # No force-torque sensor: touchdowns become linear moves to the grasp and
+  # place poses.
+  force_sensing: false
+  # The real arm's velocity feedback keeps ICON's is_settled check from passing
+  # inside move_robot's 2 s after a move (REAL_ARM_HANDOFF.md, step 6a).
+  ignore_is_settled: true
+
+gripper:
+  type: "icon_jaws"
+  # The gripper's world object, and the ICON instance and its part.
+  resource_name: "gripper"
+  icon_resource_name: "icon"
+  gripper_part: "gripper"
+  # The part is 40 mm wide: open 15 mm a side clear of it, close 2 mm a side
+  # inside it so the jaws hold it at the motor's grip limit.
+  open_width_m: 0.070
+  close_width_m: 0.036
+
+vision:
+  # The camera fields are required by the config but unused with known_pose;
+  # they keep the sim cell's values for when the camera is mounted.
+  camera_name: "orbbec_camera"
+  perception_service_name: "nvidia_pose_estimator_service"
+  pose_estimator_id: "ai.intrinsic.rebot_printed_part_on_table_025"
+  scene_object_id: "ai.intrinsic.rebot_printed_part"
+  sensor_ids: [1, 4]
+  min_num_instances: 1
+  # No camera on the real cell yet: the part's pose comes from the belief world.
+  infeed_mode: "known_pose"
+  # The Prusa's bed top is at z = 0.1434 and the part's centre 15 mm above it.
+  min_safe_z: 0.13
+  # known_pose turns the part's pose into the grasp frames with the
+  # ai.omts.plan_cuboid_grasp skill, whatever this says.
+  frame_calculator: "skill"
+
+frames:
+  parent_object: "root"
+  view_frame: "view"
+  pregrasp_frame: "pre_grasp"
+  grasp_frame: "grasp"
+  # A, on the ground behind the robot (configs/rebot/scene.updates.pbtxt):
+  # without a machine, the load and unload subtrees set the part down here and
+  # pick it up again.
+  machine_approach_frame: "machine_approach"
+  preplace_vise_frame: "pre_place_vise"
+  place_vise_frame: "place_vise"
+  # Blend through view, high in front of the printer, on the way to A and back
+  # to the bed, so long swings stay clear of the printer's base.
+  transit_frame: "view"
+
+grasp:
+  planner: "cuboid_center"
+  # The reBot cannot reach straight down into the printer (step 3c); pitch the
+  # grasp 75 deg from vertical. At 60 deg the top of the wrist (link4) hits the
+  # Prusa's front rail above the bed opening; at 75 deg the arm and camera clear
+  # the printer by 3.4 cm or more over the return area. A's frames in
+  # scene.updates.pbtxt use the same tilt.
+  approach_tilt_degrees: 75.0
+  # The 40 x 40 mm part looks the same turned a quarter turn, so the grasp
+  # may take whichever pair of faces leans away from the robot.
+  yaw_symmetry_degrees: 90.0
+
+cycle:
+  num_cycles: 1
+  workpiece_id: "rebot_printed_part"
+  # Pre-grasp distance back along the tilted approach, below the printer's top.
+  approach_offset_z: 0.06
+  standoff_distance_meters: 0.03
+  # Lift after a touchdown; without force sensing the arm moves straight to the
+  # grasp pose, so there is no contact to lift from.
+  retract_distance_meters: 0.0
+  # Unused without force sensing (robot.force_sensing: false).
+  pick_touchdown_force_newtons: 5.0
+  load_seat_force_newtons: 5.0
+  unload_touchdown_force_newtons: 5.0
+  return_touchdown_force_newtons: 5.0
+  touchdown_timeout_seconds: 2.0
+  machining_timeout_seconds: 30.0
+  # Without force sensing, press the part along the approach onto its support
+  # (the ground at A, the bed on return) before opening: released even 1 mm
+  # above it, the part often rode out with a finger (step 3c). The press is
+  # along the tilted approach, so 6 mm at 75 deg presses about 1.5 mm down,
+  # as 3 mm did at 60 deg.
+  place_press_meters: 0.006
+  # The part rests on the ground at A; exclude that contact like the printer's
+  # so the press is not a collision.
+  workpiece_support_objects: ["rebot_ground"]
+  # No return_shift: the known-pose infeed needs the part back where it was
+  # picked.

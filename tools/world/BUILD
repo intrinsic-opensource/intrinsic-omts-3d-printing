@@ -107,3 +107,14 @@ py_binary(
         ":edit_frames_rviz_lib",
     ],
 )
+
+py_binary(
+    name = "sync_joints_from_icon",
+    srcs = ["sync_joints_from_icon.py"],
+    main = "sync_joints_from_icon.py",
+    deps = [
+        "@intrinsic-core//intrinsic_control/intrinsic/icon/python:icon",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/util/grpc:connection",
+    ],
+)

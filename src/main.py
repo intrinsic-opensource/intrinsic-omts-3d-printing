@@ -23,6 +23,8 @@ from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
 from src.core.config import AppConfig, load_app_config
 from src.core.infeed import (
   InfeedMode,
+  InfeedStrategy,
+  KnownPoseInfeedStrategy,
   PerceptionInfeedStrategy,
 )
 from src.core.types import GraspPlannerType, SimulationMode
@@ -34,9 +36,10 @@ from src.hardware.gripper import (
   PinchGripper,
   RobotiqGripper,
 )
+from src.hardware.known_pose import KnownPoseVision
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
-from src.hardware.vision import OrbbecVision
+from src.hardware.vision import OrbbecVision, VisionInterface
 from src.utils.execution_utils import to_executive_simulation_mode
 
 _CONFIG = flags.DEFINE_string(
@@ -121,6 +124,7 @@ def run_machine_tending_pipeline(
     gripper = IconJawsGripper(
       solution=solution,
       config=config.gripper,
+      excluded_objects=(config.cycle.workpiece_id,),
     )
   else:
     gripper = RobotiqGripper(
@@ -140,21 +144,27 @@ def run_machine_tending_pipeline(
     if config.machine is not None
     else None
   )
-  vision = OrbbecVision(
-    solution=solution,
-    config=config.vision,
-  )
-
   infeed_mode = InfeedMode(config.vision.infeed_mode)
-  if infeed_mode != InfeedMode.PERCEPTION:
+  vision: VisionInterface
+  infeed_strategy: InfeedStrategy
+  if infeed_mode == InfeedMode.PERCEPTION:
+    vision = OrbbecVision(
+      solution=solution,
+      config=config.vision,
+    )
+    infeed_strategy = PerceptionInfeedStrategy(
+      config=config.vision,
+      view_frame_name=config.frames.view_frame,
+    )
+  elif infeed_mode == InfeedMode.KNOWN_POSE:
+    vision = KnownPoseVision(solution=solution, config=config.vision)
+    infeed_strategy = KnownPoseInfeedStrategy()
+  else:
     raise ValueError(
       f"Unsupported infeed_mode '{config.vision.infeed_mode}'. Only "
-      f"'{InfeedMode.PERCEPTION.value}' is currently supported."
+      f"'{InfeedMode.PERCEPTION.value}' and '{InfeedMode.KNOWN_POSE.value}' "
+      "are currently supported."
     )
-  infeed_strategy = PerceptionInfeedStrategy(
-    config=config.vision,
-    view_frame_name=config.frames.view_frame,
-  )
 
   planner_type = (
     grasp_planner_override

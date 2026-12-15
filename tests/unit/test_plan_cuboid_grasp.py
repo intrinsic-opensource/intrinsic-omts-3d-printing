@@ -266,11 +266,48 @@ class PlanCuboidGraspTest(absltest.TestCase):
       skill.MISSING_WORLD_ENTITY,
     )
 
-  def test_the_footprint_locks_the_world_and_preview_is_refused(self):
+  def test_the_footprint_locks_the_world(self):
     footprint = skill.PlanCuboidGrasp().get_footprint(None, None)
     self.assertTrue(footprint.lock_the_universe)
-    with self.assertRaises(NotImplementedError):
-      skill.PlanCuboidGrasp().preview(None, None)
+
+  def test_preview_records_the_writes_and_changes_nothing(self):
+    world = _world(root_frames=("grasp",))
+    recorded = []
+    context = types.SimpleNamespace(
+      object_world=world,
+      record_world_update=lambda update, elapsed, duration: recorded.append(
+        update
+      ),
+    )
+    request = types.SimpleNamespace(params=_params())
+    preview = skill.PlanCuboidGrasp().preview(request, context)
+
+    self.assertEqual(world.updated, [])
+    self.assertEqual(world.created, [])
+    self.assertEqual(preview, _run(_world(root_frames=("grasp",)), _params()))
+    kinds = [update.WhichOneof("update") for update in recorded]
+    self.assertEqual(
+      kinds, ["update_transform", "create_frame", "update_transform"]
+    )
+    part, pregrasp, grasp = recorded
+    self.assertEqual(
+      part.update_transform.node_b.by_name.object.object_name,
+      "rebot_printed_part",
+    )
+    self.assertEqual(
+      part.update_transform.node_a.by_name.object.object_name, "root"
+    )
+    self.assertEqual(pregrasp.create_frame.new_frame_name, "pre_grasp")
+    self.assertEqual(
+      pregrasp.create_frame.parent_object_with_filter.reference.by_name.object_name,
+      "root",
+    )
+    self.assertEqual(
+      grasp.update_transform.node_b.by_name.frame.frame_name, "grasp"
+    )
+    self.assertAlmostEqual(
+      grasp.update_transform.a_t_b.position.x, preview.parent_t_grasp.position.x
+    )
 
 
 if __name__ == "__main__":

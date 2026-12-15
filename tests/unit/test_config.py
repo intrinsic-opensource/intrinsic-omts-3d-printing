@@ -105,6 +105,29 @@ class ConfigTest(absltest.TestCase):
       load_app_config("configs/lab_bb_01/app_config.yaml").vision.registration
     )
 
+  def test_rebot_real_arm_config(self):
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    self.assertEqual(config.gripper.type, "icon_jaws")
+    self.assertEqual(config.gripper.icon_resource_name, "icon")
+    self.assertEqual(config.gripper.close_width_m, 0.036)
+    self.assertTrue(config.robot.ignore_is_settled)
+    self.assertEqual(config.vision.infeed_mode, "known_pose")
+    self.assertIsNone(config.vision.registration)
+    self.assertIsNone(config.cycle.return_shift)
+    # The sim cell keeps waiting for ICON's settled check.
+    self.assertFalse(
+      load_app_config("configs/rebot/app_config.yaml").robot.ignore_is_settled
+    )
+
+  def test_known_pose_refuses_a_return_shift(self):
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
+    )
+    raw["vision"]["infeed_mode"] = "known_pose"
+    path = self.create_tempfile(content=yaml.safe_dump(raw)).full_path
+    with self.assertRaisesRegex(ValueError, "return_shift"):
+      load_app_config(path)
+
   def test_omitted_grasp_section_defaults_to_cuboid_center(self):
     raw = yaml.safe_load(
       pathlib.Path("configs/omts/app_config.yaml").read_text(encoding="utf-8")

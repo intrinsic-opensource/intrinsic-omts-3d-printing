@@ -117,14 +117,17 @@ py_test(
 py_test(
     name = "test_hardware_adapters",
     srcs = ["test_hardware_adapters.py"],
+    data = ["//configs:all_configs"],
     deps = [
         "//src/core:config",
         "//src/core:types",
         "//src/hardware:gripper",
+        "//src/hardware:known_pose",
         "//src/hardware:machine",
         "//src/hardware:robot",
         "//src/hardware:vision",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
         "@intrinsic-core//intrinsic_sdk/intrinsic/world/python:object_world_resources",
         "@intrinsic_apis//intrinsic/hardware/gripper/eoat:eoat_service_py_pb2",

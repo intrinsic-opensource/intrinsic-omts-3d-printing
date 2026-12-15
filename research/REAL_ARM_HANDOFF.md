@@ -404,6 +404,113 @@ Split into sub-steps (2026-12-15), each with its own demo:
   the real deployment if preview works there (otherwise build the tree and
   plan its motions without executing them). *Demo:* the cycle's motions on the
   real arm, slowly, with no part.
+
+  In progress (2026-12-15), offline so far:
+
+  * **`known_pose` infeed** (`vision.infeed_mode`): `KnownPoseVision`
+    (`src/hardware/known_pose.py`) reads the part's belief-world pose when the
+    tree is built and gives it to `ai.omts.plan_cuboid_grasp` with the parent
+    (`root`) as the "camera", so the pose is taken in the parent. The pick
+    skips `view` and the capture. `AppConfig` refuses `known_pose` with a
+    `cycle.return_shift`: without one the return puts the part back on the
+    grasp frame, so the pose read once holds for every cycle.
+  * **`configs/rebot/app_config_real.yaml`**: the sim cell's config with
+    `icon_jaws` (open 70 mm, close 36 mm), `robot.ignore_is_settled`,
+    `known_pose`, no registration and no return shift. The part's spot, in
+    the arm's base frame: centre (0.560, 0, 0.158), on a support 0.143 m above
+    the mounting surface; A's part centre (−0.354, 0.421, 0.015).
+  * **Preview on the real deployment.** `fast_preview` runs each skill's
+    `preview()`, which commands no hardware (joints read the same before and
+    after). It first stopped at `plan_cuboid_grasp`, which refused previews;
+    the skill's preview now records its belief-world writes (the part's move,
+    the two frames) with `record_world_update`, computed by the same `_plan`
+    as `execute`. With the frames published by one real run of that step, the
+    rest of the cycle previewed cleanly: every move, both jaw moves, attach
+    and detach.
+  * **Bug the preview found:** `move_gripper_joints` checks the goal against
+    the world, and the close to 36 mm puts the fingers 2 mm into the part
+    (18 collisions, gripper_left vs the part). `IconJawsGripper` now excludes
+    gripper↔workpiece (`excluded_objects`, from `cycle.workpiece_id`), as
+    strang's cube cycle does; `Robot`'s exclusion builder is shared
+    (`build_exclusion_collision_settings`).
+  * **The full dry run passed** after the redeploy (2026-12-15):
+    `omts_app --config=configs/rebot/app_config_real.yaml --num_cycles=1
+    --simulation_mode=fast_preview` ends "Execution successful". The redeploy
+    did not restart the module or ICON. It found two issues, open:
+  * **Issue: a preview on the real deployment writes its end state into the
+    belief world.** After the run the belief world had the arm at the cycle's
+    last planned pose (0.204, 0.602, 0.723, −0.654, 0.177, 0.103) and the
+    fingers at exactly the commanded −0.035, while the arm stayed at home (the
+    run took ~21 s, a real cycle well over a minute; no ICON session). The
+    planner checks collisions in the belief world, so after any preview reset
+    the arm's and fingers' belief joints to the sensed values
+    (`world.update_joint_positions`) and the part to its spot before moving.
+    Later: a small tool for it, or `omts_app` doing it after a preview.
+  * **Issue: `known_pose` drifts with the place press.** The return presses the
+    held part `place_press_meters` (6 mm) along the tilted approach before it
+    lets go, as the sim cell needs. In the belief world that leaves the part
+    about 12 mm further out and 1 mm lower (0.5716, 0, 0.1573 instead of
+    0.560, 0, 0.1584); the real part is stopped by its support. `known_pose`
+    reads the belief pose, so each run would aim ~1 cm further out than the
+    last. Proposed fix: the part's spot in the app config (x, y, z, yaw), and
+    every run resets the part's belief pose to it before the pick. Until then,
+    reset the part's belief pose by hand before each run.
+  * **First real run (2026-12-15), no part:** the pick went well (moves and
+    the jaws' close to 35.8 mm); the owner stopped it with the E-stop on the
+    swing to A, whose release would have hit the bench's E-stop. The E-stop
+    shows in the module as the motor that drops out first leaving its run
+    mode ("joint 2 (joint3): left its run mode (now 0, faults 0x2)") and
+    `kFaulted`, Motion Disabled. A moved for the real cell:
+    `configs/rebot/real_arm/a_frames.updates.pbtxt` (real build only, after
+    `scene.updates.pbtxt`) puts the release at 90° (+y) instead of 130°, still
+    0.55 m from the base axis: the same frames turned −40° about z. Closer
+    does not reach with the 75° tilt that keeps the part upright: at 0.4 and
+    0.45 m no IK solution for `pre_place_vise` (the wrist would sit low against
+    the base); approaching A sideways (gripper turned 90°, the part being
+    square) was worse, `machine_approach` unreachable at 0.4 m. 0.5 m is
+    untested. The full preview passes with A at 90°, 0.55 m.
+  * **Second real run (2026-12-15), no part:** pick, swing to A and release
+    ran, but the release went below the table; the owner E-stopped it (it
+    shows as joint1 leaving its run mode). The model was right about the
+    table (the base mesh's bottom and the ground's top both at z = 0; the base
+    sits on the table). Measured with a ruler, the arm holding still: at
+    `pre_place_vise` the pads' centre was 20–21 mm above the table against the
+    model's 35.2 mm (from the sensed joints), reach 470 mm against 472.6; at
+    `machine_approach`, 100 mm higher, 121 mm against 137.2. The same 15.5 and
+    16.2 mm at both heights is a zero offset, not sag. The model's
+    sensitivities there (per −1°: joint2 +7.9 mm up, joint3 −5.7 mm up and
+    −5.5 mm reach, joint4 −4.9 mm up) fit joint2 alone: the shoulder is 2.0°
+    (0.035 rad) past what its motor reads. Fix: `joint.1.offset_rad = -0.035`
+    in `configs/rebot/real_arm/b601_rs.local.cfg`, the module config
+    regenerated (the only change). joint1 looks about 1° off by eye (A at
+    "91°"), about 8 mm sideways at A: not corrected yet, the sign unknown.
+    The 0.032 rad step 4 read at rest was probably this offset too.
+    Verified after the redeploy (joint2 at home 0.0017 → 0.0398): at
+    `machine_approach` 135.6 mm measured against the model's 136.1 mm, at
+    `pre_place_vise` 33.2 mm against 33.2 mm.
+    Also: the CAN adapter dropped off USB once while the arm was handled after
+    an E-stop (`usb 3-3: USB disconnect`); the module then starts
+    fatally faulted ("No such device"); replugging brings `can0` back up by
+    udev, then restart the module and ICON.
+  * **`//tools/world:sync_joints_from_icon`** (new): prints the belief and
+    ICON-sensed joints of each part, `--write` sets the belief world to the
+    sensed values; commands nothing. Used after each preview, with the part
+    reparented to `root` and put back on its spot. Note
+    `test_world_configs` does not reach `configs/rebot/real_arm/` (one level of
+    glob); the file was checked by applying it to the live world.
+  * **Stopped here (2026-12-15), arm powered down at home.** Next session:
+    (1) the real arm's `home` has joint2 = 0, now just past the shoulder's
+    physical stop (with the offset the stop reads about +0.02 to +0.04; home
+    ends at 0.0214 with the motor pressing ~4 N·m into it): add a real-arm
+    home with joint2 = 0.05; (2) after power-up and deploy, restart ICON if it
+    attaches to a stale module, `sync_joints_from_icon --write`, check the
+    part on its spot (0.56, 0, 0.1584, parent root); (3) the third real cycle
+    with no part, A at 90°, 0.55 m; (4) the known-pose spot in the config
+    (drift issue above); (5) joint1's ~1°; then 6d with the part. Nothing of
+    6c is committed yet.
+  * Speed:
+    the moves use the planner's default limits (about 0.35 rad in 0.9 s in
+    step 4); a velocity scale for a slow first run is not wired yet.
 * **6d. With the 40 mm part:** the grasp, and the sensed-width check. strang
   found the in-tree release after a stall on the part refused by ICON's move
   checker (the jaws' last setpoint sits inside the sensed width, and tracking

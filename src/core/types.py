@@ -45,6 +45,9 @@ class InfeedMode(enum.Enum):
 
   PERCEPTION = "perception"
   GRID = "grid"
+  # The part's pose is read from the belief world: no camera (the real reBot
+  # before its camera is mounted).
+  KNOWN_POSE = "known_pose"
 
 
 class GraspPlannerType(enum.Enum):

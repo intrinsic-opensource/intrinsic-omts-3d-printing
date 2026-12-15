@@ -85,7 +85,12 @@ def build_pick_from_infeed_subtree(
   workpiece_object_name = config.cycle.workpiece_id
 
   is_perception_infeed = infeed_strategy.mode == InfeedMode.PERCEPTION
-  if grasp_planner is not None and not is_perception_infeed:
+  # Both localize the part and publish the grasp frames through the vision
+  # adapter; only perception moves to `view` and captures.
+  is_localized_infeed = is_perception_infeed or (
+    infeed_strategy.mode == InfeedMode.KNOWN_POSE
+  )
+  if grasp_planner is not None and not is_localized_infeed:
     raise ValueError(
       f"Grasp planning requires infeed mode "
       f"'{InfeedMode.PERCEPTION.value}'. A planner localizes the grasp on the "
@@ -119,6 +124,12 @@ def build_pick_from_infeed_subtree(
           task_name=f"Move to View Frame ({parent_object}/{view_frame_name})",
         ),
         gripper.build_close_task(name="Close Gripper (Clear View)"),
+      ]
+    )
+
+  if is_localized_infeed:
+    tasks.extend(
+      [
         vision.build_perception_and_spawn_task(
           approach_offset_z=approach_offset_z,
           parent_object=parent_object,
@@ -129,7 +140,11 @@ def build_pick_from_infeed_subtree(
           publish_grasp_frames=grasp_planner is None,
           approach_tilt_degrees=config.grasp.approach_tilt_degrees,
           yaw_symmetry_degrees=config.grasp.yaw_symmetry_degrees,
-          name="Perception & Dynamic Grasp Frame Update Pipeline",
+          name=(
+            "Perception & Dynamic Grasp Frame Update Pipeline"
+            if is_perception_infeed
+            else "Known-Pose Grasp Frame Update"
+          ),
         ),
       ]
     )

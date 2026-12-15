@@ -204,7 +204,9 @@ class VisionConfig:
       scene_object_id: Scene object ID updated upon pose detection.
       sensor_ids: Camera sensor stream IDs (e.g. `(1, 4)` for RGB-D).
       min_num_instances: Minimum detected part instances required per capture.
-      infeed_mode: Infeed localization strategy (`'perception'` or `'grid'`).
+      infeed_mode: Infeed localization strategy: `'perception'`, `'grid'`, or
+        `'known_pose'` (the part's belief-world pose, no camera; needs no
+        `cycle.return_shift`).
       min_safe_z: Minimum allowable Z coordinate in `root` frame (meters).
       registration: Optional. When set, the tree first registers
         `pose_estimator_id` for `scene_object_id`, once before the cycles and
@@ -439,6 +441,18 @@ class AppConfig:
   cycle: CycleConfig
   machine: MachineConfig | None = None
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
+
+  def __post_init__(self) -> None:
+    # The known-pose infeed reads the part's pose once, when the tree is
+    # built; a shifted return would leave later cycles grasping the old pose.
+    if (
+      self.vision.infeed_mode == "known_pose"
+      and self.cycle.return_shift is not None
+    ):
+      raise ValueError(
+        "vision.infeed_mode 'known_pose' needs the part returned where it was "
+        "picked: remove cycle.return_shift."
+      )
 
   @property
   def pick_touchdown(self) -> Touchdown:

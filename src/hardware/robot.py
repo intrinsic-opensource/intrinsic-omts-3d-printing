@@ -44,6 +44,57 @@ from src.utils.math_utils import (
 )
 
 
+def build_exclusion_collision_settings(
+  solution: Any,
+  excluded_collision_pairs: Sequence[tuple[str, str]] | None,
+) -> collision_settings_pb2.CollisionSettings | None:
+  """Builds CollisionSettings excluding the given pairs of world objects.
+
+  Pairs naming an object that is not in the world are dropped; None if no pair
+  is left. Collision checking itself stays on.
+  """
+  if not excluded_collision_pairs:
+    return None
+  valid_pairs = [
+    (left_obj, right_obj)
+    for left_obj, right_obj in excluded_collision_pairs
+    if object_exists_in_world(solution, left_obj)
+    and object_exists_in_world(solution, right_obj)
+  ]
+  if not valid_pairs:
+    return None
+  collision_rules = [
+    collision_settings_pb2.CollisionSettings.CollisionRule(
+      left=[
+        collision_settings_pb2.ObjectOrEntityReference(
+          object=object_world_refs_pb2.ObjectReference(
+            by_name=object_world_refs_pb2.ObjectReferenceByName(
+              object_name=left_obj,
+            )
+          )
+        )
+      ],
+      right=[
+        collision_settings_pb2.ObjectOrEntityReference(
+          object=object_world_refs_pb2.ObjectReference(
+            by_name=object_world_refs_pb2.ObjectReferenceByName(
+              object_name=right_obj,
+            )
+          )
+        )
+      ],
+      collision_action=collision_action_pb2.CollisionAction(
+        is_excluded=True,
+      ),
+    )
+    for left_obj, right_obj in valid_pairs
+  ]
+  return collision_settings_pb2.CollisionSettings(
+    disable_collision_checking=False,
+    collision_rules=collision_rules,
+  )
+
+
 class Robot:
   """Robot arm adapter targeting Intrinsic SBL skills.
 
@@ -266,45 +317,8 @@ class Robot:
     excluded_collision_pairs: Sequence[tuple[str, str]] | None,
   ) -> collision_settings_pb2.CollisionSettings | None:
     """Builds scoped CollisionSettings for valid world object pairs."""
-    if not excluded_collision_pairs:
-      return None
-    valid_pairs = [
-      (left_obj, right_obj)
-      for left_obj, right_obj in excluded_collision_pairs
-      if object_exists_in_world(self._solution, left_obj)
-      and object_exists_in_world(self._solution, right_obj)
-    ]
-    if not valid_pairs:
-      return None
-    collision_rules = [
-      collision_settings_pb2.CollisionSettings.CollisionRule(
-        left=[
-          collision_settings_pb2.ObjectOrEntityReference(
-            object=object_world_refs_pb2.ObjectReference(
-              by_name=object_world_refs_pb2.ObjectReferenceByName(
-                object_name=left_obj,
-              )
-            )
-          )
-        ],
-        right=[
-          collision_settings_pb2.ObjectOrEntityReference(
-            object=object_world_refs_pb2.ObjectReference(
-              by_name=object_world_refs_pb2.ObjectReferenceByName(
-                object_name=right_obj,
-              )
-            )
-          )
-        ],
-        collision_action=collision_action_pb2.CollisionAction(
-          is_excluded=True,
-        ),
-      )
-      for left_obj, right_obj in valid_pairs
-    ]
-    return collision_settings_pb2.CollisionSettings(
-      disable_collision_checking=False,
-      collision_rules=collision_rules,
+    return build_exclusion_collision_settings(
+      self._solution, excluded_collision_pairs
     )
 
   def build_move_blended_cartesian_task(

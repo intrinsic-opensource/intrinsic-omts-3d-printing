@@ -15,6 +15,7 @@
 """Gripper hardware interfaces and implementations."""
 
 import abc
+from collections.abc import Sequence
 from typing import Any
 
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
@@ -22,6 +23,7 @@ from intrinsic.skills.proto import skills_pb2
 from intrinsic.solutions import behavior_tree as bt
 
 from src.core.config import GripperConfig
+from src.hardware.robot import build_exclusion_collision_settings
 from src.utils.math_utils import resolve_adio_resource
 from src.utils.script_utils import create_dwell_task
 
@@ -279,12 +281,17 @@ class IconJawsGripper(GripperInterface):
     self,
     solution: Any,
     config: GripperConfig,
+    excluded_objects: Sequence[str] = (),
   ) -> None:
     """Initializes the ICON jaws adapter from GripperConfig.
 
     Args:
         solution: Connected SBL deployment instance.
         config: Scoped GripperConfig of type `'icon_jaws'`.
+        excluded_objects: World objects the fingers may touch (the workpiece).
+          The skill checks the goal against the world, and a close to a width
+          inside the part puts the fingers in it; only these contacts are
+          excluded.
 
     Raises:
         ValueError: If a required `'icon_jaws'` field is missing.
@@ -306,6 +313,7 @@ class IconJawsGripper(GripperInterface):
     self._part: str = config.gripper_part
     self._open_width: float = config.open_width_m
     self._close_width: float = config.close_width_m
+    self._excluded_objects = tuple(excluded_objects)
     self._skill = solution.skills.ai.intrinsic.move_gripper_joints
 
   @staticmethod
@@ -315,11 +323,19 @@ class IconJawsGripper(GripperInterface):
 
   def build_width_task(self, width_m: float, name: str) -> bt.Node:
     """Builds a task moving the jaws to `width_m` between the fingers."""
+    kwargs = {}
+    collision_settings = build_exclusion_collision_settings(
+      self._solution,
+      [(self._object_name, other) for other in self._excluded_objects],
+    )
+    if collision_settings is not None:
+      kwargs["collision_settings"] = collision_settings
     action = self._skill(
       gripper_resource=self._solution.resources[self._icon_name],
       gripper=self._solution.world.get_object(self._object_name),
       gripper_part=self._part,
       goal_position=self.finger_goal(width_m),
+      **kwargs,
     )
     return bt.Task(action=action, name=name)
 

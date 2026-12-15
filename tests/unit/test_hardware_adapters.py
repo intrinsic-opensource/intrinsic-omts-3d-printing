@@ -19,6 +19,7 @@ from unittest import mock
 
 from absl.testing import absltest
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
+from intrinsic.math.python import data_types
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.world.python import object_world_resources
 
@@ -28,6 +29,7 @@ from src.core.config import (
   PoseEstimatorRegistration,
   RobotConfig,
   VisionConfig,
+  load_app_config,
 )
 from src.core.types import JointPosition
 from src.hardware.gripper import (
@@ -36,6 +38,7 @@ from src.hardware.gripper import (
   PinchGripper,
   RobotiqGripper,
 )
+from src.hardware.known_pose import KnownPoseVision
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
 from src.hardware.vision import OrbbecVision
@@ -371,6 +374,34 @@ class HardwareAdaptersTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(
       skill_mock.call_args.kwargs["goal_position"].value, [-0.018, -0.018]
     )
+    # No objects to exclude: the skill checks every collision.
+    self.assertNotIn("collision_settings", skill_mock.call_args.kwargs)
+
+  def test_icon_jaws_gripper_excludes_the_part(self):
+    mock_solution = mock.MagicMock()
+    mock_solution.world.list_object_names.return_value = [
+      "gripper",
+      "rebot_printed_part",
+    ]
+    skill_mock = mock_solution.skills.ai.intrinsic.move_gripper_joints
+    skill_mock.return_value = bt.PythonScript(function_body="pass")
+    gripper = IconJawsGripper(
+      solution=mock_solution,
+      config=self._icon_jaws_config(),
+      excluded_objects=("rebot_printed_part", "not_in_the_world"),
+    )
+
+    gripper.build_close_task()
+
+    settings = skill_mock.call_args.kwargs["collision_settings"]
+    self.assertFalse(settings.disable_collision_checking)
+    self.assertLen(settings.collision_rules, 1)
+    rule = settings.collision_rules[0]
+    self.assertTrue(rule.collision_action.is_excluded)
+    self.assertEqual(rule.left[0].object.by_name.object_name, "gripper")
+    self.assertEqual(
+      rule.right[0].object.by_name.object_name, "rebot_printed_part"
+    )
 
   def test_icon_jaws_gripper_config_checks(self):
     with self.assertRaisesRegex(KeyError, "close_width_m"):
@@ -487,6 +518,43 @@ class HardwareAdaptersTest(absltest.TestCase):
         mock_move_robot.call_args.kwargs["execution_parameters"],
         params.return_value,
       )
+
+  def test_known_pose_vision_feeds_the_belief_pose_to_the_grasp_skill(self):
+    mock_solution = mock.MagicMock()
+    root_t_part = data_types.Pose3(translation=[0.56, 0.0, 0.1584])
+    mock_solution.world.get_transform.return_value = root_t_part
+    plan = mock_solution.skills.ai.omts.plan_cuboid_grasp
+    plan.return_value = bt.PythonScript(function_body="pass")
+    vision = KnownPoseVision(
+      solution=mock_solution,
+      config=load_app_config("configs/rebot/app_config_real.yaml").vision,
+    )
+
+    task = vision.build_perception_and_spawn_task(
+      approach_offset_z=0.06,
+      parent_object="root",
+      pregrasp_frame_name="pre_grasp",
+      grasp_frame_name="grasp",
+      tool_object_name="gripper",
+      tool_frame_name="tool_frame",
+      approach_tilt_degrees=75.0,
+      yaw_symmetry_degrees=90.0,
+    )
+
+    self.assertIsInstance(task, bt.Task)
+    self.assertEqual(task.name, "Known-Pose Grasp Frame Update")
+    mock_solution.world.get_object.assert_called_with(
+      "ai.intrinsic.rebot_printed_part"
+    )
+    kwargs = plan.call_args.kwargs
+    # Naming the parent as the camera makes the pose the part's pose in it.
+    self.assertEqual(kwargs["camera_name"], "root")
+    self.assertAlmostEqual(kwargs["camera_t_target"].position.x, 0.56)
+    self.assertAlmostEqual(kwargs["camera_t_target"].position.z, 0.1584)
+    self.assertEqual(kwargs["approach_tilt_degrees"], 75.0)
+    self.assertEqual(kwargs["min_safe_z"], 0.13)
+    with self.assertRaises(ValueError):
+      vision.build_capture_image_task()
 
   def test_dio_cnc_machine_with_world_joint_sync(self):
     mock_solution = mock.MagicMock()

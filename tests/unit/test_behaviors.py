@@ -46,7 +46,11 @@ from src.behaviors.pick import build_pick_from_infeed_subtree
 from src.behaviors.return_infeed import build_return_to_infeed_subtree
 from src.behaviors.unload_machine import build_unload_machine_subtree
 from src.core.config import load_app_config
-from src.core.infeed import InfeedStrategy, PerceptionInfeedStrategy
+from src.core.infeed import (
+  InfeedStrategy,
+  KnownPoseInfeedStrategy,
+  PerceptionInfeedStrategy,
+)
 from src.core.types import InfeedMode
 from src.hardware.grasping import GraspPlannerInterface
 from src.hardware.gripper import DioGripper, GripperInterface, RobotiqGripper
@@ -279,6 +283,28 @@ class BehaviorsTest(absltest.TestCase):
       child_names.index(_FAKE_PLANNER_TASK_NAME),
       child_names.index("Open Gripper"),
     )
+
+  def test_build_infeed_pick_subtree_with_known_pose(self):
+    pick_subtree = build_pick_from_infeed_subtree(
+      robot=self.robot,
+      gripper=self.gripper,
+      vision=self.vision,
+      infeed_strategy=KnownPoseInfeedStrategy(),
+      config=self.config,
+      machine=None,
+    )
+
+    # No move to `view` and no clear-view close: the frames come straight
+    # from the part's known pose.
+    names = [child.name for child in pick_subtree.children]
+    self.assertFalse([n for n in names if "View" in n], names)
+    self.assertEqual(names[0], "Known-Pose Grasp Frame Update")
+    self.vision.build_perception_and_spawn_task.assert_called_once()
+    self.assertEqual(
+      self.vision.build_perception_and_spawn_task.call_args.kwargs["name"],
+      "Known-Pose Grasp Frame Update",
+    )
+    self.vision.build_capture_image_task.assert_not_called()
 
   def test_build_infeed_pick_subtree_rejects_planner_without_perception(self):
     grid_strategy = mock.MagicMock(spec=InfeedStrategy)

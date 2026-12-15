@@ -72,6 +72,22 @@ class PerceptionInfeedStrategy(InfeedStrategy):
     return Workpiece(id=f"workpiece_{self._current_part_count - 1}")
 
 
+class KnownPoseInfeedStrategy(InfeedStrategy):
+  """Infeed whose part sits at a known pose, read from the belief world."""
+
+  def __init__(self) -> None:
+    self._current_part_count = 0
+
+  @property
+  def mode(self) -> InfeedMode:
+    return InfeedMode.KNOWN_POSE
+
+  def get_target_part(self) -> Workpiece | None:
+    """Instantiates a new workpiece representation for the known pose."""
+    self._current_part_count += 1
+    return Workpiece(id=f"workpiece_{self._current_part_count - 1}")
+
+
 class GridInfeedStrategy(InfeedStrategy):
   """Deterministic tray grid infeed strategy for blind acquisition."""
 

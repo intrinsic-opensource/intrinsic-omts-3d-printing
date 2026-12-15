@@ -19,9 +19,9 @@ Step C2 (research/CLUSTER_NATIVE_HANDOFF.md). The rule is
 `src/utils/dynamic_frame_calculator.py`: this skill reads the camera and tool
 poses from the belief world, composes the estimate into the parent frame, moves
 the part's world object there, checks the minimum height, and publishes the
-frames. It changes the belief world only, and cannot be previewed: a preview
-world is taken for the real one, and the frames are what a preview of the
-following motions needs.
+frames. It changes the belief world only. Its preview records the same
+changes (the part's move and the two frames) as world updates, so a preview of
+the following motions finds the frames.
 """
 
 import logging
@@ -31,6 +31,10 @@ from intrinsic.math.python import data_types
 from intrinsic.math.python import proto_conversion as math_proto_conversion
 from intrinsic.skills.proto import footprint_pb2
 from intrinsic.skills.python import skill_interface
+from intrinsic.world.proto import (
+  object_world_refs_pb2,
+  object_world_updates_pb2,
+)
 
 from skills.grasp import plan_cuboid_grasp_pb2 as pb
 from src.core import grasp_math
@@ -82,17 +86,43 @@ class PlanCuboidGrasp(skill_interface.Skill):
     # runs in a `bt.Parallel`).
     return footprint_pb2.Footprint(lock_the_universe=True)
 
-  def preview(self, request, context):
-    raise NotImplementedError(
-      "plan_cuboid_grasp changes the belief world, which a preview cannot"
-    )
+  def preview(self, request, context) -> pb.PlanCuboidGraspResult:
+    """The result, with the belief-world changes recorded, not made."""
+    result, writes = self._plan(request.params, context.object_world)
+    for write in writes:
+      context.record_world_update(
+        _world_update(request.params.parent_object, write),
+        elapsed=0.0,
+        duration=0.0,
+      )
+    return result
 
   def execute(
     self,
     request: skill_interface.ExecuteRequest[pb.PlanCuboidGraspParams],
     context: skill_interface.ExecuteContext,
   ) -> pb.PlanCuboidGraspResult:
-    params = request.params
+    world = context.object_world
+    result, writes = self._plan(request.params, world)
+    parent = _node(world, request.params.parent_object, "Parent object")
+    for kind, node, name, pose in writes:
+      if kind == "move":
+        world.update_transform(
+          node_a=parent, node_b=node, a_t_b=pose, node_to_update=node
+        )
+      elif kind == "frame_update":
+        world.update_transform(
+          node_a=parent, node_b=parent.get_frame(name), a_t_b=pose
+        )
+      else:
+        world.create_frame(frame_name=name, parent=parent, parent_t_frame=pose)
+    return result
+
+  def _plan(self, params, world) -> tuple[pb.PlanCuboidGraspResult, list]:
+    """Checks the inputs and computes the result and the belief-world writes:
+    (kind, node, frame name, pose in the parent), kind `move` (the part),
+    `frame_update` or `frame_create`."""
+    writes = []
     _require(
       params,
       "camera_name",
@@ -128,7 +158,6 @@ class PlanCuboidGrasp(skill_interface.Skill):
         INVALID_INPUT, "min_safe_z must be a number"
       )
 
-    world = context.object_world
     parent = _node(world, params.parent_object, "Parent object")
     camera = _node(world, params.camera_name, "Camera object")
     sensor = getattr(camera, "sensor", camera)
@@ -161,15 +190,15 @@ class PlanCuboidGrasp(skill_interface.Skill):
       )
 
     if params.target_scene_object_id:
-      self._move_target(
-        world, parent, params.target_scene_object_id, parent_t_target
-      )
+      target = self._find_target(world, params.target_scene_object_id)
+      if target is not None:
+        writes.append(("move", target, target.name, parent_t_target))
 
     result = pb.PlanCuboidGraspResult(
       parent_t_target=math_proto_conversion.pose_to_proto(parent_t_target)
     )
     if not _optional(params, "publish_grasp_frames", True):
-      return result
+      return result, writes
 
     tool = getattr(
       getattr(world, params.tool_object_name, None),
@@ -196,7 +225,8 @@ class PlanCuboidGrasp(skill_interface.Skill):
       ),
       (params.grasp_frame_name, _pose(grasp.grasp_position, grasp.orientation)),
     ):
-      self._publish_frame(world, parent, name, pose)
+      kind = "frame_update" if name in parent.frame_names else "frame_create"
+      writes.append((kind, None, name, pose))
     result.parent_t_grasp.CopyFrom(
       math_proto_conversion.pose_to_proto(
         _pose(grasp.grasp_position, grasp.orientation)
@@ -213,31 +243,61 @@ class PlanCuboidGrasp(skill_interface.Skill):
       tilt,
       grasp.grasp_position,
     )
-    return result
+    return result, writes
 
   @staticmethod
-  def _move_target(world, parent, target_id: str, parent_t_target) -> None:
-    """Moves the part's world object to its estimated pose. A missing object
-    is skipped, as the script did: it is only a stand-in for the part."""
+  def _find_target(world, target_id: str):
+    """The part's world object, by id or name. A missing object is skipped, as
+    the script did: it is only a stand-in for the part."""
     target = getattr(world, target_id, None) or getattr(
       world, target_id.split(".")[-1], None
     )
     if target is None:
       logging.warning("No world object %s to move to the part", target_id)
-      return
-    world.update_transform(
-      node_a=parent,
-      node_b=target,
-      a_t_b=parent_t_target,
-      node_to_update=target,
-    )
+    return target
 
-  @staticmethod
-  def _publish_frame(world, parent, name: str, pose: data_types.Pose3) -> None:
-    """Moves the frame if it exists under the parent, else creates it."""
-    if name in parent.frame_names:
-      world.update_transform(
-        node_a=parent, node_b=parent.get_frame(name), a_t_b=pose
+
+def _by_name(object_name: str, frame_name: str | None = None):
+  """A transform node reference by name: an object, or a frame of it."""
+  if frame_name is None:
+    by_name = object_world_refs_pb2.TransformNodeReferenceByName(
+      object=object_world_refs_pb2.ObjectReferenceByName(
+        object_name=object_name
       )
-    else:
-      world.create_frame(frame_name=name, parent=parent, parent_t_frame=pose)
+    )
+  else:
+    by_name = object_world_refs_pb2.TransformNodeReferenceByName(
+      frame=object_world_refs_pb2.FrameReferenceByName(
+        object_name=object_name, frame_name=frame_name
+      )
+    )
+  return object_world_refs_pb2.TransformNodeReference(by_name=by_name)
+
+
+def _world_update(parent_name: str, write):
+  """A belief-world write of `_plan` as an ObjectWorldUpdate, for a preview."""
+  kind, _, name, pose = write
+  pose_proto = math_proto_conversion.pose_to_proto(pose)
+  if kind == "frame_create":
+    return object_world_updates_pb2.ObjectWorldUpdate(
+      create_frame=object_world_updates_pb2.CreateFrameRequest(
+        new_frame_name=name,
+        parent_t_new_frame=pose_proto,
+        parent_object_with_filter=object_world_refs_pb2.ObjectReferenceWithEntityFilter(
+          reference=object_world_refs_pb2.ObjectReference(
+            by_name=object_world_refs_pb2.ObjectReferenceByName(
+              object_name=parent_name
+            )
+          )
+        ),
+      )
+    )
+  node_b = _by_name(name) if kind == "move" else _by_name(parent_name, name)
+  return object_world_updates_pb2.ObjectWorldUpdate(
+    update_transform=object_world_updates_pb2.UpdateTransformRequest(
+      node_a=_by_name(parent_name),
+      node_b=node_b,
+      node_to_update=node_b,
+      a_t_b=pose_proto,
+    )
+  )
