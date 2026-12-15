@@ -183,9 +183,9 @@ bazel run //research/tools:capture_camera -- --out /tmp/capture
 bazel run //research/tools:calibrate_scene -- \
   --depth_npy /tmp/capture/depth.npy --out /tmp/capture/calibration.json
 bazel run //research/tools:register_box -- \
-  --scene_object ai.omts.perception_box_40x40x40
+  --scene_object ai.intrinsic.test_cuboid_40x40x40
 bazel run //research/tools:estimate_box -- --repeats 10 --symmetry 4 \
-  --scene_object ai.omts.perception_box_40x40x40 \
+  --scene_object ai.intrinsic.test_cuboid_40x40x40 --object test_cuboid_40x40x40 \
   --calibration /tmp/capture/calibration.json --json /tmp/capture/estimate.json
 bazel run //research/tools:calibration_to_scene -- \
   /tmp/capture/calibration.json --estimate /tmp/capture/estimate.json \

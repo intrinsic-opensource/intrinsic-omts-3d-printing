@@ -51,7 +51,7 @@ DEFAULT_UPDATE_FILES = discover_setup_update_files("omts")
 
 # The reBot cell's layouts: each of these files sets the printer's pose (and the
 # part's), overriding printer.updates.pbtxt and printed_part.updates.pbtxt. The
-# deploy applies at most one (//models/printer:layout, //:cube40); applying
+# deploy applies at most one (--//models/printer:layout=door_test or =cube40); applying
 # several, or one before the base files, leaves a mix.
 _LAYOUT_FILES = ("cube40.updates.pbtxt", "printer_door_test.updates.pbtxt")
 # Files whose poses a layout file overrides, so they must come before it.

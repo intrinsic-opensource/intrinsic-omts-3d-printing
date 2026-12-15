@@ -45,7 +45,7 @@ between any two estimates, and the spread of the heading. --json writes the mean
 pose, every repeat and the statistics.
 
   bazel run //research/tools:estimate_box -- --repeats 10 \\
-    --scene_object ai.omts.perception_box_40x40x40 --object perception_box \\
+    --scene_object ai.intrinsic.test_cuboid_40x40x40 --object test_cuboid_40x40x40 \\
     --calibration calibration.json --symmetry 4
 """
 

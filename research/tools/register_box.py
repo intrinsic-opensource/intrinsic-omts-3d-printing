@@ -16,7 +16,7 @@
 
 Runs the ai.omts.register_pose_estimator skill once against
 perception_check_solution. Each object gets its own estimator, named after it
-(`ai.omts.<object>_estimator`, e.g. ai.omts.perception_box_40x40x40_estimator),
+(`ai.omts.<object>_estimator`, e.g. ai.omts.test_cuboid_40x40x40_estimator),
 because the skill does nothing when the estimator id is already installed: a
 shared id would leave the second object registered with the first's mesh. A
 deploy removes the registrations.
@@ -26,7 +26,7 @@ the operation was canceled or suspended (the executive then returns normally)
 or failed.
 
   bazel run //research/tools:register_box -- \\
-    --scene_object ai.omts.perception_box_40x40x40
+    --scene_object ai.intrinsic.test_cuboid_40x40x40
 """
 
 import argparse
