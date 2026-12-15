@@ -1,5 +1,5 @@
 load("@com_google_protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@intrinsic-core//bazel:python.bzl", "py_test")
+load("@intrinsic-core//bazel:python.bzl", "py_library", "py_test")
 load("//bazel:solution_manifest.bzl", "solution_manifest_only")
 
 package(default_visibility = ["//visibility:public"])
@@ -736,5 +736,61 @@ py_test(
         "//research/tools:calibrate_scene",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+# --- Wiring tests of the cube cell and the RealSense camera -----------------
+# (kept together: they read the root BUILD and the configs as text)
+
+py_library(
+    name = "root_build",
+    testonly = True,
+    srcs = ["root_build.py"],
+)
+
+py_test(
+    name = "test_cube40_config",
+    srcs = ["test_cube40_config.py"],
+    data = [
+        "//:BUILD",
+        "//configs:all_configs",
+    ],
+    deps = [
+        ":root_build",
+        "//src/core:config",
+        "@ai_intrinsic_sdks_pip_deps//pyyaml",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "test_realsense_wiring",
+    srcs = ["test_realsense_wiring.py"],
+    data = [
+        "//:BUILD",
+        "//configs:all_configs",
+        "//models/realsense_d415:realsense_d415.sdf",
+        "//models/realsense_d415:realsense_d415_data_manifest.textproto",
+        "//models/realsense_d415:realsense_d415_hardware_device_manifest.textproto",
+        "//models/realsense_d415:realsense_d415_scene_object_manifest.textproto",
+    ],
+    deps = [
+        ":root_build",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/proto:nvidia_service_config_py_pb2",
+        "@intrinsic_apis//intrinsic/perception/proto/v1:camera_config_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_cube40_reach",
+    srcs = ["test_cube40_reach.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//research/tools:cell",
+        "//research/tools:kin",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
