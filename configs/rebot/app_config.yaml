@@ -129,3 +129,82 @@ cycle:
     bounds_x: 0.04
     bounds_y: 0.02
     bounds_rz_degrees: 10.0
+
+# Opening the printer's door by its handle (design G, src/core/door.py;
+# src/behaviors/open_door.py, run with //tools/printer:open_door_bt): one
+# behavior tree of installed skills.
+# The values are the door test's (tools/printer/demo_open_door.sh, deployed
+# with --//models/printer:layout=door_test --//models/printer:door=closed
+# --//models/printer:hinge=passive); omts_app does not use this section.
+door:
+  printer_object_name: "printer"
+  # Frames of the printer object (models/printer/3d_printer.sdf): the hinge
+  # axis (+z along it) and the handle's turning bar centre, which moves with
+  # the door, so it is read with the door closed.
+  hinge_frame_name: "door_hinge_axis"
+  grip_frame_name: "handle_grip"
+  # The tool points from the root origin (the robot's base) at the grip point.
+  radial_origin_object_name: "root"
+  # The SDF door joint: q = 3.14159 closed (its upper limit), 0 fully open.
+  # The tree writes it after the swing, so later planning sees the open door;
+  # crank_pivot (the bar's turn) is left as it is.
+  hinge_joint_name: "door_hinge"
+  hinge_closed_q: 3.14159
+  # The wrist camera sees the marker from here (rad). The marker is on the
+  # handle's plate (design G; src/core/door.py MARKERS): from this pose it is
+  # 0.40 m away at about 20 deg incidence (13.6..28 deg with the printer
+  # 3 cm and 3 deg off), unobstructed by the arms, bar and gripper (offline;
+  # research/HANDOFF.md 5f.13).
+  look_joints: [-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708]
+  # More look poses (rad, 6 joints each, all different), tried in order when
+  # the marker is not located from the previous pose (not found, ambiguous, or
+  # seen at too shallow an incidence for the detector, as a misplaced printer
+  # can be). When none locates it, the tree fails before the arm approaches
+  # the door. Unused when detect is false. Re-tuned offline for the plate
+  # marker in the door-test layout (printer at d 0.80): the camera 0.34 m
+  # from the marker at the old poses' viewpoints, incidence 25-30 deg at the
+  # nominal printer pose, 16-42 deg with the printer 3 cm and 3 deg off,
+  # joints 0.30 rad from their limits, the arm 28 cm or more from the
+  # printer's and door's boxes. They do NOT suit other printer distances. F1:
+  # camera below and left of the marker; F2: to the side, toward the handle;
+  # F3: above.
+  look_joints_fallbacks:
+    - [-0.9610, -1.1839, -0.5188, -1.4902, -1.1377, 2.8402]
+    - [-1.0994, -1.4789, -1.0665, -1.4913, -1.2713, -2.6530]
+    - [-1.1207, -1.8422, -2.4727, 1.3909, -1.2709, -0.3873]
+  # Measure the printer's pose from its marker before opening; false keeps
+  # the configured pose. When true and no marker is found, the tree fails
+  # before the arm approaches the door.
+  detect: true
+  camera_name: "orbbec_camera"
+  rgb_sensor: "rgb"
+  # src/core/door.py MARKER_SIZE_M and MARKERS (door closed), checked by
+  # tests/unit/test_open_door_behavior: the marker on the handle's plate
+  # (0.074 m: the 0.100 m plate holds its 0.0992 m label). A real cell
+  # should calibrate it once per printer (research/HANDOFF.md 5f.13).
+  marker_size_m: 0.074
+  markers:
+    - id: 1
+      position: [-0.10295, 0.2457, 0.47969]
+      quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
+  # 130 deg: the handle's clearance at the open door (5 mm to the collision
+  # boxes, 10 mm in its CAD).
+  # The arm only ever PULLS the bar to open the door, never pushes it towards
+  # the printer and never lifts it (src/core/door.py; keep pitch_deg 0, so
+  # the grasp and the back-offs stay level). The arm's reach ends near 145
+  # deg.
+  # Waypoints every 2.5 deg (at most 10 deg, DOOR_MAX_STEP_DEG), so the
+  # fallbacks are waypoints. The shorter swings are tried longest first, each
+  # only when no longer swing can be planned; a swing that starts and then
+  # fails releases the handle and fails the tree instead.
+  target_deg: 130.0
+  fallback_deg: [115.0, 90.0, 60.0]
+  num_waypoints: 52
+  # src/core/door.py GRIP_DEPTH_M: the bar sits on the fingers' flat pads.
+  grip_depth_m: 0.015
+  approach_offset_m: 0.06
+  handle_entity_name: "crank_handle"
+  orientation_mode: "RADIAL"
+  pitch_deg: 0.0
+  joint_tightness_rad: 0.05
+  frame_prefix: "door_arc"

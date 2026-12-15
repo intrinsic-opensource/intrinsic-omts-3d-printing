@@ -99,7 +99,21 @@ def readiness(
     decision=decision,
     outcome=pb.PrinterReadiness.SNAPSHOT,
     ready_for_unload=decision == pb.PrinterReadiness.READY_TO_UNLOAD,
+    connected=True,
   )
+
+
+# What the service puts in front of an error about the printer itself (as
+# opposed to the service being down, which has no such prefix).
+_PRINTER_ERRORS = ("upstream_", "printer_not_found")
+
+
+class PrinterUnreachable(skill_interface.SkillError):
+  """The service is up; the printer did not give a valid answer."""
+
+  def __init__(self, detail: str):
+    super().__init__(SERVICE_FAILURE, f"PrusaLink GetStatus failed: {detail}")
+    self.detail = detail
 
 
 def cancel(context: skill_interface.ExecuteContext) -> None:
@@ -139,6 +153,12 @@ def _observe(stub, metadata, timeout, context, expected_job_id):
   except grpc.RpcError as exc:
     cancel(context)
     logging.error("PrusaLink GetStatus failed: %s", exc.code())
+    details = exc.details() or ""
+    if exc.code() in (
+      grpc.StatusCode.UNAVAILABLE,
+      grpc.StatusCode.DEADLINE_EXCEEDED,
+    ) and details.startswith(_PRINTER_ERRORS):
+      raise PrinterUnreachable(details) from exc
     raise skill_interface.SkillError(
       SERVICE_FAILURE, f"PrusaLink GetStatus failed: {exc.code().name}"
     ) from exc
@@ -181,7 +201,16 @@ class ReadPrinterStatus(PrinterSkill):
     )
     context.canceller.ready()
     with connection(context) as (stub, metadata):
-      return _observe(stub, metadata, timeout, context, expected)
+      try:
+        return _observe(stub, metadata, timeout, context, expected)
+      except PrinterUnreachable as exc:
+        return pb.PrinterReadiness(
+          decision=pb.PrinterReadiness.PRINTER_UNREACHABLE,
+          outcome=pb.PrinterReadiness.SNAPSHOT,
+          ready_for_unload=False,
+          connected=False,
+          connection_error=exc.detail,
+        )
 
 
 class WaitForPrinterReady(PrinterSkill):
