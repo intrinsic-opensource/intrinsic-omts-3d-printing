@@ -729,12 +729,33 @@ py_test(
     ],
 )
 
+# ---- camera tools (research/tools: calibrate_scene, capture_camera, ...) ----
+
+# synthetic_depth.py (a depth renderer) is listed in the srcs of the tests that
+# use it.
+
 py_test(
     name = "test_calibrate_scene",
-    srcs = ["test_calibrate_scene.py"],
+    srcs = [
+        "synthetic_depth.py",
+        "test_calibrate_scene.py",
+    ],
     deps = [
         "//research/tools:calibrate_scene",
+        "//research/tools:tool_io",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )
+
+py_test(
+    name = "test_tool_io",
+    srcs = ["test_tool_io.py"],
+    deps = [
+        "//research/tools:tool_io",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+# ---- end camera tools ----
