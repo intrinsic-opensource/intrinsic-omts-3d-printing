@@ -19,7 +19,10 @@ from collections.abc import Sequence
 from absl import app, flags, logging
 from intrinsic.solutions import deployments, worlds
 
-from src.behaviors.machine_tending_bt import build_machine_tending_behavior_tree
+from src.behaviors.machine_tending_bt import (
+  CYCLE_STAGES,
+  build_machine_tending_behavior_tree,
+)
 from src.core.config import AppConfig, load_app_config
 from src.core.infeed import (
   InfeedMode,
@@ -71,6 +74,14 @@ _NUM_CYCLES = flags.DEFINE_integer(
   None,
   "Optional override for number of cycles (1 = single, >1 = finite Loop, <=0 = continuous Loop).",
 )
+_STOP_AFTER = flags.DEFINE_enum(
+  "stop_after",
+  None,
+  list(CYCLE_STAGES),
+  "Optional last stage of the cycle: it ends after this one, for example "
+  "'load' to grasp at the infeed and release at the machine (A in the reBot "
+  "cell) without the way back. Unset runs the whole cycle.",
+)
 _GRASP_PLANNER = flags.DEFINE_enum_class(
   "grasp_planner",
   None,
@@ -87,6 +98,7 @@ def run_machine_tending_pipeline(
   num_cycles_override: int | None = None,
   grasp_planner_override: GraspPlannerType | None = None,
   reset_sim: bool = False,
+  stop_after: str | None = None,
 ) -> None:
   """Connects to the solution deployment and executes the machine tending BT.
 
@@ -101,6 +113,8 @@ def run_machine_tending_pipeline(
       reset_sim: Start the run from the belief world, which first resets the
         simulation to it. Ignored, with a warning, on a cluster that is not
         simulated.
+      stop_after: Optional last stage of the cycle (`CYCLE_STAGES`); `None`
+        runs the whole cycle.
   """
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",
@@ -187,6 +201,7 @@ def run_machine_tending_pipeline(
     config=config,
     num_cycles_override=num_cycles_override,
     grasp_planner=grasp_planner,
+    stop_after=stop_after,
   )
 
   exec_sim_mode = to_executive_simulation_mode(simulation_mode)
@@ -230,6 +245,7 @@ def main(argv: Sequence[str]) -> None:
     num_cycles_override=_NUM_CYCLES.value,
     grasp_planner_override=_GRASP_PLANNER.value,
     reset_sim=_RESET_SIM.value,
+    stop_after=_STOP_AFTER.value,
   )
 
 

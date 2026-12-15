@@ -29,6 +29,9 @@ from src.hardware.machine import CncMachineInterface
 from src.hardware.robot import Robot
 from src.hardware.vision import VisionInterface
 
+# The cycle's stages, in order; `stop_after` names one of them.
+CYCLE_STAGES = ("pick", "load", "machining", "unload", "return")
+
 
 def build_machine_tending_behavior_tree(
   robot: Robot,
@@ -40,6 +43,7 @@ def build_machine_tending_behavior_tree(
   num_cycles_override: int | None = None,
   grasp_planner: GraspPlannerInterface | None = None,
   tree_name: str = "OMTS Machine Tending Master Cycle",
+  stop_after: str | None = None,
 ) -> bt.BehaviorTree:
   """Assembles the complete machine tending sequence into an SBL Behavior Tree.
 
@@ -74,10 +78,21 @@ def build_machine_tending_behavior_tree(
         the built-in cuboid-center behaviour, where the perception pipeline
         publishes the grasp frames itself.
       tree_name: Descriptive name for the Behavior Tree.
+      stop_after: Optional last stage of the cycle (one of `CYCLE_STAGES`):
+        the cycle ends after it, for example `'load'` to grasp at the infeed
+        and release at the machine (or A) without the way back. `None` runs
+        the whole cycle.
+
+  Raises:
+      ValueError: If `stop_after` is not one of `CYCLE_STAGES`.
 
   Returns:
       Executable SBL BehaviorTree instance.
   """
+  if stop_after is not None and stop_after not in CYCLE_STAGES:
+    raise ValueError(
+      f"stop_after must be one of {CYCLE_STAGES}, got {stop_after!r}"
+    )
   pick_subtree = build_pick_from_infeed_subtree(
     robot=robot,
     gripper=gripper,
@@ -122,6 +137,12 @@ def build_machine_tending_behavior_tree(
       machining_subtree,
       unload_subtree,
       return_subtree,
+    ][
+      : (
+        CYCLE_STAGES.index(stop_after) + 1
+        if stop_after is not None
+        else len(CYCLE_STAGES)
+      )
     ],
   )
 

@@ -186,6 +186,30 @@ class BehaviorsTest(absltest.TestCase):
     self.assertIsInstance(tree.root, bt.Sequence)
     self.assertEqual(len(tree.root.children), 5)
 
+  def test_build_master_behavior_tree_stops_after_a_stage(self):
+    tree = build_machine_tending_behavior_tree(
+      robot=self.robot,
+      gripper=self.gripper,
+      machine=self.machine,
+      vision=self.vision,
+      infeed_strategy=self.infeed_strategy,
+      config=self.config,
+      num_cycles_override=1,
+      stop_after="load",
+    )
+    # Pick and load only: no machining, unload or return.
+    self.assertLen(tree.root.children, 2)
+    with self.assertRaises(ValueError):
+      build_machine_tending_behavior_tree(
+        robot=self.robot,
+        gripper=self.gripper,
+        machine=self.machine,
+        vision=self.vision,
+        infeed_strategy=self.infeed_strategy,
+        config=self.config,
+        stop_after="lunch",
+      )
+
   def test_build_master_behavior_tree_repeat_cycles(self):
     tree = self._build_master_tree(num_cycles=4)
     self.assertIsInstance(tree.root, bt.Loop)
