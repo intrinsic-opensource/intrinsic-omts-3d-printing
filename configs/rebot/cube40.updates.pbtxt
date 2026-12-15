@@ -3,8 +3,9 @@
 
 # The reBot cell with the real 40 mm cube (models/perception_box) as the
 # target, and the printer out of the arm's reach. Loaded by //:rebot_solution
-# only with --//:cube40, after printer.updates.pbtxt and
-# printed_part.updates.pbtxt, whose poses it overrides.
+# only with --//:cube40, after printer.updates.pbtxt, printed_part.updates.pbtxt
+# and the printer door/layout files (BUILD lists it last), whose printer and part
+# poses it overrides.
 #
 # The wrist camera at `view` copies the real RealSense: the same height
 # (0.324 m), pitch (29.6 deg down) and roll (-1.3 deg) as calibrate_scene
@@ -25,6 +26,18 @@
 
 # The printer behind the robot, clear of the parked test parts (x -0.85) and
 # past joint1's reach (research/HANDOFF.md: straight behind is unreachable).
+# At x -1.3 it stands past the edge of the ground slab (rebot_ground spans
+# x -1..1), so it is attached to the slab as in printer_door_test.updates.pbtxt:
+# Gazebo welds its base to the ground and it cannot fall off the slab.
+updates {
+  reparent_object {
+    object { by_name { object_name: "printer" } }
+    parent_object {
+      reference { by_name { object_name: "rebot_ground" } }
+      entity_filter { include_base_entity: true }
+    }
+  }
+}
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }

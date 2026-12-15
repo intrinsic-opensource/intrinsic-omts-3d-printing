@@ -1,3 +1,6 @@
+# device_id is the serial of the D415 this was developed with. Set yours (it
+# is printed by `rs-enumerate-devices -s`, or on the camera's label) before
+# deploying; another serial is never found.
 [type.googleapis.com/intrinsic_proto.perception.v1.CameraConfig]:  {
   identifier:  {
     ros:  {

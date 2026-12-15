@@ -123,13 +123,20 @@ services/realsense_driver/build_bundle.sh [output dir]
 # -> ~/.cache/omts/realsense_driver/realsense_driver.bundle.tar by default
 ```
 
+## Your camera's serial
+
+`configs/perception_check/realsense_device_config.textproto` carries the
+serial of the D415 this was developed with. Replace `device_id` with yours
+(`rs-enumerate-devices -s`, or the camera's label) before deploying
+`perception_check_solution`; with another serial the camera is never found.
+
 ## Run on the host (outside the cluster)
 
 As the cluster would run it (host network, privileged, `/dev/bus/usb`, a
 runtime config with the serials), with nothing else holding the camera:
 
 ```bash
-SERIALS="002422064312" services/realsense_driver/run_on_host.sh
+SERIALS="<your D415 serial>" services/realsense_driver/run_on_host.sh
 ```
 
 It reaches the cluster's zenoh router at `localhost:17447` (the image's

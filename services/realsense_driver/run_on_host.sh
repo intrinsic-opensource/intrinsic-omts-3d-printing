@@ -19,7 +19,7 @@
 # container from SERIALS). Stop any other RealSense driver first: only one
 # process can own the camera. Ctrl-C stops it.
 #
-#   SERIALS="002422064312" services/realsense_driver/run_on_host.sh
+#   SERIALS="<your D415 serial>" services/realsense_driver/run_on_host.sh
 #   ZENOH_ENDPOINT=tcp/127.0.0.1:7447 services/realsense_driver/run_on_host.sh
 
 set -o errexit -o nounset -o pipefail

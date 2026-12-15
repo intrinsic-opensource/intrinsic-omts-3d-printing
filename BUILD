@@ -405,6 +405,8 @@ intrinsic_solution(
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
         "//conditions:default": [],
     }) + select({
+        # Last on purpose: it overrides the printer and part poses of the
+        # printer layout files above.
         ":with_cube40": ["//configs:rebot/cube40.updates.pbtxt"],
         "//conditions:default": [],
     }),
@@ -602,6 +604,9 @@ imported_asset_bundle(
     name = "realsense_driver_asset",
     bundle = "@realsense_driver_bundle//:realsense_driver.bundle.tar",
     manifest = "//configs:common/realsense_driver_manifest.textproto",
+    # The bundle is a local file (--repo_env=REALSENSE_DRIVER_BUNDLE): without
+    # it this target fails, so a plain `bazel build //...` must skip it.
+    tags = ["manual"],
 )
 
 intrinsic_asset_instance(
