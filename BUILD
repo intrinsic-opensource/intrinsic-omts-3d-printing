@@ -611,7 +611,7 @@ imported_asset_bundle(
 
 intrinsic_asset_instance(
     name = "realsense_driver_instance",
-    asset = "ai.intrinsic.realsense_driver",
+    asset = "ai.omts.realsense_driver",
     instance_name = "realsense_driver",
 )
 

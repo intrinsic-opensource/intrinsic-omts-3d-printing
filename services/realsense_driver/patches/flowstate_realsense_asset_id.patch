@@ -1,0 +1,29 @@
+Provenance: written for this repo (intrinsic-omts-3d-printing), Apache-2.0.
+Applies to: intrinsic-ai/intrinsic-ros-camera-drivers PR #56 head,
+979c28617d54e9ca1e6b9d357e1a8968a828fca3 (Apache-2.0).
+Why: this is a locally patched, unofficial build. Its asset id is
+ai.omts.realsense_driver and its vendor this project, so it cannot shadow an
+official ai.intrinsic.realsense_driver and does not claim Intrinsic as vendor.
+
+diff --git a/flowstate_realsense/flowstate/realsense_driver.manifest.textproto b/flowstate_realsense/flowstate/realsense_driver.manifest.textproto
+index 39a2c4b..976d5c8 100644
+--- a/flowstate_realsense/flowstate/realsense_driver.manifest.textproto
++++ b/flowstate_realsense/flowstate/realsense_driver.manifest.textproto
+@@ -1,13 +1,15 @@
+ # proto-file: https://github.com/intrinsic-ai/sdk/blob/main/intrinsic/assets/services/proto/service_manifest.proto
+ # proto-message: intrinsic_proto.services.ServiceManifest
+ 
++# Locally patched, unofficial build: not the asset id of Intrinsic's own.
++
+ metadata {
+   id {
+-    package: "ai.intrinsic"
++    package: "ai.omts"
+     name: "realsense_driver"
+   }
+   vendor {
+-    display_name: "Intrinsic"
++    display_name: "OMTS (intrinsic-omts-3d-printing)"
+   }
+   documentation {
+     description: "Low-level ROS driver for Intel RealSense cameras."
