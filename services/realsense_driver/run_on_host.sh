@@ -14,13 +14,18 @@
 # limitations under the License.
 
 # Runs the driver image on this host, outside the cluster, as the cluster
-# would: host network, privileged, /dev/bus/usb, and the runtime config the
-# cluster writes to /etc/intrinsic/runtime_config.pb (here made in the
-# container from SERIALS). Stop any other RealSense driver first: only one
-# process can own the camera. Ctrl-C stops it.
+# would: host network, privileged (which gives it the host's /dev, including
+# /dev/bus/usb), and the runtime config the cluster writes to
+# /etc/intrinsic/runtime_config.pb (here made in the container from SERIALS).
+# Stop any other RealSense driver first: only one process can own the camera.
+# Ctrl-C stops it.
 #
 #   SERIALS="<your D415 serial>" services/realsense_driver/run_on_host.sh
 #   ZENOH_ENDPOINT=tcp/127.0.0.1:7447 services/realsense_driver/run_on_host.sh
+#
+# Environment: SERIALS (space separated, each [A-Za-z0-9_-]+), ZENOH_ENDPOINT
+# (tcp/<host or IPv4>:<port>, default tcp/localhost:17447), IMAGE, and
+# CONTAINER_ENGINE (podman or docker: podman if installed, else docker).
 
 set -o errexit -o nounset -o pipefail
 
@@ -28,21 +33,39 @@ IMAGE="${IMAGE:-localhost/realsense_driver:latest}"
 SERIALS="${SERIALS:-}"
 ZENOH_ENDPOINT="${ZENOH_ENDPOINT:-tcp/localhost:17447}"
 
+# The container engine: CONTAINER_ENGINE=podman|docker, else podman if
+# installed, else docker.
+if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+  ENGINE="${CONTAINER_ENGINE}"
+elif command -v podman >/dev/null 2>&1; then
+  ENGINE=podman
+else
+  ENGINE=docker
+fi
+
+# Both end up inside a text proto and a JSON5 value: only plain characters.
 serials=""
 for serial in ${SERIALS}; do
+  if [[ ! "${serial}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "SERIALS: '${serial}' is not a serial number ([A-Za-z0-9_-]+)" >&2
+    exit 2
+  fi
   serials+="serials: \"${serial}\" "
 done
+if [[ ! "${ZENOH_ENDPOINT}" =~ ^(tcp|udp)/[A-Za-z0-9._-]+:[0-9]{1,5}$ ]]; then
+  echo "ZENOH_ENDPOINT: '${ZENOH_ENDPOINT}' is not tcp/<host>:<port>" >&2
+  exit 2
+fi
 
 tty=()
 if [[ -t 0 ]]; then
   tty=(--interactive --tty)
 fi
 
-exec podman run --rm "${tty[@]}" \
+exec "${ENGINE}" run --rm "${tty[@]}" \
   --name realsense_driver \
   --network host \
   --privileged \
-  --volume /dev/bus/usb:/dev/bus/usb \
   --env "ZENOH_CONFIG_OVERRIDE=connect/endpoints=[\"${ZENOH_ENDPOINT}\"]" \
   --env "CONFIG_TEXT=name: \"realsense_driver\" config { [type.googleapis.com/realsense_driver.RealSenseDriverConfig] { ${serials}} }" \
   "${IMAGE}" \

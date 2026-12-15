@@ -14,11 +14,19 @@
 # limitations under the License.
 
 # Packages the driver image (build_image.sh) as a service bundle,
-# realsense_driver.bundle.tar, with inbuild from the repo's intrinsic-core.
-# The manifest and default config are the PR's, and the descriptor set the
-# image's build wrote: all three are taken from the image (README.md).
+# realsense_driver.bundle.tar, with inbuild built by bazel from the repo's
+# intrinsic-core (so it needs Bazel, and network on the first run). The
+# manifest and default config are the PR's, and the descriptor set the image's
+# build wrote: all three are taken from the image (README.md). Writes
+# <bundle>.sha256 next to the bundle and prints it.
 #
 #   services/realsense_driver/build_bundle.sh [output dir]
+#
+# Environment: CONTAINER_ENGINE (podman or docker, as build_image.sh), IMAGE
+# (default localhost/realsense_driver:latest), BAZEL (default "bazel"; words
+# are split, e.g. BAZEL="systemd-run --user --scope -q bazel").
+# Disk: the image is exported (about 3 GB) next to the output, then copied into
+# the bundle, so twice that is needed until the export is deleted.
 
 set -o errexit -o nounset -o pipefail
 
@@ -27,32 +35,53 @@ REPO=$(cd -- "${DIR}/../.." && pwd)
 IMAGE="${IMAGE:-localhost/realsense_driver:latest}"
 OUT=$(realpath -m "${1:-${XDG_CACHE_HOME:-${HOME}/.cache}/omts/realsense_driver}")
 NAME=realsense_driver
+read -r -a BAZEL <<< "${BAZEL:-bazel}"
+
+# The container engine: CONTAINER_ENGINE=podman|docker, else podman if
+# installed, else docker.
+if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+  ENGINE="${CONTAINER_ENGINE}"
+elif command -v podman >/dev/null 2>&1; then
+  ENGINE=podman
+else
+  ENGINE=docker
+fi
 
 mkdir -p "${OUT}"
-work=$(mktemp -d)
+# Under the output directory, not /tmp (which may be a small tmpfs).
+work=$(mktemp -d "${OUT}/.work.XXXXXX")
 container=""
 cleanup() {
-  [[ -n "${container}" ]] && podman rm -f "${container}" >/dev/null
+  if [[ -n "${container}" ]]; then
+    "${ENGINE}" rm -f "${container}" >/dev/null || true
+  fi
   rm -rf "${work}"
 }
 trap cleanup EXIT
 
-echo "exporting ${IMAGE}"
-podman save --format docker-archive --output "${work}/${NAME}.tar" "${IMAGE}"
+echo "exporting ${IMAGE} with ${ENGINE}"
+if [[ "${ENGINE}" == podman ]]; then
+  podman save --format docker-archive --output "${work}/${NAME}.tar" "${IMAGE}"
+else
+  docker save --output "${work}/${NAME}.tar" "${IMAGE}"
+fi
 
-container=$(podman create "${IMAGE}")
-podman cp "${container}:/ws/protos/flowstate/${NAME}.manifest.textproto" "${work}/"
-podman cp "${container}:/ws/protos/flowstate/${NAME}_default_config.textproto" "${work}/"
-podman cp \
+container=$("${ENGINE}" create "${IMAGE}")
+"${ENGINE}" cp "${container}:/ws/protos/flowstate/${NAME}.manifest.textproto" "${work}/"
+"${ENGINE}" cp "${container}:/ws/protos/flowstate/${NAME}_default_config.textproto" "${work}/"
+"${ENGINE}" cp \
   "${container}:/opt/ros/overlay/share/flowstate_realsense/${NAME}_protos.desc" \
   "${work}/"
 
 cd "${REPO}"
-bazel run @intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild -- \
+"${BAZEL[@]}" run @intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild -- \
   service bundle \
   --manifest "${work}/${NAME}.manifest.textproto" \
   --default_config "${work}/${NAME}_default_config.textproto" \
   --file_descriptor_set "${work}/${NAME}_protos.desc" \
   --oci_image "${work}/${NAME}.tar" \
   --output "${OUT}/${NAME}.bundle.tar"
+(cd "${OUT}" && sha256sum "${NAME}.bundle.tar" > "${NAME}.bundle.tar.sha256")
 echo "wrote ${OUT}/${NAME}.bundle.tar"
+echo "image ${IMAGE}: $("${ENGINE}" image inspect --format '{{.Id}}' "${IMAGE}")"
+cat "${OUT}/${NAME}.bundle.tar.sha256"
