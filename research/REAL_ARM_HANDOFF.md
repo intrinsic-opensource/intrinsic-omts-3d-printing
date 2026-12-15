@@ -458,9 +458,9 @@ Split into sub-steps (2026-12-15), each with its own demo:
     about 12 mm further out and 1 mm lower (0.5716, 0, 0.1573 instead of
     0.560, 0, 0.1584); the real part is stopped by its support. `known_pose`
     reads the belief pose, so each run would aim ~1 cm further out than the
-    last. Proposed fix: the part's spot in the app config (x, y, z, yaw), and
-    every run resets the part's belief pose to it before the pick. Until then,
-    reset the part's belief pose by hand before each run.
+    last. ~~Proposed fix: the part's spot in the app config.~~ Moot
+    (decided 2026-12-15, below): the real cell has no return journey and no
+    press.
   * **First real run (2026-12-15), no part:** the pick went well (moves and
     the jaws' close to 35.8 mm); the owner stopped it with the E-stop on the
     swing to A, whose release would have hit the bench's E-stop. The E-stop
@@ -560,6 +560,22 @@ Split into sub-steps (2026-12-15), each with its own demo:
   * Speed:
     the moves use the planner's default limits (about 0.35 rad in 0.9 s in
     step 4); a velocity scale for a slow first run is not wired yet.
+* **Real-arm home off the shoulder's stop (2026-12-15).** Measured with the
+  module's joint torque (ICON `torque_sensed`): at `home` (joint2 commanded
+  0) joint2 sat on its stop at 0.0214 and pressed with −4.5 to −4.7 N·m,
+  continuously. `configs/rebot/real_arm/named_configurations.updates.pbtxt`
+  (real build only) sets `home` and `park_left` to joint2 = 0.05: there it
+  holds at 0.0498 with 0.75–0.9 N·m (gravity), other joints under 0.3 N·m.
+  The torque reads about 0 when the motors are off (E-stop, power), while the
+  positions stay live: check the module is enabled before reading loads.
+* **Decision (2026-12-15): no return journey and no down press on the real
+  cell.** The real cycle is pick at B, release at A, home: no return to the
+  bed (`--stop_after=load` runs it today) and no `place_press_meters` press
+  at A, where the part is released in the air. The press is what moved the
+  attached part's belief pose, and the return is what read it back, so the
+  `known_pose` drift no longer matters. Still to do: say it in
+  `app_config_real.yaml` (no press; the cycle ending after the load) rather
+  than on the command line.
 * **6d. With the 40 mm part:** the grasp, and the sensed-width check. strang
   found the in-tree release after a stall on the part refused by ICON's move
   checker (the jaws' last setpoint sits inside the sensed width, and tracking

@@ -365,8 +365,12 @@ intrinsic_solution(
         "//configs:rebot/printed_part.updates.pbtxt",
         "//configs:rebot/scene.updates.pbtxt",
     ] + select({
-        # The real arm's A, moved clear of the bench's E-stop.
-        ":rebot_hardware_real": ["//configs:rebot/real_arm/a_frames.updates.pbtxt"],
+        # The real arm's A, moved clear of the bench's E-stop, and its home
+        # off the shoulder's stop.
+        ":rebot_hardware_real": [
+            "//configs:rebot/real_arm/a_frames.updates.pbtxt",
+            "//configs:rebot/real_arm/named_configurations.updates.pbtxt",
+        ],
         "//conditions:default": [],
     }) + select({
         ":with_test_parts": ["//configs:rebot/test_parts.updates.pbtxt"],

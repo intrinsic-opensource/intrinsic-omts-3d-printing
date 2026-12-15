@@ -1,0 +1,24 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+#
+# The real arm's "home" and "park_left" (applied in the --//:rebot_hardware=real
+# build only; the sim cell keeps the model's, every joint at 0). Joint2 is 0.05
+# instead of 0: with joint2's calibrated offset (b601_rs.local.cfg) the
+# shoulder's physical stop is at about +0.021, so a command of 0 pressed the
+# motor into the stop with about 4.6 N·m for as long as the arm stayed there
+# (measured 2026-12-15). At 0.05 it holds with about 0.6 N·m, gravity alone,
+# clear of the stop and of where the arm rests unpowered (about 0.036).
+# Joint positions in order joint1 ... joint6, in radians.
+updates {
+  update_kinematic_object_properties {
+    object { by_name { object_name: "rebot" } }
+    named_joint_configurations_to_set {
+      name: "home"
+      joint_positions: [0.0, 0.05, 0.0, 0.0, 0.0, 0.0]
+    }
+    named_joint_configurations_to_set {
+      name: "park_left"
+      joint_positions: [-1.5708, 0.05, 0.0, 0.0, 0.0, 0.0]
+    }
+  }
+}
