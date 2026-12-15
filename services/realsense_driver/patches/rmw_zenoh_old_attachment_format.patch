@@ -1,16 +1,35 @@
+Provenance: based on codebot/rmw_zenoh commit 05cdda05 ("Handle both old- and
+new-style inbound attachments", a fork of ros2/rmw_zenoh, Apache-2.0, checked
+against the LICENSE at that commit and the GitHub API). Reworked here: a
+malformed attachment no longer leaves fields uninitialised or throws through
+zenoh's C callbacks; it yields sequence_number() == -1, which the service and
+client take paths reject and the subscription callbacks drop. Old format is
+recognised by its 16-byte prefix, not by exact length; failures are logged at
+a decreasing rate.
+Applies to: ros2/rmw_zenoh tag 0.10.6 (4e17ccfb9e114c87ac87b802e705b60e283b4115).
+Licence of this patch: Apache-2.0, as the code it modifies.
+
 diff --git a/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp b/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
-index 356060b..6cc6fa4 100644
+index 356060b..1d21995 100644
 --- a/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
 +++ b/rmw_zenoh_cpp/src/detail/attachment_helpers.cpp
-@@ -13,6 +13,7 @@
+@@ -13,11 +13,15 @@
  // limitations under the License.
  
  #include <array>
++#include <atomic>
++#include <cstdint>
 +#include <cstdio>
  #include <cstdlib>
  #include <cstring>
  #include <stdexcept>
-@@ -67,17 +68,54 @@ std::array<uint8_t, RMW_GID_STORAGE_SIZE> AttachmentData::copy_gid() const
+ #include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include <zenoh.hxx>
+ 
+@@ -67,17 +71,83 @@ std::array<uint8_t, RMW_GID_STORAGE_SIZE> AttachmentData::copy_gid() const
  zenoh::Bytes AttachmentData::serialize_to_zbytes()
  {
    auto serializer = zenoh::ext::Serializer();
@@ -25,49 +44,105 @@ index 356060b..6cc6fa4 100644
  }
  
  AttachmentData::AttachmentData(const zenoh::Bytes & bytes)
++: sequence_number_(-1), source_timestamp_(0), source_gid_{}
  {
-+  this->sequence_number_ = 0;
-+  this->source_timestamp_ = 0;
-+
-   zenoh::ext::Deserializer deserializer(bytes);
+-  zenoh::ext::Deserializer deserializer(bytes);
 -  this->sequence_number_ = deserializer.deserialize<int64_t>();
 -  this->source_timestamp_ = deserializer.deserialize<int64_t>();
 -  this->source_gid_ = deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
++  // On any failure this leaves sequence_number_ at -1, which callers reject
++  // (the service and client take paths check `sequence_number() < 0`, the
++  // subscription callbacks drop the sample). Nothing here may throw: it runs
++  // inside zenoh's C callbacks.
++  static std::atomic<uint64_t> failures{0};
++  auto fail = [&](const char * what) {
++      // Rate limited: logs the 1st, 2nd, 4th, 8th... failure.
++      const uint64_t n = ++failures;
++      if ((n & (n - 1)) == 0) {
++        fprintf(
++          stderr, "Invalid attachment (%s), %zu bytes; failure #%llu\n", what,
++          bytes.size(), static_cast<unsigned long long>(n));
++      }
++      this->sequence_number_ = -1;
++      this->source_timestamp_ = 0;
++      this->source_gid_ = {};
++    };
 +
-+  if (bytes.size() == 77) {
++  try {
++    zenoh::ext::Deserializer deserializer(bytes);
++    // The "old-style" serialization precedes each field with its name as a
++    // string. It starts with the 15-byte string "sequence_number" (length
++    // byte 0x0f), and is 77 bytes long.
++    static constexpr char kOldPrefix[] = "\x0f" "sequence_number";
++    static constexpr size_t kOldPrefixSize = sizeof(kOldPrefix) - 1;  // 16
++    static constexpr size_t kNewSize = 33;  // 8 + 8 + 16 + 1
 +    const std::vector<uint8_t> bytes_vec = bytes.as_vector();
-+    // The "old-style" metadata serialization with embedded strings is 77
-+    // bytes long. The first string should be "sequence_number", 15 bytes.
-+    if (bytes_vec[0] == 0x0f && bytes_vec[1] == 0x73) {
-+      const auto sequence_number_str = deserializer.deserialize<std::string>();
-+      if (sequence_number_str != "sequence_number") {
-+        fprintf(stderr, "Did not see the expected 'sequence_number' string\n");
++    const bool old_style = bytes_vec.size() >= kOldPrefixSize &&
++      std::memcmp(bytes_vec.data(), kOldPrefix, kOldPrefixSize) == 0;
++
++    if (old_style) {
++      if (deserializer.deserialize<std::string>() != "sequence_number") {
++        fail("expected 'sequence_number'");
 +        return;
 +      }
-+      this->sequence_number_ = deserializer.deserialize<int64_t>();
-+      const auto source_timestamp_str = deserializer.deserialize<std::string>();
-+      if (source_timestamp_str != "source_timestamp") {
-+        fprintf(stderr, "Did not see the expected 'source_timestamp' string\n");
++      const int64_t sequence_number = deserializer.deserialize<int64_t>();
++      if (deserializer.deserialize<std::string>() != "source_timestamp") {
++        fail("expected 'source_timestamp'");
 +        return;
 +      }
-+      this->source_timestamp_ = deserializer.deserialize<int64_t>();
-+      const auto source_gid_str = deserializer.deserialize<std::string>();
-+      if (source_gid_str != "source_gid") {
-+        fprintf(stderr, "Did not see the expected 'source_gid' string\n");
++      const int64_t source_timestamp = deserializer.deserialize<int64_t>();
++      if (deserializer.deserialize<std::string>() != "source_gid") {
++        fail("expected 'source_gid'");
 +        return;
 +      }
-+      this->source_gid_ =
-+          deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
-+    }
-+  } else if (bytes.size() == 33) {
-+    // This is the "new-style" serialization. Parse the fields directly.
-+    this->sequence_number_ = deserializer.deserialize<int64_t>();
-+    this->source_timestamp_ = deserializer.deserialize<int64_t>();
-+    this->source_gid_ =
++      const auto source_gid =
 +        deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
-+  } else {
-+    fprintf(stderr, "Unexpected metadata serialization length: %zu\n",
-+            bytes.size());
++      this->sequence_number_ = sequence_number;
++      this->source_timestamp_ = source_timestamp;
++      this->source_gid_ = source_gid;
++    } else if (bytes_vec.size() >= kNewSize) {
++      // The "new-style" serialization: the fields directly. Trailing bytes
++      // (a future addition) are ignored.
++      const int64_t sequence_number = deserializer.deserialize<int64_t>();
++      const int64_t source_timestamp = deserializer.deserialize<int64_t>();
++      const auto source_gid =
++        deserializer.deserialize<std::array<uint8_t, RMW_GID_STORAGE_SIZE>>();
++      this->sequence_number_ = sequence_number;
++      this->source_timestamp_ = source_timestamp;
++      this->source_gid_ = source_gid;
++    } else {
++      fail("too short");
++      return;
++    }
++  } catch (...) {
++    fail("malformed");
++    return;
 +  }
  }
  }  // namespace rmw_zenoh_cpp
+diff --git a/rmw_zenoh_cpp/src/detail/rmw_subscription_data.cpp b/rmw_zenoh_cpp/src/detail/rmw_subscription_data.cpp
+index 7da7aea..a80b988 100644
+--- a/rmw_zenoh_cpp/src/detail/rmw_subscription_data.cpp
++++ b/rmw_zenoh_cpp/src/detail/rmw_subscription_data.cpp
+@@ -420,6 +420,10 @@ bool SubscriptionData::init()
+         auto attachment_value = attachment.value();
+ 
+         AttachmentData attachment_data(attachment_value);
++        if (attachment_data.sequence_number() < 0) {
++          // Unparsable attachment (already logged): drop the sample.
++          return;
++        }
+         sub_data->add_new_message(
+           std::make_unique<SubscriptionData::Message>(
+             sample.get_payload(),
+@@ -778,6 +782,10 @@ SubscriptionData::create_subscription_endpoint(
+       }
+ 
+       AttachmentData attachment_data(attachment.value());
++      if (attachment_data.sequence_number() < 0) {
++        // Unparsable attachment (already logged): drop the sample.
++        return;
++      }
+ 
+       // For the shared accelerated channel, resolve the sending publisher's
+       // endpoint info by looking up its GID from the attachment.  This lets
