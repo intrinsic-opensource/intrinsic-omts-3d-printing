@@ -89,6 +89,19 @@ bazel run //services/prusalink:prusalink_server -- \
   [--http-port=18080] [--grpc-port=18082] [--host=127.0.0.1]
 ```
 
+## Several printers (registered with `setup_printer`)
+
+Printers registered with `//tools/printer:setup_printer` get one instance of
+this service each, `printer_<name>`, each with its own config (address, login),
+instead of the single `prusalink` instance: the solution reads the printers
+folder when it is built (`bazel/printer_profiles.bzl`; `--repo_env=OMTS_PRINTERS_DIR`,
+default `~/.config/omts/printers`) and the flags above are used only when none
+is registered. A skill talks to one printer, the one bound as its `printer`
+equipment; going through several is the caller's loop (`tools/printer:watch_printers_bt`).
+`read_printer_status` returns `connected = false` (decision `PRINTER_UNREACHABLE`)
+for a printer that does not answer, instead of failing. Deploy again after
+changing the folder. The passwords are written into the solution's config.
+
 ## Where the model goes, and what happens on a resend
 
 Each job gets a folder in the service's storage

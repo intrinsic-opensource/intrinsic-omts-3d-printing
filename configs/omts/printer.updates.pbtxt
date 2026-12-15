@@ -2,14 +2,18 @@
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 
 # 3D printer on the table where the CNC enclosure used to be,
-# yaw +90 deg about Z (facing the robot).
+# yaw -90 deg about Z relative to the enclosure frame (quaternion z -0.7071,
+# w 0.7071; the printer's front, +y, then points along the enclosure's +x,
+# facing the robot).
+# The printer was moved (y -0.10 -> 0.1, commit 09b0100) to make the door's
+# open swing possible.
 updates {
   update_transform {
     node_a { by_name { object { object_name: "enclosure" } } }
     node_b { by_name { object { object_name: "printer" } } }
     node_to_update { by_name { object { object_name: "printer" } } }
     a_t_b {
-      position { x: -0.57 y: -0.10 z: 1.0 }
+      position { x: -0.57 y: 0.1 z: 1.0 }
       orientation { x: 0 y: 0 z: -0.7071068 w: 0.7071068 }
     }
   }

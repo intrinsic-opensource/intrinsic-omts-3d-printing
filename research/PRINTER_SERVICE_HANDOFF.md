@@ -3,8 +3,11 @@
 Status and plan for the printer-side service work on `feat/prusalink-skills`
 (service `ai.omts.prusalink`, the four `ai.omts.*` printer skills, the mock
 printer, and the G-code to STL converter). It was split out of
-`research/HANDOFF.md` (sections 5e, 5f and part of 7) so that this branch does
-not edit that file. The reBot cell plan stays in `HANDOFF.md`.
+`research/HANDOFF.md` (its former sections 5e, Printer LAN telemetry and
+readiness skills, and 5f, What the printer will print, plus part of 7; removed
+there in `64a3223`) so that this branch does not edit that file. The 5e and 5f
+now in `HANDOFF.md` are other work (the outfeed line and the printer door).
+The reBot cell plan stays in `HANDOFF.md`.
 
 How to run it: [`tools/printer/README.md`](../tools/printer/README.md) (step by
 step, after a reboot). The service: [`services/prusalink/README.md`](../services/prusalink/README.md).
@@ -45,7 +48,7 @@ G-code sent to the printer -> printer prints as usual
 * **`tools/printer/gcode_to_stl.py`.** Rebuilds an STL from `.gcode` or
   `.bgcode` alone: each extrusion becomes a box (length x `;WIDTH:` x
   `;HEIGHT:`), grouped by `;TYPE:`. Decodes binary G-code (heatshrink and
-  MeatPack) in pure Python; follows G2/G3 arcs. On a real Core One L job,
+  MeatPack) in pure Python; follows G2/G3 arcs. On a Core One L G-code job (not the project printer),
   binary and ASCII exports gave identical toolpaths (56,088 segments, 153
   layers) and the solid types summed to about 514 mm3 against the source STL's
   518.9 mm3.
@@ -57,7 +60,8 @@ G-code sent to the printer -> printer prints as usual
   Executive; `--mode=monitor` is a live screen.
 * **Skill allowlist patch.** The pinned SDK refuses new skill manifests that
   declare equipment unless they are in `skill_manifest_deps`;
-  `bazel/patches/printer_skill_dependencies.patch` adds the four manifests.
+  `bazel/patches/printer_skill_dependencies.patch` adds the four printer
+  skills' manifests (the only entries it adds).
   See section 5.
 
 ## 2. Verified
@@ -158,18 +162,17 @@ Check before building on them.
 stopgap on Core internals:
 
 * Core's comment says manifest `dependencies` (`required_equipment`) are to be
-  replaced by dependencies declared in the skill's parameter. At the pinned
-  commit (`50927e35`) no skill in Core uses that model, and the Python skill
-  API only exposes `resource_handles` built from the manifest's
-  `required_equipment`, so moving the four manifests is not possible yet, not
-  small.
+  replaced by dependencies declared in the skill's parameter. The pinned
+  commit (`50927e35`) supports that model: `ai.omts.detect_aruco_markers`
+  takes its camera as a `ResolvedDependency` parameter and needs no allowlist
+  entry (`MODULE.bazel` notes it). Moving the printer skills, which depend on
+  the PrusaLink service, has not been tried.
 * The check matches `//<package>:<name>` with no repository name, so the
   entries are looser than they look.
 * The patch has about three lines of context. A pin bump that edits the list
   near `preplan_motion_manifest` or the `keep-sorted end` marker breaks module
-  resolution. `MODULE.bazel` says to re-check it on every bump. When a pin
-  offers the parameter-based model: move `skills/printer/*.manifest.textproto`
-  to it, set `incompatible_disallow_manifest_dependencies = True` in
+  resolution. `MODULE.bazel` says to re-check it on every bump. To retire it:
+  move `skills/printer/*.manifest.textproto` to the parameter-based model, set `incompatible_disallow_manifest_dependencies = True` in
   `skills/printer/BUILD`, and delete the patch, its `exports_files` entry and
   its `MODULE.bazel` line.
 * `bazel build --nobuild //...` after any bump catches a stale label or a

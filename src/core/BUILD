@@ -16,6 +16,11 @@ py_library(
 )
 
 py_library(
+    name = "door",
+    srcs = ["door.py"],
+)
+
+py_library(
     name = "tray",
     srcs = ["tray.py"],
     deps = [
@@ -84,4 +89,9 @@ py_library(
         ":workcell",
         ":workpiece",
     ],
+)
+
+py_library(
+    name = "printer_profiles",
+    srcs = ["printer_profiles.py"],
 )
