@@ -13,6 +13,24 @@
 # ids are the Orbbec's (BUILD, perception_check_pose_estimator_service).
 
 [type.googleapis.com/intrinsic_proto.perception.nvidia.NvidiaPoseEstimatorServiceConfig] {
+  # The service's dependencies, as in the rebot config. The platform resolves
+  # them only from the config it deploys, not from the default merged in at
+  # startup: without them the service logs "intrinsic_runtime dependency is
+  # not resolved", downloads no models and finds no registered CAD model
+  # ("No CAD model found for asset").
+  intrinsic_runtime {
+    name: "intrinsic_runtime"
+  }
+  foundationpose_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.foundationpose_models"
+  }
+  foundationstereo_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.foundationstereo_models"
+  }
+  sam3_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.sam3_models"
+  }
+
   # A smaller FoundationPose refinement batch, as in the rebot config, to fit
   # the 16 GB GPU (the default is 42). Must divide n_hypotheses (default 252).
   foundation_pose {

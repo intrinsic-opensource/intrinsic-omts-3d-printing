@@ -93,11 +93,23 @@ class RealsenseSdfTest(absltest.TestCase):
 class EstimatorConfigsTest(absltest.TestCase):
   def test_the_realsense_config_overrides_and_is_not_a_copy(self):
     # The service merges it over the default config, so it carries only what
-    # differs; a full copy would go stale at the next intrinsic-core bump.
+    # differs; a full copy would go stale at the next intrinsic-core bump. The
+    # exception is the dependencies, which the platform resolves only from the
+    # deployed config, not from the default merged in at startup.
     fields = {
       f.name for f, _ in _estimator_config(_CHECK / _ESTIMATOR).ListFields()
     }
-    self.assertEqual(fields, {"foundation_pose", "sensor_routing"})
+    self.assertEqual(
+      fields,
+      {
+        "intrinsic_runtime",
+        "foundationpose_model",
+        "foundationstereo_model",
+        "sam3_model",
+        "foundation_pose",
+        "sensor_routing",
+      },
+    )
 
   def test_rebot_config_has_the_orbbecs_ids(self):
     # perception_check_solution --//:camera=orbbec uses it (root BUILD).
