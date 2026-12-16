@@ -227,6 +227,57 @@ class EstimateBoxMainTest(MainTestCase):
     np.testing.assert_allclose(data["translation"], [0.0, 0.1, 0.5])
     self.assertIn("camera_azimuth_deg", data["statistics"])
 
+  def test_the_estimate_is_composed_with_the_camera_pose(self):
+    # The skill leaves the camera-frame pose under root; the camera is 1 m up,
+    # turned 90 deg about z.
+    obj = mock.MagicMock(name="obj")
+    camera = mock.MagicMock(name="camera")
+    self.solution.world.test_cuboid = obj
+    self.solution.world.realsense_camera = camera
+
+    def pose(translation, xyzw):
+      p = mock.MagicMock()
+      p.translation = translation
+      q = p.rotation.quaternion
+      q.x, q.y, q.z, q.w = xyzw
+      return p
+
+    s = 0.5**0.5
+    poses = {
+      id(obj): pose([0.1, 0.0, 0.5], (0.0, 0.0, 0.0, 1.0)),
+      id(camera): pose([0.0, 0.0, 1.0], (0.0, 0.0, s, s)),
+    }
+    self.solution.world.get_transform.side_effect = lambda a, b: poses[id(b)]
+    out_json = os.path.join(self.dir, "pose.json")
+    code, out, _ = self.run_main(
+      estimate_box,
+      "--camera",
+      "realsense_camera",
+      "--object",
+      "test_cuboid",
+      "--json",
+      out_json,
+    )
+    self.assertEqual(code, 0)
+    # x of the camera is y of root: (0.1, 0, 0.5) -> (0, 0.1, 1.5).
+    self.assertIn("0.0000 y +0.1000 z +1.5000", out)
+    kwargs = self.solution.world.update_transform.call_args.kwargs
+    self.assertIs(kwargs["node_b"], obj)
+    np.testing.assert_allclose(
+      list(kwargs["a_t_b"].translation), [0.0, 0.1, 1.5], atol=1e-9
+    )
+    data = json.loads(open(out_json).read())
+    np.testing.assert_allclose(data["translation"], [0.1, 0.0, 0.5])
+    np.testing.assert_allclose(
+      data["root_mean_translation"], [0.0, 0.1, 1.5], atol=1e-9
+    )
+
+  def test_a_camera_at_root_prints_no_root_line(self):
+    self.solution.world.get_transform.return_value.translation = [0, 0, 0]
+    code, out, _ = self.run_main(estimate_box)
+    self.assertEqual(code, 0)
+    self.assertNotIn("root: centre", out)
+
   def test_with_a_calibration_the_table_heading_is_reported(self):
     forward, left, up = sd.body_axes(30.0, 0.0, 0.0)
     r = np.stack([-left, -up, forward], axis=1)

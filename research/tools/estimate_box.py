@@ -14,12 +14,21 @@
 
 """Estimates an object's pose from captures (step 3c).
 
-Captures from `perception_camera`, runs `estimate_pose_multi_view` with the
-object's registered estimator (`//research/tools:register_box`, whose default
-estimator id this uses too) and has the skill write the pose onto the world
-object (--object). The pose is read back in the world frame, which is the
-camera's optical frame here (the camera object sits at the world origin: x
-right, y down, z forward), and printed.
+Captures from --camera (default `perception_camera`), runs
+`estimate_pose_multi_view` with the object's registered estimator
+(`//research/tools:register_box`, whose default estimator id this uses too) and
+has the skill write the pose onto the world object (--object).
+
+The estimator returns the pose in the camera's optical frame (x right, y down,
+z forward), but the skill writes it onto the object as if it were in root. So
+the tool reads it back as the camera-frame pose, composes it with the camera
+object's pose in root (the camera object is named like --camera, its origin is
+its optical frame), and moves the object there. In perception_check_solution
+the camera sits at root and nothing changes; on the reBot's wrist it puts the
+object where it is. The camera's pose is read after the run, so the arm must
+not move during it. Each repeat is printed in the camera frame and, when the
+camera is not at root, in root too; the statistics are of the camera-frame
+poses.
 
 What is printed depends on --calibration:
 
@@ -121,6 +130,29 @@ def describe(
   )
 
 
+def compose(
+  parent_rot: np.ndarray,
+  parent_t,
+  rot: np.ndarray,
+  translation,
+) -> tuple[np.ndarray, np.ndarray]:
+  """(rotation, translation) of parent_T_child = parent_T_a * a_T_child."""
+  return (
+    parent_rot @ rot,
+    parent_rot @ np.asarray(translation, float) + np.asarray(parent_t, float),
+  )
+
+
+def describe_root(rot: np.ndarray, translation) -> str:
+  """One line for a pose in root."""
+  x, y, z = (float(v) for v in translation)
+  return (
+    f"    root: centre x {x:+.4f} y {y:+.4f} z {z:+.4f} m, x axis "
+    f"({rot[0, 0]:+.2f} {rot[1, 0]:+.2f} {rot[2, 0]:+.2f}), z axis "
+    f"({rot[0, 2]:+.2f} {rot[1, 2]:+.2f} {rot[2, 2]:+.2f})"
+  )
+
+
 def summarise(
   poses: list[tuple[np.ndarray, np.ndarray]],
   table: tuple[np.ndarray, np.ndarray] | None,
@@ -189,7 +221,11 @@ def format_summary(stats: dict) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
   parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   parser.add_argument("--address", default="localhost:17080")
-  parser.add_argument("--camera", default="perception_camera")
+  parser.add_argument(
+    "--camera",
+    default="perception_camera",
+    help="the camera resource; its world object has the same name",
+  )
   parser.add_argument(
     "--scene_object",
     default=DEFAULT_SCENE_OBJECT,
@@ -254,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"error: {error}", file=sys.stderr)
     return 2
 
+  from intrinsic.math.python import data_types
   from intrinsic.perception.proto.v1 import pose_estimator_id_pb2
   from intrinsic.perception.skills.multi_view import (
     estimate_pose_multi_view_pb2,
@@ -294,7 +331,18 @@ def main(argv: list[str] | None = None) -> int:
       ]
     )
   )
+
+  def read_pose(node) -> tuple[np.ndarray, np.ndarray]:
+    pose = solution.world.get_transform(solution.world.root, node)
+    q = pose.rotation.quaternion
+    return (
+      box_pose.quaternion_matrix(q.x, q.y, q.z, q.w),
+      np.array([float(v) for v in pose.translation]),
+    )
+
   poses = []
+  root_poses = []
+  camera_pose = None
   for i in range(args.repeats):
     solution.executive.run(tree)
     reason = run_state.unfinished_reason(solution)
@@ -305,18 +353,38 @@ def main(argv: list[str] | None = None) -> int:
         file=sys.stderr,
       )
       return 1
-    pose = solution.world.get_transform(
-      solution.world.root, getattr(solution.world, args.object)
-    )
-    q = pose.rotation.quaternion
-    rot = box_pose.quaternion_matrix(q.x, q.y, q.z, q.w)
-    translation = np.array([float(v) for v in pose.translation])
+    obj = getattr(solution.world, args.object)
+    # The skill put the camera-frame pose under root.
+    rot, translation = read_pose(obj)
     poses.append((rot, translation))
     print(f"{i + 1:2d}: {describe(rot, translation, table, args.symmetry)}")
+    camera_pose = read_pose(getattr(solution.world, args.camera))
+    root_rot, root_t = compose(*camera_pose, rot, translation)
+    root_poses.append((root_rot, root_t))
+    solution.world.update_transform(
+      node_a=solution.world.root,
+      node_b=obj,
+      a_t_b=data_types.Pose3(
+        rotation=data_types.Rotation3.from_xyzw(
+          list(box_pose.matrix_quaternion(root_rot)), normalize=True
+        ),
+        translation=root_t.tolist(),
+      ),
+    )
+    camera_at_root = np.allclose(camera_pose[0], np.eye(3)) and np.allclose(
+      camera_pose[1], 0.0
+    )
+    if not camera_at_root:
+      print(describe_root(root_rot, root_t))
 
   stats = summarise(poses, table, args.symmetry)
   if args.repeats > 1:
     print("\n".join(format_summary(stats)))
+    root_mean = np.mean([t for _, t in root_poses], axis=0)
+    print(
+      f"  mean in root: centre x {root_mean[0]:+.4f} y {root_mean[1]:+.4f} "
+      f"z {root_mean[2]:+.4f} m"
+    )
   if args.json:
     mean_rot = np.asarray(stats["mean_rotation"])
     out = {
@@ -337,6 +405,21 @@ def main(argv: list[str] | None = None) -> int:
         for r, t in poses
       ],
       "statistics": stats,
+      # The same poses in root, through the camera's pose there.
+      "root_t_camera": {
+        "translation": camera_pose[1].tolist(),
+        "quaternion_xyzw": list(box_pose.matrix_quaternion(camera_pose[0])),
+      },
+      "root_repeats": [
+        {
+          "translation": t.tolist(),
+          "quaternion_xyzw": list(box_pose.matrix_quaternion(r)),
+        }
+        for r, t in root_poses
+      ],
+      "root_mean_translation": np.mean(
+        [t for _, t in root_poses], axis=0
+      ).tolist(),
     }
     tool_io.resolve_path(args.json).write_text(json.dumps(out, indent=2))
   return 0
