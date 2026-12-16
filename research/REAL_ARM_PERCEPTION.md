@@ -1,0 +1,168 @@
+# Real arm with a camera: the RealSense D415 on the reBot's wrist
+
+Plan for step 7 of `research/REAL_ARM_HANDOFF.md`: the real reBot finds the
+40 mm cube with a wrist-mounted Intel RealSense D415 and the NVIDIA pose
+estimator, instead of reading its pose from the belief world (`known_pose`,
+step 6). Started 2026-12-16.
+
+## Decisions (2026-12-16)
+
+* **Camera:** a RealSense D415 on the wrist (mounted), serial `941323023034`,
+  on gonzo-elitebook's USB 3 (5 Gbit/s; not through the USB 2 extender, which
+  failed to enumerate it).
+* **Part:** the 40 mm cube, `ai.intrinsic.test_cuboid_40x40x40`, which PR #16
+  validated with this estimator.
+* **Code:** PR #16 (`origin/feat/realsense-adapter`, the reviewed form of the
+  RealSense fork on legion) is merged into `feat/rebot-workstation` now, with
+  `origin/main` (outfeed line, printer door), rather than waiting for it to
+  land.
+* **The real cycle stays pick at B, release at A**, no return and no press
+  (step 6's decision).
+
+## What PR #16 brings
+
+* `services/realsense_driver/`: the driver as a cluster service
+  (`ai.omts.realsense_driver`, privileged, host network, `/dev/bus/usb`).
+  The bundle is a local podman build, about 3 GB, passed with
+  `--repo_env=REALSENSE_DRIVER_BUNDLE=<absolute path>`.
+* `models/realsense_d415/`: scene object, hardware device and config. The
+  colour optical frame is the object's origin. Sensors: 1 colour, 2 depth
+  aligned to colour (metres), 3 and 4 infrared.
+* `//:perception_check_solution` with `--//:camera=realsense
+  --//:realsense_driver`: the camera, the estimator and known parts, no arm.
+  `rebot_solution` is Orbbec-only there.
+* Tools: `capture_camera`, `calibrate_scene`, `calibration_to_scene`,
+  `register_box`, `estimate_box` (`research/tools/README.md`).
+* Measured (repeatability only, no ruler): the 40 mm cube at 0.58 m, centre
+  spread 0.3 mm along the view, rotation 0.7 deg.
+
+## Constraints that shape the plan
+
+* **Depth range.** At 1280 x 720 the D415 measures nothing closer than
+  0.39 m, and coverage is poor below 0.5 m (PR #16: on the cubes at 0.40 to
+  0.44 m only 3 to 30% of pixels had depth and estimates drifted; at 0.58 m,
+  97 to 100%). The sim cell's `view` puts its wrist camera 0.36 m from the
+  bed. Two ways out, tried in this order:
+  1. **A farther view pose,** with the camera 0.5 to 0.6 m from the cube, at
+     the validated 1280 x 720. Needs a reachable pose (IK check first).
+  2. **848 x 480 depth** (near limit about 0.26 to 0.31 m by calculation,
+     unmeasured), if no far pose is reachable or the cube is too small in the
+     image from there.
+* **Where the driver runs.** Legion is tainted for GPU pods only, so the
+  driver pod lands on gonzo-elitebook, where the camera is plugged in, and
+  reaches the Zenoh router at `localhost:17447` (only exposed there). To be
+  confirmed at the first deploy.
+* **The bundle is built on legion** (podman; gonzo-elitebook has none) and
+  copied to `~/.cache/omts/realsense_driver/` here. Legion's existing build
+  (2026-12-10) has the old asset id and can't be reused.
+* **The camera's pose comes from the wrist mount.** The camera object is
+  attached to the flange, like the sim Orbbec
+  (`configs/rebot/orbbec_gemini.updates.pbtxt`), at the measured offset. Any
+  error there shows directly in the cube's estimated pose in `root`.
+* **A deploy removes registered estimators;** the cell registers its own at the
+  start of a run (`vision.registration`).
+
+## Steps
+
+Each step ends in a demo. Arm moves need someone at the E-stop.
+
+### 7a. Merge (no hardware) — done 2026-12-16
+
+Merge `origin/main`, then `origin/feat/realsense-adapter`, into
+`feat/rebot-workstation`; resolve the conflicts (9 files at the first look:
+`BUILD`, `src/main.py`, `src/behaviors/machine_tending_bt.py`,
+`src/hardware/robot.py`, tests, and the handoff docs). Keep the real-arm work
+(`--//:rebot_hardware=real`, `icon_jaws`, `known_pose`, `stop_after`).
+
+*Demo:* `bazel test //tests/...`, `bazel build --nobuild //...`, the real
+build, and the sim reBot build all pass.
+
+*Done:* `eebb5de` (main) and `9c987c0` (PR #16). 57 tests, lint, analysis,
+the real and sim reBot builds, and the analysis of `perception_check_solution`
+with `--//:camera=realsense` pass. The RealSense section of `HANDOFF.md` is
+5h, the real arm 5g. One change: `test_cube40_reach` asserts 0.15 rad at the
+grasp instead of 0.3, because with the real arm's limits joint2 sits 2.78 of
+2.97 rad there (0.19 rad). PR #16 also brought `configs/rebot/cube40.updates.pbtxt`
+and `app_config_cube40.yaml`, a simulated layout of the cube where the
+RealSense measured it from a fixed mount; 7c replaces the fixed camera with the
+wrist one.
+
+### 7b. The camera through the cluster, no arm
+
+* Rebuild the bundle on legion from the merged branch
+  (`services/realsense_driver/build_image.sh`, `build_bundle.sh`), copy it
+  here.
+* The device config gets this camera's serial.
+* Deploy `perception_check_solution --//:camera=realsense
+  --//:realsense_driver` (it replaces the reBot solution while up; arm off).
+
+*Demo:* the driver pod runs on gonzo-elitebook; `capture_camera` gets the four
+images; `register_box` and `estimate_box` give repeatable poses for the cube
+held in front of the camera at 0.5 to 0.6 m (this also exercises the pose
+estimator on legion).
+
+### 7c. The D415 in the real reBot build, no arm motion
+
+* `rebot_solution` with `--//:rebot_hardware=real` carries the D415 (scene
+  object, hardware device, driver service) instead of the Orbbec; sim keeps
+  the Orbbec.
+* `configs/rebot/real_arm/realsense_mount.updates.pbtxt` attaches the camera
+  to the flange at the measured offset.
+* The estimator's sensor ids follow the camera; the 40 mm cube's scene object
+  and estimator are in the real build.
+
+*Demo:* with the arm at home, a capture from the deployed cell; the cube on a
+known spot, its estimated pose in `root` against a tape measure.
+
+### 7d. A view pose
+
+* Find a pose that puts the camera 0.5 to 0.6 m from the cube at B, looking at
+  it, and that the arm reaches (IK scan as in step 6's height check), clear of
+  the support. Store it as the real build's `view`.
+* If none: 848 x 480 depth through the driver config, and a closer view.
+
+*Demo:* the arm moves to `view`; a capture shows the whole cube with full
+depth coverage; the estimated pose in `root` against a tape measure, within
+a few mm.
+
+### 7e. The estimate against the arm
+
+Move the tool to just above the *estimated* grasp, then to a few mm over it
+(arm moves only, no grasp), and measure the miss with a ruler. If it's beyond
+a few mm, a hand-eye calibration (Core's `calibrate_camera_to_robot`, with a
+calibration pattern on the table) replaces the measured mount.
+
+*Demo:* the miss is within the jaws' margin (15 mm a side open on a 40 mm
+cube; aim for 5 mm or less).
+
+### 7f. The real cycle with perception
+
+`app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
+estimator registered at the start, the cube as the workpiece, the RealSense's
+sensor ids. The cycle stays pick at B, release at A.
+
+*Demo:* `omts_app --config=configs/rebot/app_config_real.yaml` on the real
+arm: view, estimate, pick the cube at B, release at A.
+
+## Before 7a's demo runs on the arm
+
+Step 6d (the known-pose pick and release with the real part) is still open.
+It needs no camera, and it shows the grasp and release work on their own, so a
+failure in 7f is perception's. Run it before 7f, with the cube on its spot.
+
+## Measurements to collect
+
+* **The wrist mount offset** (in progress, 2026-12-16): the D415's front face
+  centre and facing direction relative to the gripper, with the arm at home
+  (gripper horizontal, pointing forward). The colour lens's offset from the
+  housing comes from the D415 model.
+* The cube's spot at B and its support's height (for 6d and 7c's check).
+
+## Open
+
+* Hand-eye calibration, if the measured mount is not good enough (7e).
+* 848 x 480 depth through the adapter: untested.
+* The pose estimator's image on legion: the image sync was copying it on
+  2026-12-16; 7b depends on it.
+* Accuracy of the estimates (not just repeatability) is unmeasured; 7d and 7e
+  measure it in this cell.
