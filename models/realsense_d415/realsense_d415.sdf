@@ -22,19 +22,21 @@ body origin and the infrared imagers at the offsets and intrinsics the adapter
 described on a D415 (serial 002422064312, 1280 x 720, firmware 5.15.0.2).
 
 The sensor ids are the adapter's (rgb 1, depth 2, ir_left 3, ir_right 4); the
-Orbbec's are different (depth is 4). The body is a box (99 x 20 x 23 mm) around
-the imagers, not the real housing.
+Orbbec's are different (depth is 4). The body is a box (99 x 20 x 23 mm), the
+housing's size, centred where the housing is: 34 mm to image right of the color
+lens (measured on serial 941323023034), not on the infrared imagers (42.7 mm);
+its front face is in the lens plane.
 -->
 <sdf version="1.11">
   <model name="realsense_d415">
     <static>true</static>
     <link name="body">
       <inertial>
-        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <pose>0.034 0 -0.0115 0 0 0</pose>
         <mass>0.072</mass>
       </inertial>
       <visual name="visual">
-        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <pose>0.034 0 -0.0115 0 0 0</pose>
         <geometry>
           <box>
             <size>0.099 0.02 0.023</size>
@@ -46,7 +48,7 @@ the imagers, not the real housing.
         </material>
       </visual>
       <collision name="collision">
-        <pose>0.0427 0 -0.0115 0 0 0</pose>
+        <pose>0.034 0 -0.0115 0 0 0</pose>
         <geometry>
           <box>
             <size>0.099 0.02 0.023</size>

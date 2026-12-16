@@ -1,0 +1,82 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+# Mounts the real D415 (serial 941323023034) on the reBot's wrist, measured on
+# the real arm on 2026-12-16 (research/REAL_ARM_PERCEPTION.md, step 7c). The
+# object's origin is the D415 model's colour optical frame
+# (models/realsense_d415: z out of the lens, x to image right, y to image down).
+#
+# MEASURED, with the arm at home (joint2 = 0.05 rad), from the fingertip
+# midpoint (the tool frame's origin), in table-aligned axes (x forward along
+# the gripper's heading, y left seen from behind the arm, z up):
+#   * the centre of the camera's front face is 150 mm away, on a line 39 deg up
+#     from the table, above and behind the tips: (-0.117, 0, +0.094) m;
+#   * centred sideways; looking 30 deg down from the table; upright (long side
+#     horizontal).
+# MEASURED: the colour lens is the leftmost lens seen from behind (the camera's
+# own left; the D415's colour imager is at the end of the row, beyond the left
+# IR imager), 34 mm from the front face's centre, in its plane. The housing is
+# centred on the camera's body, not on the IR imagers (42.7 mm from the lens);
+# models/realsense_d415 puts its box there too.
+#
+# research/tools/kin.py's model puts the tool at home 2.9 deg below horizontal
+# (joint2 = 0.05), so the camera looks 27.1 deg down from the tool axis. On the
+# flange: the lens 88.5 mm along the flange's +x (up at home), 34 mm along -y
+# (the robot's left at home) and 45.1 mm out along the flange axis.
+updates {
+  update_transform {
+    node_a {
+      by_name {
+        frame {
+          object_name: "rebot"
+          frame_name: "flange"
+        }
+      }
+    }
+    node_b {
+      by_name {
+        object {
+          object_name: "realsense_camera"
+        }
+      }
+    }
+    node_to_update {
+      by_name {
+        object {
+          object_name: "realsense_camera"
+        }
+      }
+    }
+    a_t_b {
+      position {
+        x: 0.0885
+        y: -0.034
+        z: 0.0451
+      }
+      orientation {
+        x: -0.16588
+        y: -0.16588
+        z: 0.687377
+        w: 0.687377
+      }
+    }
+  }
+}
+updates {
+  reparent_object {
+    object {
+      by_name {
+        object_name: "realsense_camera"
+      }
+    }
+    new_parent {
+      reference {
+        by_name {
+          object_name: "rebot"
+        }
+      }
+      entity_filter {
+        include_final_entity: true
+      }
+    }
+  }
+}
