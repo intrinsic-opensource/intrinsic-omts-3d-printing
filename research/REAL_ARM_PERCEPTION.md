@@ -168,6 +168,59 @@ calibration pattern on the table) replaces the measured mount.
 *Demo:* the miss is within the jaws' margin (15 mm a side open on a 40 mm
 cube; aim for 5 mm or less).
 
+*First run (2026-12-16), a miss:* `research/tools/grasp_hover` plans the
+grasp for the estimated cube with the cell's real-cube settings (75 deg tilt,
+90 deg yaw symmetry, 60 mm pre-grasp; `ai.omts.plan_cuboid_grasp` with `root`
+as its camera), writes `hover_pregrasp`, `hover_grasp` and `grasp_hover` (the
+grasp 30 mm back along the approach) and checks each against IK; nothing
+moves. Cube estimated from home at (0.638, -0.034, 0.012) m in root. The arm
+went home -> `hover_pregrasp` -> `grasp_hover` (linear), its sensed joints
+within 3 mrad of the plan. A photo from above: the cube's centre about 21 mm
+to the robot's right of the jaws' centre line, the tips about 14 mm before its
+near face (10 planned), the height about right. A 21 mm side miss is beyond
+the jaws' 15 mm margin.
+
+Holding `grasp_hover` (stretched out, joint2 at 2.44 rad) for several minutes,
+about 19 minutes after enable, joint2 left its run mode with RobStride fault
+0x10 (likely the stall/overload protection; 0x4 would be over-temperature).
+Do not park stretched poses: measure and back off. The arm's
+`motor_temps.py` (strang) shows temperatures, with `candump` (can-utils,
+not installed here).
+
+### Joint zeros (2026-12-16)
+
+* **The mount, from its STL** (`D415_B601_Wrist_Mount.stl`): its clamp
+  (20.4 mm opening) sits over the gripper body's top boss (20.1 mm, x -103.2
+  to -83.1 mm from the tips, top at z +34 mm in `gripper_end`). The camera's
+  front-face centre is 148.8 mm from the tips at 39.7 deg above and behind
+  (measured: 150 mm at 39 deg); centred, no yaw, no roll; the optical axis
+  30.0 deg below the approach. In the flange frame the lens is at (95.1, -34,
+  51.7) mm. `realsense_mount.updates.pbtxt` has (88.5, -34, 45.1) mm and 27.1
+  deg: it was measured from the table at home, where the model puts the tool
+  2.9 deg below level (joint2 0.05). Nothing in the mount explains a side miss.
+* **Rest is the model's zero:** with the arm folded at rest, a level read 0
+  on the upper arm, the forearm and the gripper (relative to the table), and
+  joint1 was squared with the base by hand. That pose is every joint at 0 in
+  the model, and it is how Seeed zeroes the arm (LeRobot's `lerobot-calibrate`,
+  MotorBridge Studio's zero: the pose held becomes zero; the docs give no
+  alignment method). The joints read there, with the old offsets: joint1
+  +0.0420, joint2 +0.0298, joint3 -0.0002, joint4 -0.0002, joint5 +0.0228,
+  joint6 -0.0232 rad. joint1's 2.4 deg is the "not square at home" seen
+  before; joint5's 1.3 deg turns the gripper sideways, toward the side miss.
+* **The new offsets** (`configs/rebot/real_arm/b601_rs.local.cfg`, set in
+  software, nothing written to the motors): joint1 0.0420, joint2 -0.0052
+  (was -0.035), joint5 0.0228, joint6 -0.0232; the module config regenerated.
+  Step 6c's joint2 offset came from the jaws sitting 15.5 / 16.2 mm low 0.47 m
+  out at two heights, read as a zero offset because the drop was the same at
+  both; but the reach, and so the gravity moment, was the same too, so
+  gearbox or link compliance (before the motor encoders' view) fits as well.
+  The level says the zero was not it; expect the jaws to droop under load at
+  full reach again.
+* **After deploying them, redo:** the mount (the STL's values, or a
+  hand-eye calibration), `view`, `home` / `park_left` (joint2 0.05 sat 2.9
+  deg above the stop; now the stop is at about 0), the A frames, then 7e
+  again.
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's

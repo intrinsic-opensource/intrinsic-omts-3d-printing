@@ -308,3 +308,18 @@ py_binary(
         "@ai_intrinsic_sdks_pip_deps//scipy",
     ],
 )
+
+py_binary(
+    name = "grasp_hover",
+    srcs = ["grasp_hover.py"],
+    main = "grasp_hover.py",
+    deps = [
+        ":box_pose",
+        ":kin",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+    ],
+)
