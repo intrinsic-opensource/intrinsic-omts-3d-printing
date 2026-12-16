@@ -7,9 +7,10 @@ step 6). Started 2026-12-16.
 
 ## Decisions (2026-12-16)
 
-* **Camera:** a RealSense D415 on the wrist (mounted), serial `941323023034`,
-  on gonzo-elitebook's USB 3 (5 Gbit/s; not through the USB 2 extender, which
-  failed to enumerate it).
+* **Camera:** a RealSense D415 on the wrist (mounted), device serial
+  `002422064312`, the one PR #16 was developed with (`941323023034` is its USB
+  descriptor's serial, not the device's), on gonzo-elitebook's USB 3
+  (5 Gbit/s; not through the USB 2 extender, which failed to enumerate it).
 * **Part:** the 40 mm cube, `ai.intrinsic.test_cuboid_40x40x40`, which PR #16
   validated with this estimator.
 * **Code:** PR #16 (`origin/feat/realsense-adapter`, the reviewed form of the

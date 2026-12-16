@@ -1,12 +1,12 @@
-# device_id is the serial of the D415 on the reBot's wrist (941323023034; the
-# adapter was developed with 002422064312). Set yours (it is printed by
-# `rs-enumerate-devices -s`, on the camera's label, or in
-# /sys/bus/usb/devices/*/serial) before deploying; another serial is never
-# found.
+# device_id is the serial of the D415 this was developed with, now on the
+# reBot's wrist. Set yours (it is printed by `rs-enumerate-devices -s`, on the
+# camera's label, or as "Device Serial No" in the driver's log) before
+# deploying; another serial is never found. It is not the USB descriptor's
+# serial in /sys/bus/usb/devices/*/serial (941323023034 for this one).
 [type.googleapis.com/intrinsic_proto.perception.v1.CameraConfig]:  {
   identifier:  {
     ros:  {
-      device_id:  "941323023034"
+      device_id:  "002422064312"
       driver_type:  "realsense"
     }
   }
