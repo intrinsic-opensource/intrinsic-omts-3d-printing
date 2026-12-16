@@ -18,10 +18,18 @@
 # centred on the camera's body, not on the IR imagers (42.7 mm from the lens);
 # models/realsense_d415 puts its box there too.
 #
-# research/tools/kin.py's model puts the tool at home 2.9 deg below horizontal
-# (joint2 = 0.05), so the camera looks 27.1 deg down from the tool axis. On the
-# flange: the lens 88.5 mm along the flange's +x (up at home), 34 mm along -y
-# (the robot's left at home) and 45.1 mm out along the flange axis.
+# FROM THE MOUNT'S STL (D415_B601_Wrist_Mount.stl, 2026-12-16; supersedes the
+# tape numbers above for the pose, which agree to 1.2 mm and 0.7 deg): the
+# clamp's 20.4 mm opening sits over the gripper body's top boss (x -103.2 to
+# -83.1 mm from the tips in gripper_end, top at z +34 mm), the camera's
+# front-face centre 148.8 mm from the tips at 39.7 deg above and behind,
+# centred, no yaw or roll, the optical axis 30.0 deg below the approach. On
+# the flange: the lens 95.1 mm along the flange's +x (up at home), 34 mm along
+# -y (the robot's left at home) and 51.7 mm out along the flange axis; optical
+# z (-0.5, 0, 0.866), x (0, 1, 0). The tape's 30 deg was from the table, which
+# with the old joint zeros the model put 2.9 deg off the tool (27.1 deg here
+# before); with the zeros set at rest (b601_rs.local.cfg, 2026-12-16) the
+# STL's own angle applies (research/REAL_ARM_PERCEPTION.md, "Joint zeros").
 updates {
   update_transform {
     node_a {
@@ -48,15 +56,15 @@ updates {
     }
     a_t_b {
       position {
-        x: 0.0885
+        x: 0.0951
         y: -0.034
-        z: 0.0451
+        z: 0.0517
       }
       orientation {
-        x: -0.16588
-        y: -0.16588
-        z: 0.687377
-        w: 0.687377
+        x: -0.183013
+        y: -0.183013
+        z: 0.683013
+        w: 0.683013
       }
     }
   }

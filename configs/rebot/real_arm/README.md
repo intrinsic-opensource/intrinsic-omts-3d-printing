@@ -15,7 +15,7 @@ does not read them.
 
 | File | What it is | From |
 | --- | --- | --- |
-| `b601_rs.local.cfg` | This arm's motor UIDs (`chain_cli scan --record`), over the library's shipped `config/b601_rs.cfg`, and its joint2 zero offset (`joint.1.offset_rad`, measured with a ruler at two poses, 2026-12-15) | strang `bench/library/b601_rs.local.cfg` at `95cb741`; the `include` path changed, to the library checkout next to this repository, and the offset added here |
+| `b601_rs.local.cfg` | This arm's motor UIDs (`chain_cli scan --record`), over the library's shipped `config/b601_rs.cfg`, and its joint zero offsets (`joint.N.offset_rad`, set at the rest pose with a level, joint1 squared by hand, joint6 from the camera image, 2026-12-16) | strang `bench/library/b601_rs.local.cfg` at `95cb741`; the `include` path changed, to the library checkout next to this repository, and the offset added here |
 | `b601_rs_claws.local.cfg` | This arm's claw window (closed at about 0 rad), caliper fit, claw damping and speed | strang `bench/library/b601_rs_claws.local.cfg` at `95cb741` |
 | `b601_cube.cfg` | The grip profile: firmware cap 0.5 N·m, grip 0.45 N·m | strang `configs/chain/b601_cube.cfg` at `95cb741` |
 | `b601_rs_soft.cfg` | Gravity feedforward and the softer gains for joints 1–3 | strang `configs/chain/b601_rs_soft.cfg` at `95cb741` |
@@ -23,7 +23,7 @@ does not read them.
 | `rebot_gripper_limits.updates.pbtxt` | The real build's gripper fingers' limits (each at −width/2, −53.2 mm to 0; speeds at 0.75 of the claw's system speed, as strang plans them), applied to `models/rebot_b601_rs_gripper`'s real SDF | generated, see below |
 | `named_configurations.updates.pbtxt` | The real build's `home` and `park_left` with joint2 at 0.05 instead of 0, off the shoulder's stop (about +0.021 after the offset): at 0 the motor pressed into it with about 4.6 N·m, at 0.05 it holds with about 0.8 N·m (2026-12-15) | written here |
 | `printer_away.updates.pbtxt` | The printer moved 1.3 m behind the robot, out of reach: the real cell has none yet (2026-12-16); the part stays at B | written here |
-| `realsense_mount.updates.pbtxt` | The wrist D415's colour lens on the flange, measured on the real arm at home (2026-12-16); used with `--//:camera=realsense --//:realsense_driver` | measured, see its header |
+| `realsense_mount.updates.pbtxt` | The wrist D415's colour lens on the flange, from the mount's STL (tape-checked on the real arm, 2026-12-16); used with `--//:camera=realsense --//:realsense_driver` | the mount's STL, see its header |
 | `view.updates.pbtxt` | The real D415 build's `view`: the lens 0.5 m from B's part, 40 deg down, the base straight, from `research/tools/view_scan --straight` (step 7d) | computed, see its header |
 | `wall.updates.pbtxt` | The wall 0.40 m to the right of the base (`models/cell_wall`, 2 m long, 1 m tall; length and height assumed) | measured distance |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |

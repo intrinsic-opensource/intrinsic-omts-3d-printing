@@ -209,17 +209,58 @@ not installed here).
   before; joint5's 1.3 deg turns the gripper sideways, toward the side miss.
 * **The new offsets** (`configs/rebot/real_arm/b601_rs.local.cfg`, set in
   software, nothing written to the motors): joint1 0.0420, joint2 -0.0052
-  (was -0.035), joint5 0.0228, joint6 -0.0232; the module config regenerated.
+  (was -0.035), joint5 0.0228, joint6 -0.0232 (then -0.0447, below); the
+  module config regenerated.
   Step 6c's joint2 offset came from the jaws sitting 15.5 / 16.2 mm low 0.47 m
   out at two heights, read as a zero offset because the drop was the same at
   both; but the reach, and so the gravity moment, was the same too, so
   gearbox or link compliance (before the motor encoders' view) fits as well.
   The level says the zero was not it; expect the jaws to droop under load at
   full reach again.
-* **After deploying them, redo:** the mount (the STL's values, or a
-  hand-eye calibration), `view`, `home` / `park_left` (joint2 0.05 sat 2.9
-  deg above the stop; now the stop is at about 0), the A frames, then 7e
-  again.
+* **Deployed, with the mount from the STL** (`realsense_mount.updates.pbtxt`:
+  lens (95.1, -34, 51.7) mm on the flange, 30 deg below the tool axis). At
+  rest the joints read within 0.002 rad of 0.
+* **joint6 corrected again:** at home the D415's image showed the far edge of
+  the cutting mat (squared with the base) 1.56 deg low on the right. Rolling
+  joint6 to -0.0215 rad (sensed; -0.0175 commanded, the rest is the wrist
+  giving under the gripper's weight) brought it to 0.37 deg, and that pose
+  became the zero: offset -0.0232 - 0.0215 = -0.0447, deployed. At home the
+  edge now fits 0.30 deg (about 0.0055 rad more would level it, about 1 mm at
+  the cube), and a level across the gripper reads 0 there. So the level at
+  rest missed about 1.2 deg of roll; joint6's zero was off, not the camera in
+  its cradle. The fix moved the estimate 3.9 mm sideways, as a 1.2 deg roll
+  about the tool axis should at home.
+* **Still to redo:** `view`, `home` / `park_left` (joint2 0.05 now sits 2.9
+  deg above the stop, which reads about 0), the A frames.
+
+*Second run (2026-12-16, new zeros and mount):* the 40 mm cube on an A3
+cutting mat squared with the base, estimated once from home at (0.607,
+-0.030, 0.020) m in root. Tape: 615 mm forward, 28 mm right. `grasp_hover`
+reached its plan within 3 mrad (jaws closed: the claw came back closed after
+the power cycle). Photo from above: the tips about 17-18 mm before the
+cube's near face (10 planned), the cube's centre about 7-8 mm to the robot's
+right of the jaws' centre line.
+
+* **Forward and height, the camera:** the estimate is 8 mm short (607 vs 615)
+  and about 5 mm high (19.8 mm against about 14-15: table about 8 mm below the
+  base's zero, the mat 2-3 mm, half the cube). The line of sight runs about
+  35 deg down, so a point placed 10 mm too near along it lands 8.2 mm short
+  and 5.7 mm high: both errors at once, which a pitch error cannot give.
+  Suspects: the mount's origin at the housing's front face while the colour
+  lens's optical centre sits behind the glass (move the origin about 10 mm
+  back along the optical axis), or a depth bias at 0.5 m. The depth image
+  agrees with the estimate (the cube's top 40 mm above the mat), so it is not
+  the estimator's fit.
+* **Sideways, the arm:** the estimate is 2 mm off (30 vs 28 mm right), but the
+  jaws stopped about 21 mm right, about 9 mm left of where they were sent:
+  about 0.8-1 deg at 0.6 m, so joint1 or joint5's zero (both squared by eye)
+  is still off.
+* **Next:** square joint1 and joint5 more precisely (the gripper against the
+  mat's grid), move the mount's origin back about 10 mm (or a hand-eye
+  calibration over several poses, which separates mount from joints), then
+  the hover again. The real printer stands about 0.8 m in front of the arm
+  (depth: its front 0.79-0.83 m out, 0.16 m right to 0.18 m left) but the
+  cell still has it moved away (`printer_away`): the planner does not see it.
 
 ### 7f. The real cycle with perception
 
