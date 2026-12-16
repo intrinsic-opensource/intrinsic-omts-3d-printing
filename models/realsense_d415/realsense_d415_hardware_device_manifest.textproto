@@ -1,0 +1,42 @@
+# proto-file: intrinsic/assets/hardware_devices/proto/v1/hardware_device_manifest.proto
+# proto-message: intrinsic_proto.hardware_devices.v1.HardwareDeviceManifest
+
+metadata {
+  id {
+    package: "ai.omts"
+    name: "realsense_d415"
+  }
+  vendor {
+    display_name: "OMTS"
+  }
+  documentation {
+    description: "An Intel RealSense D415, through the flowstate_realsense adapter."
+  }
+  display_name: "realsense_d415"
+  asset_tags: ASSET_TAG_CAMERA
+}
+graph {
+  nodes {
+    key: "scene_object"
+    value {
+      asset: "ai.omts.realsense_d415_scene_object"
+    }
+  }
+  nodes {
+    key: "service"
+    value {
+      asset: "ai.intrinsic.ros_camera_service"
+    }
+  }
+  nodes {
+    key: "config"
+    value {
+      asset: "ai.omts.realsense_d415_data"
+    }
+  }
+  edges {
+    source: "config"
+    target: "service"
+    configures {}
+  }
+}

@@ -1,0 +1,139 @@
+# omts_app config for the reBot cell with the 40 mm cube as the target
+# (//:rebot_solution --//models/printer:layout=cube40,
+# configs/rebot/cube40.updates.pbtxt): the cube lies on the ground in front of
+# the robot and the printer stands behind it, out of reach. One cycle finds the
+# cube from `view` with the simulated wrist camera, as for the printed part,
+# picks it from the ground and releases it at outfeed spot 0 (the outfeed
+# section below).
+#
+# The same as app_config.yaml except for these keys, which tests/unit/
+# test_cube40_config.py enforces: vision.pose_estimator_id,
+# vision.scene_object_id, vision.min_safe_z, cycle.workpiece_id and
+# cycle.workpiece_support_objects; and there is no `door` section (the printer's
+# door is not opened here). YAML has no includes: when you change a value in
+# app_config.yaml, change it here too, or the test fails.
+#
+# The comments below are for the cube cell; where a key only matters for the
+# printed-part cell they say so.
+
+cell_name: "rebot"
+
+robot:
+  arm_part_name: "rebot"
+  tool_object_name: "gripper"
+  tool_frame_name: "tool_frame"
+  # No enclosure: the printer is not a machine the arm reaches into, so the
+  # planner checks it against the whole arm and gripper on every move. The cube
+  # rests on the ground, declared under cycle.workpiece_support_objects.
+  enclosure_object_name: null
+  # No force-torque sensor: touchdowns become linear moves to the grasp and
+  # place poses.
+  force_sensing: false
+
+gripper:
+  type: "pinch"
+  resource_name: "gripper"
+
+vision:
+  camera_name: "orbbec_camera"
+  perception_service_name: "nvidia_pose_estimator_service"
+  # Registered with the prompt "object on a table" at confidence_threshold 0.25
+  # (`registration` below): SAM 3 proposes the object-like regions and the
+  # estimator returns them best mesh fit first, so the vision adapter's first
+  # estimate is the cube, whatever it is called. The id is the one
+  # `configure_cell` and targets.yaml use for this part, so a registration made
+  # for the graspability trials is reused.
+  pose_estimator_id: "ai.intrinsic.test_cuboid_40x40x40_object_on_a_table"
+  scene_object_id: "ai.intrinsic.test_cuboid_40x40x40"
+  sensor_ids: [1, 4]
+  min_num_instances: 1
+  infeed_mode: "perception"
+  # The cube rests on the ground, its centre 20 mm above it; the grasp frame
+  # stays at least 10 mm above the ground, 10 mm under the cube's centre.
+  min_safe_z: 0.01
+  # The grasp frames come from the ai.omts.plan_cuboid_grasp skill rather than
+  # a PythonScript in the executive (`script`); both give the same frames.
+  frame_calculator: "skill"
+  # The tree first registers the estimator, once, before the cycles and before
+  # the arm moves, with the ai.omts.register_pose_estimator skill, which does
+  # nothing if it is already registered. A deploy removes the registration (about a minute to redo), so
+  # this replaces registering by hand after every deploy. Registering again
+  # under an existing id keeps the old settings (research/REBOT_OMTS_APP.md):
+  # to change one of these, change pose_estimator_id too.
+  registration:
+    train_service_name: "train_service"
+    text_prompt: "object on a table"
+    confidence_threshold: 0.25
+    visibility_threshold: 0.15
+    refinement_iters: 5
+
+frames:
+  parent_object: "root"
+  view_frame: "view"
+  pregrasp_frame: "pre_grasp"
+  grasp_frame: "grasp"
+  # A, on the ground behind the robot (configs/rebot/scene.updates.pbtxt). The
+  # load and unload subtrees that use these three frames do not run with an
+  # `outfeed` section; the loader still requires them.
+  machine_approach_frame: "machine_approach"
+  preplace_vise_frame: "pre_place_vise"
+  place_vise_frame: "place_vise"
+  # Only used by the load and unload subtrees, which do not run with an
+  # `outfeed` section (see `outfeed.transit_frame` for the transit that does).
+  transit_frame: "view"
+
+grasp:
+  planner: "cuboid_center"
+  # Pitch the grasp 75 deg from vertical, as for the printed part (the reBot
+  # cannot reach straight down into the printer, research/HANDOFF.md step 3c),
+  # so the outfeed frames in scene.updates.pbtxt, which use the same tilt, still
+  # fit.
+  approach_tilt_degrees: 75.0
+  # The 40 x 40 mm part looks the same turned a quarter turn, so the grasp
+  # may take whichever pair of faces leans away from the robot.
+  yaw_symmetry_degrees: 90.0
+
+# The outfeed line (research/HANDOFF.md, section 5e): a cycle picks the cube and
+# releases it at a spot on the ground to the robot's right, then goes back to
+# view. The spot's frames are in scene.updates.pbtxt (outfeed_0_* raised 5 mm
+# for the cube in cube40.updates.pbtxt). Only the first spot is used. The arm
+# passes through `transit_frame` between view and a spot, both ways.
+outfeed:
+  spots:
+    - place_frame: "outfeed_0_place"
+      preplace_frame: "outfeed_0_preplace"
+      approach_frame: "outfeed_0_approach"
+  transit_frame: "outfeed_transit"
+
+cycle:
+  num_cycles: 1
+  workpiece_id: "test_cuboid_40x40x40"
+  # Pre-grasp distance back along the tilted approach.
+  approach_offset_z: 0.06
+  standoff_distance_meters: 0.03
+  # Lift after a touchdown; without force sensing the arm moves straight to the
+  # grasp pose, so there is no contact to lift from.
+  retract_distance_meters: 0.0
+  # Unused without force sensing (robot.force_sensing: false).
+  pick_touchdown_force_newtons: 5.0
+  load_seat_force_newtons: 5.0
+  unload_touchdown_force_newtons: 5.0
+  return_touchdown_force_newtons: 5.0
+  touchdown_timeout_seconds: 2.0
+  machining_timeout_seconds: 30.0
+  # Without force sensing, press the part along the approach onto its support
+  # (here the ground, at the outfeed spot) before opening: released even 1 mm
+  # above it, the part often rode out with a finger (step 3c). The press is
+  # along the tilted approach, so 6 mm at 75 deg presses about 1.5 mm down.
+  place_press_meters: 0.006
+  # The cube rests on the ground: exclude that contact, and only that, so the
+  # press and the part's own resting interpenetration are not collisions.
+  workpiece_support_objects: ["rebot_ground"]
+  # Not used with an `outfeed` section: the part is not returned to the bed.
+  # Kept equal to app_config.yaml (tests/unit/test_cube40_config.py).
+  return_shift:
+    center_x: 0.56
+    center_y: 0.0
+    bounds_x: 0.04
+    bounds_y: 0.02
+    bounds_rz_degrees: 10.0

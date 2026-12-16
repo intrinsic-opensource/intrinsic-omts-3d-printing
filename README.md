@@ -35,6 +35,7 @@ The solution and app configuration are chosen per cell:
 | Cell | Deploy | Hardware | What runs |
 | :--- | :--- | :--- | :--- |
 | **`rebot`** | `//:rebot_solution` (simulation) | Seeed reBot Arm B601-RS, its pinch gripper, an Orbbec Gemini 335Le on the wrist, a Prusa Core One printer model | `omts_app` with [`configs/rebot/app_config.yaml`](configs/rebot/app_config.yaml): finds the printed part on the bed with the wrist camera, takes it to a drop-off and back, and returns it at a random offset. **Start here:** [`research/REBOT_OMTS_APP.md`](research/REBOT_OMTS_APP.md). |
+| `perception_check` | `//:perception_check_solution` (real mode, no arm) | An Orbbec Gemini 335Le or an Intel RealSense D415 (`--//:camera`), the NVIDIA pose estimator, known test parts | Camera checks and pose estimates of real parts through the cluster; no robot. See [`research/HANDOFF.md`](research/HANDOFF.md) 5h and [`research/tools/README.md`](research/tools/README.md). |
 | `omts` | `//:omts_solution` (default `--//:setup=omts`) | UR5e, Robotiq Hand-E, Orbbec Gemini 335Le, cell enclosure, and a 3D printer where upstream's CNC machine stood | The CNC enclosure and Schunk vise were removed from this cell. Its [`app_config.yaml`](configs/omts/app_config.yaml) still describes the CNC machine and vise frames and has not been updated for the printer. |
 | `lab_bb_01` | `//:omts_solution --//:setup=lab_bb_01` | UR3e, Robotiq Hand-E, Orbbec Gemini 335Le, CAW enclosure, no machine | `omts_app` with [`configs/lab_bb_01/app_config.yaml`](configs/lab_bb_01/app_config.yaml), as upstream. |
 
@@ -164,6 +165,10 @@ and model weights from this repository's GitHub Releases (configured in
 - `hand_e_gripper_cmd_skill.bundle.tar`: Prebuilt Robotiq Hand-E control skill.
 - `orbbec_gemini_driver.bundle.tar`: Prebuilt driver service of
   [`flowstate_orbbec`](https://github.com/intrinsic-ai/intrinsic-ros-camera-drivers/tree/main/flowstate_orbbec).
+- The RealSense driver (`ai.omts.realsense_driver`) is not downloaded: it is a
+  local build ([`services/realsense_driver/`](services/realsense_driver/README.md)),
+  used only with `--//:camera=realsense --//:realsense_driver
+  --repo_env=REALSENSE_DRIVER_BUNDLE=<absolute path of the bundle>`.
 - `moveit_plan_grasp_skill.bundle.tar`: Prebuilt MoveIt grasp planning skill
   (`ai.intrinsic.moveit_plan_grasp_skill`). It is installed into every solution
   so that `--grasp_planner=moveit` works without sideloading, but it only

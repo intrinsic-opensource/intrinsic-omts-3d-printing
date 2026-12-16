@@ -18,6 +18,11 @@ filegroup(
 
 # layout=default: the printer where the committed cell has it. layout=door_test:
 # the printer 21 cm further from the robot (d 0.80), for the door tests.
+# layout=cube40: the printer behind the robot and the real 40 mm cube
+# (ai.intrinsic.test_cuboid_40x40x40) as the target
+# (configs/rebot/cube40.updates.pbtxt, run with app_config_cube40.yaml). The
+# layouts are values of one flag, so they cannot be combined: each places the
+# printer, and a second layout file would silently override the first.
 # layout and door only select world updates of //:rebot_solution; they have no
 # effect in //:omts_solution.
 string_flag(
@@ -26,12 +31,18 @@ string_flag(
     values = [
         "default",
         "door_test",
+        "cube40",
     ],
 )
 
 config_setting(
     name = "layout_door_test",
     flag_values = {":layout": "door_test"},
+)
+
+config_setting(
+    name = "layout_cube40",
+    flag_values = {":layout": "cube40"},
 )
 
 string_flag(

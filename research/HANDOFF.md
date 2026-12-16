@@ -2248,6 +2248,85 @@ opposite sign), now follows the real arm's conventions and moves through its
 named poses in simulation. Plan, steps and
 open questions: [`REAL_ARM_HANDOFF.md`](REAL_ARM_HANDOFF.md).
 
+---
+
+## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-14)
+
+**Status: done on real hardware for estimates (repeatability only), simulation
+for the pick. Nothing here touches the arm or the printer.**
+
+What exists (flags default to the Orbbec cell; `omts`, `lab_bb_01` and the
+default reBot cell are unchanged):
+
+* `//:perception_check_solution`: a camera, the NVIDIA pose estimator, the
+  train service and known parts (four generated boxes in `models/perception_box/`,
+  the 40 mm cube `ai.intrinsic.test_cuboid_40x40x40` and the test Benchy). No arm.
+  `--//:camera=orbbec|realsense` picks the camera (the estimator's sensor ids
+  follow it). The estimator's models are opt-in (`--//:perception_models`).
+* The camera: `models/realsense_d415/` (scene object, hardware device, config;
+  the colour optical frame is the origin; sensors 1 colour, 2 depth aligned to
+  colour, 3 and 4 infrared). `configs/perception_check/realsense_device_config.textproto`
+  holds the serial of the developer's D415: replace it with yours.
+* The driver as a cluster service: `services/realsense_driver/` (see its README:
+  what is built, the four patches, the pinned sources, the licences, the privileges
+  it asks for). `--//:realsense_driver` (needs `--//:camera=realsense`; the
+  combination with the Orbbec fails at analysis) adds the locally built bundle
+  `ai.omts.realsense_driver`, from `--repo_env=REALSENSE_DRIVER_BUNDLE=<absolute path>`.
+  Without the bundle only builds that use it fail.
+* Tools (`research/tools/README.md`, "Camera tools"): `capture_camera`,
+  `calibrate_scene` (camera height, pitch, roll and heading from a table and a
+  wall in one depth image; refuses bad scenes), `calibration_to_scene` (the
+  numbers for a scene update), `register_box` (one estimator per object) and
+  `estimate_box`.
+* The cube in the cell: `--//models/printer:layout=cube40` loads
+  `configs/rebot/cube40.updates.pbtxt` (last, after the door files) and the
+  printer moves behind the robot; `omts_app --config=configs/rebot/app_config_cube40.yaml`
+  picks the cube and releases it on outfeed spot 0 (`research/REBOT_OMTS_APP.md`).
+  The cube's pose is the real offset from the real camera copied by hand, not a
+  hand-eye calibration; the camera pose in the sim was chosen for reach.
+
+Measurements (D415, 1280 x 720, driver depth filters off; estimator SAM 3 prompt
+"object on a table", confidence 0.25; repeatability only: there was no ruler or
+protractor, so accuracy in mm and degrees is NOT measured):
+
+| Part | Camera distance | Estimates | Centre spread | Rotation spread |
+| :--- | :--- | :--- | :--- | :--- |
+| Box 140 x 90 x 50 mm, flat | 0.47 m | 10 | about 1 mm | heading 0.6 deg |
+| Cube 40 mm | 0.58 m | 6 | 0.3 mm along the view | 0.7 deg largest pair |
+| Cube 25 mm | 0.58 m | 7 | 1.4 mm along the view | 3.9 deg largest pair; tilt from vertical 0.6 to 3.9 deg |
+| Benchy (low-poly mesh) | about 0.5 m | 5 | about 1 mm | 1.6 deg; upright |
+
+The "spread" of the cubes is the range along the view axis only. Height of the
+40 mm cube's centre above the table (20 mm expected): 18.1 mm in the first
+session and 19.3 mm in the session run with the driver as a service (the
+cube had been moved in between). In the sim demo the estimate put the grasp frame
+within 0.2 mm of where the cube was placed (sim against sim, not accuracy).
+
+Findings:
+
+* **Keep parts at least 0.5 m from the camera at 1280 x 720.** The stereo depth
+  measures nothing closer than f x B / 126 px = 895.7 px x 55 mm / 126 = 0.391 m,
+  and coverage falls off before that (on the table about 80% at 0.50 m, 60 to 65%
+  at 0.40 to 0.44 m, 33% at 0.38 to 0.40 m). On the cubes at 0.40 to 0.44 m only
+  3 to 30% of the pixels had depth and the estimates drifted (17 and 54 mm ranges
+  along the view; the 25 mm cube 4 to 10 deg off vertical). At 0.58 m the coverage
+  was 97 to 100%. A closer view (the wrist camera) needs depth at 848 x 480
+  (limit not measured: about 0.26 to 0.31 m by calculation), a disparity shift
+  (unchecked through the adapter) or a D405.
+* The 25 mm cube is marginal even at 0.58 m; do not treat it as validated.
+* The 40 mm cube's steady 2 deg tilt may be the calibration (the wall and table
+  planes were 88.9 deg apart) or the cube; unresolved. Yaw accuracy against a
+  protractor is unmeasured.
+* The platform sends the old rmw_zenoh attachment format; Lyrical's 0.10.6
+  reads only the new one, so the driver patches it (`services/realsense_driver`).
+  The cluster admitted the privileged pod with the `/dev/bus/usb` hostPath.
+* A deploy removes registered estimators: run `register_box` after each deploy.
+
+Open / not done: mounting the D415 on the arm and calibrating it to the robot;
+the Jetson (arm64) build is configured but not build-tested; publishing the
+driver bundle (a local build, not published); accuracy against a ruler and
+protractor; a depth pipeline check at 848 x 480.
+
 ## 6. Findings
 
 ### 6.1 reBot top-down reach (checked offline, 2026-10-20)

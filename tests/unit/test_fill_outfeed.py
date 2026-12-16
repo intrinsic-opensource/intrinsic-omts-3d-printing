@@ -45,6 +45,15 @@ class FillOutfeedTest(absltest.TestCase):
       mock.patch.object(fill_outfeed.deployments, "connect")
     )
     self.connect.return_value.is_simulated = True
+    # The live printer stands where cell_params.yaml says, unless a test moves
+    # it.
+    self.live_x = self.enter_context(
+      mock.patch.object(
+        fill_outfeed.configure_cell,
+        "live_printer_x",
+        return_value=fill_outfeed.cell.parameters()["printer_distance_m"],
+      )
+    )
     self.out = self.create_tempdir().full_path
 
   def _main(self, *argv):
@@ -186,6 +195,30 @@ class FillOutfeedTest(absltest.TestCase):
         fill_outfeed.DEFAULT_PARTS, library, 0, len(fill_outfeed.DEFAULT_PARTS)
       )
     )
+
+  def test_a_printer_at_another_distance_stops_before_anything_moves(self):
+    # The door-test layout's printer at 0.80 m, cube40's at -1.3 m.
+    for live in (0.80, -1.3):
+      self.live_x.return_value = live
+      stderr = mock.MagicMock()
+      with mock.patch.object(fill_outfeed.sys, "stderr", stderr):
+        self.assertEqual(self._main("--parts", "rebot_printed_part"), 2)
+      message = "".join(c.args[0] for c in stderr.write.call_args_list)
+      self.assertIn(f"the live printer is at x {live:.4f} m", message)
+      self.assertIn("--accept_printer_move", message)
+    self.configure.assert_not_called()
+    self.run_cycle.assert_not_called()
+
+  def test_accepting_the_move_goes_on(self):
+    self.live_x.return_value = 0.80
+    for flag in ("--accept_printer_move", "--force"):
+      self.configure.reset_mock()
+      self.assertEqual(self._main("--parts", "rebot_printed_part", flag), 0)
+      self.assertEqual(self.configure.call_count, 1)
+
+  def test_an_unreadable_printer_pose_only_warns(self):
+    self.live_x.return_value = None
+    self.assertEqual(self._main("--parts", "rebot_printed_part"), 0)
 
 
 if __name__ == "__main__":
