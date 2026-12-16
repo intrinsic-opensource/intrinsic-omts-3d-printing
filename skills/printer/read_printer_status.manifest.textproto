@@ -18,7 +18,7 @@
 id { package: "ai.omts" name: "read_printer_status" }
 display_name: "Read printer status"
 vendor { display_name: "OMTS" }
-documentation { description: "Reads fresh PrusaLink telemetry and returns an advisory unload decision. Never moves a robot." }
+documentation { description: "Reads fresh PrusaLink telemetry from the bound printer and returns an advisory unload decision. `connected` says whether the printer answered: when the service is up but the printer is unreachable, refuses the login or errors, the result is connected = false with decision PRINTER_UNREACHABLE (not a skill failure), so a loop can try the next printer. A service that is itself down, and bad observations, still fail the skill. Never moves a robot." }
 options {
   supports_cancellation: true
   python_config {

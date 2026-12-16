@@ -75,6 +75,12 @@ py_binary(
 )
 
 py_binary(
+    name = "door_angle",
+    srcs = ["door_angle.py"],
+    main = "door_angle.py",
+)
+
+py_binary(
     name = "cuboid_sweep",
     srcs = ["cuboid_sweep.py"],
     main = "cuboid_sweep.py",
@@ -104,7 +110,9 @@ py_library(
     deps = [
         ":a_frames_lib",
         ":cell",
+        ":cuboid_sweep",
         ":kin",
+        "//src/core:outfeed",
         "@ai_intrinsic_sdks_pip_deps//numpy",
     ],
 )
@@ -119,11 +127,26 @@ py_binary(
         ":cell_checks",
         ":part_trial_lib",
         "//skills/cell:configure_cell_py_pb2",
+        "//src/core:outfeed",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:worlds",
         "@intrinsic_apis//intrinsic/math/proto:point_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "fill_outfeed",
+    srcs = ["fill_outfeed.py"],
+    main = "fill_outfeed.py",
+    deps = [
+        ":cell",
+        ":cell_checks",
+        ":configure_cell",
+        "//src:omts_app",
+        "//src/core:config",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
 
@@ -171,5 +194,17 @@ py_binary(
         "@ai_intrinsic_sdks_pip_deps//pillow",
         "@ai_intrinsic_sdks_pip_deps//regex",
         "@foundationpose_perception_pipeline//:perception_pipeline",
+    ],
+)
+
+py_binary(
+    name = "gz_snapshot",
+    srcs = ["gz_snapshot.py"],
+    main = "gz_snapshot.py",
+    deps = [
+        "//skills/perception:aruco_pose",
+        "//src/core:door",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
     ],
 )

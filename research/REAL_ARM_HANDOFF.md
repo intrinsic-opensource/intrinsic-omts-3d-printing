@@ -8,7 +8,7 @@ through its named poses in simulation, and a real-mode build deploys the
 module on the realtime node, where it reports the missing CAN bus as a fault.
 Step 4 is done: the real arm enables under ICON, jogs cleanly and goes home;
 the wrist joints stop a few mrad short, so `move_robot` reports a settling miss
-(open, to fix before step 6). The cell plan stays in `HANDOFF.md` (section 5e points here).
+(open, to fix before step 6). The cell plan stays in `HANDOFF.md` (section 5g points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the

@@ -1,0 +1,286 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""The printer door's geometry and hinge angle (math only).
+
+theta is the door angle: 0 closed, 180 deg fully open. The SDF joint is
+q = pi - theta (closed = pi, open = 0); that convention lives only here.
+Past about 136 deg the model's pane runs into the frame's right wall
+(UNRESOLVED, see the door_hinge note in models/printer/3d_printer.sdf).
+Door-frame points are in door_link's frame at q = pi (door closed): x = 0 at
+the hinge, x < 0 toward the free edge, y out of the printer's front, z up.
+Printer-frame points are in the printer's base_link frame.
+"""
+
+import math
+
+Vec = tuple[float, float, float]
+Mat = tuple[Vec, Vec, Vec]
+
+# door_link's origin (the hinge axis, +Z) in the printer's base_link frame.
+HINGE_IN_PRINTER: Vec = (0.174, 0.205, 0.279)
+# Hinge joint limits, radians.
+Q_LOWER = 0.0
+Q_UPPER = 3.14159
+# The door handle is design G (models/printer/doorHandle/README.md: E
+# rev 5 plus an ArUco marker plate; sim numbers from its CAD), ONE
+# print: a rail threaded from above onto the stock handle's strip and held
+# by its shape (a cap on the strip's top end, a lip round its U-bend, two
+# spring-tongue pimples; no screws, nothing pierces the pane), two straight
+# arms parallel to the pane out to a straight vertical bar HANDLE_STANDOFF_M
+# beyond the pane's free edge (a plain '|]'), and a 100 x 100 x 1 mm plate on
+# the rail's front face that carries the door's ArUco marker (MARKERS). The
+# bar (the link crank_handle) turns freely about its own axis on the joint
+# crank_pivot (in the print, on a 10 mm core from arm to arm). The door hinge
+# is the fixed axis: the arms swing the bar on a circle about it, and because
+# the bar turns, the gripper holding it never has to twist. Being beyond the
+# free edge, the bar is not behind the pane, seen from the robot's base, at
+# any door angle (tested for the door-test layout).
+#
+# PULL ONLY: the robot only ever pulls the bar to open the door. It must
+# never push the bar towards the printer, press the closed door or close the
+# door with the arm (a 12 N push loads the pane's edge with about 77 N and
+# the stock flange's root with about 51 MPa; 30 N reaches the flange's
+# yield), and it must never lift the bar upward (the rail is held down only
+# by its weight and the pimples' friction, about 8..37 N, and would slide up
+# off the strip). The simulation cannot show either
+# (a push or a lift costs nothing there); the behavior tree
+# (src/behaviors/open_door.py) only swings the door open, level. The marker
+# plate is a fragile 1 mm flag: nothing may brush or lean on it (the open
+# gripper passes 17.7 mm from it at the grasp).
+PANE_EDGE_X = -0.354  # the pane's free edge, door frame
+# E was drawn on the real pane's outer face, y 0.005 (as the door mesh); the
+# simulation's pane collision has its outer face at OUTER_FACE_Y (0.0075).
+# The whole handle (collisions, meshes, bar) is moved by this offset so the
+# rail keeps its gap to the simulated pane: every E number in y below is
+# E's CAD value plus E_SIM_OFFSET_Y.
+E_DESIGN_PANE_FACE_Y = 0.005
+E_SIM_OFFSET_Y = 0.0025  # = OUTER_FACE_Y - E_DESIGN_PANE_FACE_Y
+# Bar axis beyond the free edge (x -0.454, from the CAD check of the sim
+# gripper's clearances).
+HANDLE_STANDOFF_M = 0.10
+HANDLE_PLANE_Y = 0.030 + E_SIM_OFFSET_Y  # bar axis, in front of the pane
+# Bar centre height (E's z 166.445 mm), the nominal grasp; E allows a grasp
+# anywhere within +-0.028 m of it along the bar.
+HANDLE_GRIP_Z = 0.166445
+HANDLE_BAR_LENGTH_M = 0.14089  # bar length along its axis
+# The bar is a straight rectangular prism (E2, 1 mm chamfers not modelled in
+# the collision), 0.040 m along crank_handle's x and 0.016 m along its y: in
+# the SDF its visual and collision are not turned (yaw 0, the 40 mm side
+# along the door's x at crank_pivot = 0). The fingers close across the
+# 0.016 m thickness when the 0.040 m side lies along the approach, which is
+# crank_pivot = HANDLE_BAR_REST_Q_RAD: the closed-door world updates start
+# the joint there (within 1 deg of the approach, KNOB_APPROACH_AZ_DEG). The
+# bar turns freely, so it also aligns itself when the fingers close.
+HANDLE_BAR_LONG_M = 0.040
+HANDLE_BAR_THIN_M = 0.016
+# The radial approach's angle about the bar axis in the door-test layout
+# with the bar at HANDLE_PLANE_Y (63.02 deg; E's CAD, without the y offset,
+# has 63.12).
+HANDLE_BAR_REST_Q_RAD = 1.0999
+# Bar end to arm: a 1.6 mm DIN 125 M8 thrust washer plus 0.2 mm play.
+HANDLE_GAP_M = 0.0018
+# The arms: 12 mm tall and 16 mm deep (y G's 22..38 mm: the bar's 16 mm
+# lies on the print bed with them), from their rounded end round the core
+# (HANDLE_ARM_X_END) into the rail. Their front face y 38 mm is the whole
+# gizmo's front face (the print's bed face).
+HANDLE_ARM_T_M = 0.012
+HANDLE_ARM_Y: tuple[float, float] = (
+  0.022 + E_SIM_OFFSET_Y,
+  0.038 + E_SIM_OFFSET_Y,
+)
+HANDLE_ARM_X_END = -0.462
+# Arm centre height above and below the bar centre (0.078245: arm faces at
+# z 0.0822..0.0942 and 0.23869..0.25069).
+HANDLE_ARM_DZ_M = HANDLE_BAR_LENGTH_M / 2 + HANDLE_GAP_M + HANDLE_ARM_T_M / 2
+# The rail (E1): its overall extent, x from its outboard end (the lip round
+# the stock handle's U-bend) to the felt pad's end, z from the bottom arm's
+# lower face to the top of the cap, HANDLE_CAP_M above the strip's top end
+# (the door mesh's top). Its collision follows its plan profile (build_E.json
+# block_profile) with four boxes: the block inboard of the 45 deg front face
+# (HANDLE_RAIL_SLOPE, outboard end to inboard end), a slab of
+# HANDLE_RAIL_SLOPE_T_M under that face, a filler under the slab, and the lip
+# (just outboard of the pane's edge). A single hull box
+# fills the empty triangle outboard of the 45 deg face, where the
+# open gripper's right finger reaches at the grasp; the planner rejected the
+# grasp with it. The block's flat underside stands HANDLE_BLOCK_PANE_GAP_M off
+# the pane's outer face (the felt pad bridges it).
+HANDLE_BLOCK_X: tuple[float, float] = (-0.3595, -0.279)
+HANDLE_BLOCK_Z: tuple[float, float] = (0.0822, 0.25069)
+HANDLE_BLOCK_PANE_GAP_M = 0.0015
+HANDLE_RAIL_SLOPE: tuple[tuple[float, float], tuple[float, float]] = (
+  (-0.35777, 0.00717 + E_SIM_OFFSET_Y),
+  (-0.32695, 0.038 + E_SIM_OFFSET_Y),
+)
+HANDLE_RAIL_SLOPE_T_M = 0.012
+HANDLE_LIP_X: tuple[float, float] = (-0.3595, -0.354)
+HANDLE_LIP_Y: tuple[float, float] = (
+  0.0034 + E_SIM_OFFSET_Y,
+  0.0065 + E_SIM_OFFSET_Y,
+)
+HANDLE_CAP_M = 0.0025
+# The open gripper body is +-40.7 mm tall, so the arms must clear it.
+GRIPPER_HALF_HEIGHT_M = 0.0407
+# The bar axis (centre of the pivot), door frame.
+CRANK_PIVOT_POS: Vec = (
+  PANE_EDGE_X - HANDLE_STANDOFF_M,
+  HANDLE_PLANE_Y,
+  HANDLE_GRIP_Z,
+)
+# The grip point is the bar centre. The tool goes GRIP_DEPTH_M past it so the
+# bar sits on the fingers' flat pads, not on their tips.
+KNOB_POS: Vec = CRANK_PIVOT_POS
+GRIP_DEPTH_M = 0.015
+# Fixed tool orientation: level, azimuth in the world frame, the fingers
+# closing horizontally across the bar. The behavior tree's generate_arc_frames
+# skill points the tool from the robot's base at the grip point instead (the
+# bar turns, so the wrist need not). The value is that radial azimuth at the
+# closed door in the door-test layout (printer at x 0.80, y -0.0064, yaw +90
+# deg; configs/rebot/printer_door_test.updates.pbtxt).
+KNOB_APPROACH_AZ_DEG = -27.0
+KNOB_APPROACH_PITCH_DEG = 0.0
+# Faces of the pane in the door frame (outer faces the robot).
+OUTER_FACE_Y = 0.0075
+# The marker plate (G.1): 1 mm thick, on the gizmo's front face, from the
+# rail's front corner towards the hinge, its top flush with the cap's top.
+# x, y, z extents in the door frame.
+MARKER_PLATE_X: tuple[float, float] = (-0.32695, -0.22695)
+MARKER_PLATE_Y: tuple[float, float] = (
+  0.037 + E_SIM_OFFSET_Y,
+  0.038 + E_SIM_OFFSET_Y,
+)
+MARKER_PLATE_Z: tuple[float, float] = (0.15069, 0.25069)
+# ArUco marker side (black square), meters. The plate dictates it: the
+# label is the marker plus a white quiet zone of MARKER_QUIET x the side on
+# each edge (setup_printer, make_markers), 0.0992 m for 0.074, and must fit
+# the 0.100 m plate (an 0.080 marker's label is 0.1072).
+MARKER_SIZE_M = 0.074
+MARKER_QUIET = 0.17
+# The label (paper and tape) on the plate's front face, meters.
+MARKER_LABEL_T_M = 0.0002
+
+# The marker frame in the door frame: origin on the face, OpenCV convention
+# (x right and y down in the image, z into the marker) seen from the viewer.
+_OUTER_ROT: Mat = ((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, -1.0, 0.0))
+# id -> (position in the door frame, rotation, columns = marker axes). The
+# marker is on the gizmo's plate, centred on it, upright
+# with the door closed; it moves with the door and is no longer on the
+# glass. It identifies the printer and gives the printer's pose as a whole.
+MARKERS: dict[int, tuple[Vec, Mat]] = {
+  1: (
+    (
+      (MARKER_PLATE_X[0] + MARKER_PLATE_X[1]) / 2,
+      MARKER_PLATE_Y[1] + MARKER_LABEL_T_M,
+      (MARKER_PLATE_Z[0] + MARKER_PLATE_Z[1]) / 2,
+    ),
+    _OUTER_ROT,
+  ),
+}
+# The bar's grasp point (KNOB_POS) from the marker's centre, door frame: the
+# CAD offset (to 0.01 mm), so the grasp can be computed
+# from the detected marker alone. A one-time per-printer calibration of it
+# is recommended for a real cell (not built).
+MARKER_TO_GRASP: Vec = tuple(KNOB_POS[i] - MARKERS[1][0][i] for i in range(3))
+
+
+def knob_tool_rotation_world(az_deg: float | None = None) -> Mat:
+  """Tool rotation (columns x, y, z = approach) in the world frame.
+
+  The approach is level, at azimuth az_deg (default: KNOB_APPROACH_AZ_DEG).
+  """
+  az = math.radians(KNOB_APPROACH_AZ_DEG if az_deg is None else az_deg)
+  pitch = math.radians(KNOB_APPROACH_PITCH_DEG)
+  z = (
+    math.cos(pitch) * math.cos(az),
+    math.cos(pitch) * math.sin(az),
+    -math.sin(pitch),
+  )
+  y = (z[1], -z[0], 0.0)  # z cross up, normalised
+  n = math.hypot(y[0], y[1])
+  y = (y[0] / n, y[1] / n, 0.0)
+  x = (
+    y[1] * z[2] - y[2] * z[1],
+    y[2] * z[0] - y[0] * z[2],
+    y[0] * z[1] - y[1] * z[0],
+  )
+  return tuple((x[i], y[i], z[i]) for i in range(3))
+
+
+def knob_in_printer(theta_deg: float) -> Vec:
+  """The handle bar's grip point (bar centre) in the printer frame at theta."""
+  return point_in_printer(KNOB_POS, theta_deg)
+
+
+def theta_to_q(theta_deg: float) -> float:
+  """Hinge joint position (rad) for a door angle (deg)."""
+  q = math.pi - math.radians(theta_deg)
+  if q < Q_LOWER - 1e-9 or q > Q_UPPER + 1e-4:
+    raise ValueError(f"theta {theta_deg} deg is outside 0..180")
+  return min(max(q, Q_LOWER), Q_UPPER)
+
+
+def q_to_theta(q: float) -> float:
+  """Door angle (deg) for a hinge joint position (rad)."""
+  return math.degrees(math.pi - q)
+
+
+def rot_z(angle: float) -> Mat:
+  c, s = math.cos(angle), math.sin(angle)
+  return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
+
+
+def _mat_vec(m: Mat, v: Vec) -> Vec:
+  return tuple(sum(m[i][j] * v[j] for j in range(3)) for i in range(3))
+
+
+def _mat_mat(a: Mat, b: Mat) -> Mat:
+  return tuple(
+    tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3))
+    for i in range(3)
+  )
+
+
+def point_in_printer(p_door: Vec, theta_deg: float) -> Vec:
+  """A door-frame point in the printer frame at door angle theta.
+
+  door_link turns by -theta about the hinge axis (yaw = q - pi).
+  """
+  r = _mat_vec(rot_z(-math.radians(theta_deg)), p_door)
+  return tuple(r[i] + HINGE_IN_PRINTER[i] for i in range(3))
+
+
+def frame_in_printer(
+  p_door: Vec, rot_door: Mat, theta_deg: float
+) -> tuple[Vec, Mat]:
+  """A door-frame pose in the printer frame at door angle theta."""
+  r = rot_z(-math.radians(theta_deg))
+  return point_in_printer(p_door, theta_deg), _mat_mat(r, rot_door)
+
+
+def marker_in_printer(marker_id: int, theta_deg: float) -> tuple[Vec, Mat]:
+  """Marker pose (OpenCV axes) in the printer frame at door angle theta."""
+  p, rot = MARKERS[marker_id]
+  return frame_in_printer(p, rot, theta_deg)
+
+
+def mat_to_rpy(m: Mat) -> Vec:
+  """SDF roll, pitch, yaw (x-y-z extrinsic) of a rotation matrix."""
+  pitch = math.asin(-max(-1.0, min(1.0, m[2][0])))
+  if abs(m[2][0]) < 1 - 1e-9:
+    roll = math.atan2(m[2][1], m[2][2])
+    yaw = math.atan2(m[1][0], m[0][0])
+  else:
+    roll = math.atan2(-m[1][2], m[1][1])
+    yaw = 0.0
+  return roll, pitch, yaw
