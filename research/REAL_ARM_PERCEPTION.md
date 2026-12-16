@@ -161,17 +161,30 @@ failure in 7f is perception's. Run it before 7f, with the cube on its spot.
 
 ## Measurements to collect
 
-* **The wrist mount offset** (in progress, 2026-12-16): the D415's front face
-  centre and facing direction relative to the gripper, with the arm at home
-  (gripper horizontal, pointing forward). The colour lens's offset from the
-  housing comes from the D415 model.
+* **The wrist mount offset** (done, 2026-12-16): in
+  `configs/rebot/real_arm/realsense_mount.updates.pbtxt`, measured with the arm
+  at home; the colour lens 34 mm from the front face's centre.
+* **Joint1's zero is not square with the base** (seen 2026-12-16): at home
+  (joint1 sensed 0.0006 rad) the arm does not point straight along the base's
+  forward edge. The angle is unmeasured. Until it is, a measurement taken "at
+  home, along the gripper's heading" (the wrist mount was one) is in the
+  arm's frame, not the base's, and a tape measure along the base's edges
+  disagrees with `root` by that angle: about 10 mm sideways per degree at the
+  cube's 0.6 m. Measure the angle (the gripper's heading against the base's
+  edge at home) before 7e's accuracy checks.
 * The cube's spot at B and its support's height (for 6d and 7c's check).
 
 ## Open
 
 * Hand-eye calibration, if the measured mount is not good enough (7e).
 * 848 x 480 depth through the adapter: untested.
-* The pose estimator's image on legion: the image sync was copying it on
-  2026-12-16; 7b depends on it.
+* Switching between `perception_check_solution` and the reBot cell's D415
+  build can deadlock the rollout: the old camera service holds the host ports
+  (17128/17129) the new one needs, and the old resource set is retired only
+  once the new camera is up. Delete the old camera's statefulset
+  (`kubectl delete statefulset -n app-resources rs-perception-camera`), then
+  the new camera's pod (2026-12-16).
+* The RealSense estimator config needed the service's dependencies
+  (`48afdb9`); with them, 7b's estimates repeat within 0.4 mm.
 * Accuracy of the estimates (not just repeatability) is unmeasured; 7d and 7e
   measure it in this cell.
