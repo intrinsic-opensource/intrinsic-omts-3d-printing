@@ -127,6 +127,24 @@ config_setting(
 # realsense_driver) matches nothing and fails analysis with this message.
 _REALSENSE_DRIVER_NEEDS_CAMERA = "--//:realsense_driver needs --//:camera=realsense: the driver serves a RealSense, which the default --//:camera=orbbec does not use. Use both flags, or neither."
 
+# rebot_solution's wrist camera: the real arm's D415 with its driver as a
+# service (research/REAL_ARM_PERCEPTION.md, step 7c), with
+#   --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver \
+#   --repo_env=REALSENSE_DRIVER_BUNDLE=<bundle .tar>
+# Any other use of the camera flags in rebot_solution fails analysis with
+# _REBOT_REALSENSE_NEEDS (the simulated cell has no D415, and the cell has no
+# host driver); without them it keeps the Orbbec.
+config_setting(
+    name = "rebot_real_realsense",
+    flag_values = {
+        ":rebot_hardware": "real",
+        ":camera": "realsense",
+        ":realsense_driver": "True",
+    },
+)
+
+_REBOT_REALSENSE_NEEDS = "rebot_solution carries the D415 only on the real arm, with its driver: --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver. Without the camera flags it keeps the Orbbec."
+
 # Whether rebot_solution also carries the test parts (models/test_cuboids,
 # models/test_cylinders, models/test_benchy, models/test_grid) for the
 # graspability trials
@@ -359,7 +377,6 @@ intrinsic_solution(
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
         "@intrinsic-core//intrinsic_control/intrinsic/icon/machines/common:generic_icon_mainloop_type",
         "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/service:motion_planner_service_asset",
-        "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service:ioc_train_service_asset",
         "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:nvidia_pose_estimator_service_asset",
         "//models/rebot_b601_rs",
@@ -372,8 +389,19 @@ intrinsic_solution(
         "//skills/perception:detect_aruco_markers_skill",
         "//skills/perception:register_pose_estimator_skill",
         ":flowstate_ros_bridge_asset",
-        ":orbbec_gemini_driver_asset",
-    ] + select({
+    ] + select(
+        {
+            ":rebot_real_realsense": [
+                "//models/realsense_d415:realsense_d415_hardware_device",
+                ":realsense_driver_asset",
+            ],
+            ":camera_orbbec_without_driver": [
+                "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
+                ":orbbec_gemini_driver_asset",
+            ],
+        },
+        no_match_error = _REBOT_REALSENSE_NEEDS,
+    ) + select({
         # The real arm's gripper is a part of the arm's ICON module, so the
         # cell takes only its geometry, and there is no simulator.
         ":rebot_hardware_real": [
@@ -421,15 +449,25 @@ intrinsic_solution(
         ":flowstate_ros_bridge",
         ":motion_planner_service",
         ":rebot_nvidia_pose_estimator_service",
-        ":orbbec_camera",
-        ":orbbec_gemini_driver",
         ":printer",
         ":rebot",
         ":rebot_icon",
         ":rebot_ground",
         ":rebot_printed_part",
         ":train_service",
-    ] + select({
+    ] + select(
+        {
+            ":rebot_real_realsense": [
+                ":rebot_realsense_camera",
+                ":realsense_driver_instance",
+            ],
+            ":camera_orbbec_without_driver": [
+                ":orbbec_camera",
+                ":orbbec_gemini_driver",
+            ],
+        },
+        no_match_error = _REBOT_REALSENSE_NEEDS,
+    ) + select({
         ":rebot_hardware_real": [":rebot_gripper_object"],
         "//conditions:default": [
             ":gazebo_simulator",
@@ -451,12 +489,18 @@ intrinsic_solution(
     }),
     object_world_updates = [
         "//configs:rebot/rebot.attachments.updates.pbtxt",
-        "//configs:rebot/orbbec_gemini.updates.pbtxt",
         "//configs:rebot/rebot_ground.updates.pbtxt",
         "//configs:rebot/printer.updates.pbtxt",
         "//configs:rebot/printed_part.updates.pbtxt",
         "//configs:rebot/scene.updates.pbtxt",
-    ] + select({
+    ] + select(
+        {
+            # The D415 at the mount measured on the real arm.
+            ":rebot_real_realsense": ["//configs:rebot/real_arm/realsense_mount.updates.pbtxt"],
+            ":camera_orbbec_without_driver": ["//configs:rebot/orbbec_gemini.updates.pbtxt"],
+        },
+        no_match_error = _REBOT_REALSENSE_NEEDS,
+    ) + select({
         # The real arm's A, moved clear of the bench's E-stop, and its home
         # off the shoulder's stop.
         ":rebot_hardware_real": [
@@ -529,7 +573,22 @@ intrinsic_asset_instance(
     name = "rebot_nvidia_pose_estimator_service",
     asset = "ai.intrinsic.nvidia_pose_estimator_service",
     instance_name = "nvidia_pose_estimator_service",
-    service_config = "//configs:rebot/nvidia_pose_estimator_config.textproto",
+    # The D415's sensor ids differ from the Orbbec's.
+    service_config = select({
+        ":rebot_real_realsense": "//configs:perception_check/nvidia_pose_estimator_config.textproto",
+        "//conditions:default": "//configs:rebot/nvidia_pose_estimator_config.textproto",
+    }),
+)
+
+# The real arm's wrist D415 (--//:rebot_hardware=real --//:camera=realsense
+# --//:realsense_driver), mounted by configs/rebot/real_arm/realsense_mount.
+# It is the camera perception_check_solution was checked with, so it shares
+# that device config (its serial).
+intrinsic_asset_instance(
+    name = "rebot_realsense_camera",
+    asset = "ai.omts.realsense_d415",
+    instance_name = "realsense_camera",
+    service_config = "//configs:perception_check/realsense_device_config.textproto",
 )
 
 intrinsic_asset_instance(

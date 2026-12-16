@@ -22,6 +22,7 @@ does not read them.
 | `rebot_real.cfg` | The composition the module runs: the four above, with the external-torque residual off (the reBot cell has no force-torque part) | written here, after strang's `site/b601_real_solo/b601_rs.cfg` |
 | `rebot_gripper_limits.updates.pbtxt` | The real build's gripper fingers' limits (each at −width/2, −53.2 mm to 0; speeds at 0.75 of the claw's system speed, as strang plans them), applied to `models/rebot_b601_rs_gripper`'s real SDF | generated, see below |
 | `named_configurations.updates.pbtxt` | The real build's `home` and `park_left` with joint2 at 0.05 instead of 0, off the shoulder's stop (about +0.021 after the offset): at 0 the motor pressed into it with about 4.6 N·m, at 0.05 it holds with about 0.8 N·m (2026-12-15) | written here |
+| `realsense_mount.updates.pbtxt` | The wrist D415's colour lens on the flange, measured on the real arm at home (2026-12-16); used with `--//:camera=realsense --//:realsense_driver` | measured, see its header |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
 
 The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`

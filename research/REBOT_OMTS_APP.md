@@ -292,6 +292,24 @@ Without the USB-CAN adapter the arm's module reports "CAN interface 'can0': No
 such device" and ICON stays down. Deploy the plain solution to go back to
 simulation.
 
+With the wrist D415 instead of the Orbbec (`research/REAL_ARM_PERCEPTION.md`,
+step 7c), its driver as a service (the bundle built as
+`services/realsense_driver/README.md` says), the test parts for the 40 mm
+cube's scene object, and the pose estimator's models:
+
+```bash
+bazel run -c opt --//:rebot_hardware=real \
+  --//:camera=realsense --//:realsense_driver --//:test_parts \
+  --//:perception_models \
+  --repo_env=REALSENSE_DRIVER_BUNDLE=$HOME/.cache/omts/realsense_driver/realsense_driver.bundle.tar \
+  --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=$HOME/intrinsic-models/nvidia_pose_estimator \
+  //:rebot_solution -- --address=127.0.0.1:17080
+```
+
+The camera is the `realsense_camera` instance (the camera tools take
+`--camera realsense_camera`). The camera flags work only with
+`--//:rebot_hardware=real`, both together; anything else fails analysis.
+
 ## Pick the measured 40 mm cube
 
 The `cube40` layout puts the real 40 mm cube in the cell at the pose the

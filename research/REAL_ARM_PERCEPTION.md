@@ -115,6 +115,14 @@ estimator on legion).
 *Demo:* with the arm at home, a capture from the deployed cell; the cube on a
 known spot, its estimated pose in `root` against a tape measure.
 
+*Built (2026-12-16):* `--//:rebot_hardware=real --//:camera=realsense
+--//:realsense_driver` swaps the Orbbec (device, driver, mount, estimator
+config) for the D415 as `realsense_camera`; other uses of the camera flags in
+`rebot_solution` fail analysis. The cube's scene object comes from
+`--//:test_parts`. Deploy command: `research/REBOT_OMTS_APP.md`, "Deploy for
+the real arm". `app_config_real.yaml`'s vision section still names the Orbbec;
+it is unused with `known_pose` and changes in 7f.
+
 ### 7d. A view pose
 
 * Find a pose that puts the camera 0.5 to 0.6 m from the cube at B, looking at
