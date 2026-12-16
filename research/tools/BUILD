@@ -295,3 +295,16 @@ py_binary(
         "@ai_intrinsic_sdks_pip_deps//numpy",
     ],
 )
+
+py_binary(
+    name = "view_scan",
+    srcs = ["view_scan.py"],
+    main = "view_scan.py",
+    deps = [
+        ":box_pose",
+        ":cell",
+        ":kin",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//scipy",
+    ],
+)

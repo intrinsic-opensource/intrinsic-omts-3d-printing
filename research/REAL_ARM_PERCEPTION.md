@@ -102,7 +102,7 @@ images; `register_box` and `estimate_box` give repeatable poses for the cube
 held in front of the camera at 0.5 to 0.6 m (this also exercises the pose
 estimator on legion).
 
-### 7c. The D415 in the real reBot build, no arm motion
+### 7c. The D415 in the real reBot build, no arm motion — done 2026-12-16
 
 * `rebot_solution` with `--//:rebot_hardware=real` carries the D415 (scene
   object, hardware device, driver service) instead of the Orbbec; sim keeps
@@ -123,6 +123,15 @@ config) for the D415 as `realsense_camera`; other uses of the camera flags in
 the real arm". `app_config_real.yaml`'s vision section still names the Orbbec;
 it is unused with `known_pose` and changes in 7f.
 
+*Done (2026-12-16):* deployed (`ef5e6d2`); with the arm at home, a white 40 mm
+cube on the table estimated five times within 0.8 mm, at 637 mm forward, 3 mm
+right, its centre 12 mm above the base's zero (the table is about 8 mm below
+it, so 20 mm above the table, as a 40 mm cube's centre is); the tape confirmed
+the position. A black cube estimated as well (573 mm forward, 3 mm left, 12 mm
+up). With the measured mount, no hand-eye calibration so far. `estimate_box`
+needed a fix for a camera off root (`815a74d`): the estimator returns the
+pose in the camera's frame, and the skill writes it as if in root.
+
 ### 7d. A view pose
 
 * Find a pose that puts the camera 0.5 to 0.6 m from the cube at B, looking at
@@ -133,6 +142,21 @@ it is unused with `known_pose` and changes in 7f.
 *Demo:* the arm moves to `view`; a capture shows the whole cube with full
 depth coverage; the estimated pose in `root` against a tape measure, within
 a few mm.
+
+*Done in part (2026-12-16):* `research/tools/view_scan` finds view poses
+offline (IK with joint margins; `--straight` keeps joints 1, 5 and 6 at 0).
+`configs/rebot/real_arm/view.updates.pbtxt` is the straight view, 0.5 m, 40
+deg down. The arm reached both views. A black 40 mm cube on the table (not at
+B) estimated within 1.5 mm across 3 runs, 633 mm forward, 61 mm right; the
+tape says 628 and 65. The height is off: from the first view (base turned
+0.41 rad, joint5 turned back) 18 mm too high, from the straight view 10 mm;
+at home it was right. So the camera's pose in root depends on the arm's
+posture by about 10 mm here, beyond the mount. Suspects: compliance or play
+the joint sensors do not see (the arm flexes a few degrees when pushed; if
+the sensed angles follow, the world sees it and it is not the cause), or
+small zero offsets in the pitch joints. 7e's hand-eye calibration over
+several postures, or a check of the pushed joints' sensed angles, tells them
+apart.
 
 ### 7e. The estimate against the arm
 

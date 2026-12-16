@@ -495,8 +495,12 @@ intrinsic_solution(
         "//configs:rebot/scene.updates.pbtxt",
     ] + select(
         {
-            # The D415 at the mount measured on the real arm.
-            ":rebot_real_realsense": ["//configs:rebot/real_arm/realsense_mount.updates.pbtxt"],
+            # The D415 at the mount measured on the real arm, and the view
+            # computed for it.
+            ":rebot_real_realsense": [
+                "//configs:rebot/real_arm/realsense_mount.updates.pbtxt",
+                "//configs:rebot/real_arm/view.updates.pbtxt",
+            ],
             ":camera_orbbec_without_driver": ["//configs:rebot/orbbec_gemini.updates.pbtxt"],
         },
         no_match_error = _REBOT_REALSENSE_NEEDS,

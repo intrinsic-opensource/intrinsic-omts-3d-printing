@@ -1,0 +1,30 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+#
+# view, the tool pose from which the real arm's wrist D415 sees the part at B
+# (research/REAL_ARM_PERCEPTION.md, step 7d). Applied after
+# configs/rebot/scene.updates.pbtxt in the real D415 build only
+# (--//:rebot_hardware=real --//:camera=realsense --//:realsense_driver), with
+# the mount it is computed for (realsense_mount.updates.pbtxt); the sim cell
+# keeps its view into the printer.
+#
+# From research/tools/view_scan --straight --distance 0.5 --elevation 40: the
+# colour lens 0.50 m from B's part centre (0.560, 0, 0.158) along the x-z line,
+# 40 deg below horizontal, looking straight ahead; joints 1, 5 and 6 at 0 and
+# the three pitch joints at (0.544, 0.987, -0.668), 0.59 rad from the limits.
+# The lens is 34 mm left of the tool axis, so B is that far right of the
+# image's centre. The first view (the lens on B's line, the base turned
+# 0.41 rad and joint5 turned back) put a cube on the table 18 mm too high in
+# root, this one 10 mm (2026-12-16; position within 5 mm of the tape in both):
+# the twist added about 8 mm. 0.50 m is past the D415's 0.39 m minimum depth
+# at 1280 x 720.
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { frame { object_name: "root" frame_name: "view" } } }
+    a_t_b {
+      position { x: 0.2753 y: 0.0 z: 0.3661 }
+      orientation { x: 0.781874 y: 0.0 z: 0.623436 w: 0.0 }
+    }
+  }
+}
