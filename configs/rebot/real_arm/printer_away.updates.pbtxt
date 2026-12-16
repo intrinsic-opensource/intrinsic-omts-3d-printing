@@ -1,0 +1,19 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+#
+# The real cell has no printer yet (2026-12-16): the printer stands 1.3 m
+# behind the robot, past joint1's reach, as in configs/rebot/cube40.updates.pbtxt
+# (real build only; applied after printer.updates.pbtxt and the door files).
+# The printed part stays at B (printed_part.updates.pbtxt places it in root,
+# not on the printer), where the real part stands on its support.
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "printer" } } }
+    node_to_update { by_name { object { object_name: "printer" } } }
+    a_t_b {
+      position { x: -1.3 y: 0.0 z: 0.0 }
+      orientation { x: 0.0 y: 0.0 z: 0.707107 w: 0.707107 }
+    }
+  }
+}

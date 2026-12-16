@@ -410,6 +410,8 @@ intrinsic_solution(
             "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:move_gripper_joints_skill",
             # The open, from ICON's setpoint (IconJawsGripper).
             "//skills/gripper:open_icon_jaws_skill",
+            # The wall beside the real cell.
+            "//models/cell_wall",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
@@ -468,7 +470,10 @@ intrinsic_solution(
         },
         no_match_error = _REBOT_REALSENSE_NEEDS,
     ) + select({
-        ":rebot_hardware_real": [":rebot_gripper_object"],
+        ":rebot_hardware_real": [
+            ":rebot_gripper_object",
+            ":cell_wall",
+        ],
         "//conditions:default": [
             ":gazebo_simulator",
             ":rebot_gripper",
@@ -520,6 +525,14 @@ intrinsic_solution(
         "//models/printer:door_closed": ["//configs:rebot/printer_door_closed.updates.pbtxt"],
     }) + select({
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
+        "//conditions:default": [],
+    }) + select({
+        # The real cell: no printer yet (moved out of reach, after the door
+        # and layout files above), and its wall.
+        ":rebot_hardware_real": [
+            "//configs:rebot/real_arm/printer_away.updates.pbtxt",
+            "//configs:rebot/real_arm/wall.updates.pbtxt",
+        ],
         "//conditions:default": [],
     }) + select({
         # Last on purpose: it overrides the printer and part poses of the
@@ -588,6 +601,13 @@ intrinsic_asset_instance(
 # --//:realsense_driver), mounted by configs/rebot/real_arm/realsense_mount.
 # It is the camera perception_check_solution was checked with, so it shares
 # that device config (its serial).
+# A wall beside the real reBot cell (configs/rebot/real_arm/wall.updates.pbtxt).
+intrinsic_asset_instance(
+    name = "cell_wall",
+    asset = "ai.omts.cell_wall",
+    instance_name = "cell_wall",
+)
+
 intrinsic_asset_instance(
     name = "rebot_realsense_camera",
     asset = "ai.omts.realsense_d415",

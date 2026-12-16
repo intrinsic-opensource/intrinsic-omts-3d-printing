@@ -1,0 +1,18 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+#
+# The real cell's wall, 0.40 m to the right of the reBot's base (its face on
+# y = -0.40, facing the robot), from x -1 to 1 m and 1 m tall
+# (models/cell_wall; real build only). The distance is the user's
+# (2026-12-16); the length and height are assumed, to cover the cell.
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "cell_wall" } } }
+    node_to_update { by_name { object { object_name: "cell_wall" } } }
+    a_t_b {
+      position { x: 0.0 y: -0.40 z: 0.0 }
+      orientation { x: 0.0 y: 0.0 z: 0.0 w: 1.0 }
+    }
+  }
+}

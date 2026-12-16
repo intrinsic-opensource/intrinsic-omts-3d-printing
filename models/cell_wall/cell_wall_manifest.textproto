@@ -1,0 +1,16 @@
+# proto-file: intrinsic/assets/scene_objects/proto/scene_object_manifest.proto
+# proto-message: intrinsic_proto.scene_objects.SceneObjectManifest
+
+metadata {
+  id {
+    name: "cell_wall"
+    package: "ai.omts"
+  }
+  vendor {
+    display_name: "OMTS (intrinsic-omts-3d-printing)"
+  }
+  display_name: "Cell wall"
+  documentation {
+    description: "A plain 2 m x 1 m wall (5 cm thick) beside the real reBot cell, an obstacle for the motion planner."
+  }
+}
