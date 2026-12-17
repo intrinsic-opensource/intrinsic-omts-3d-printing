@@ -157,9 +157,11 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument(
     "--accept_printer_move",
     action="store_true",
-    help="go on although the live printer is not at cell_params.yaml's "
+    help="go on although the live printer is in another layout (attached to "
+    "rebot_ground: door test, cube40) and not at cell_params.yaml's "
     "printer_distance_m: every part's configure_cell --apply would move the "
-    "printer, `view` and the outfeed frames by the difference",
+    "printer, `view` and the outfeed frames by the difference. A printer of "
+    "the default layout elsewhere is moved with a warning only",
   )
   parser.add_argument(
     "--skip_checks",
@@ -183,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
 
   # Every part's configure_cell --apply sets the printer to cell_params.yaml's
   # distance, and moves `view` and the outfeed frames with it. If the live
-  # printer stands elsewhere (door-test or cube40 layout), stop before the
-  # first part instead of after the arm has moved.
+  # printer is in another layout (door test or cube40), stop before the first
+  # part instead of after the arm has moved; a printer of the default layout
+  # elsewhere is only warned about, and moved.
   if not configure_cell.check_live_printer(
     solution,
     cell.parameters()["printer_distance_m"],

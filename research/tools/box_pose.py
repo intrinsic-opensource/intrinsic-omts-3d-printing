@@ -85,6 +85,35 @@ def angle_between_deg(a: np.ndarray, b: np.ndarray) -> float:
   return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
 
 
+def rotation_z(degrees: float) -> np.ndarray:
+  """The rotation matrix of `degrees` about z."""
+  c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+  return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def nearest_symmetric(
+  rotation: np.ndarray, reference: np.ndarray, symmetry: int = 1
+) -> np.ndarray:
+  """Of the `symmetry` equivalent copies of `rotation` (turned about the
+  object's own z by k 360 / symmetry), the one nearest `reference`. A pose
+  estimator may return any copy for a symmetric object (a cube at 47.6 and
+  -42.1 deg is the same cube)."""
+  if symmetry < 1:
+    raise ValueError("symmetry must be at least 1")
+  copies = [
+    rotation @ rotation_z(k * 360.0 / symmetry) for k in range(symmetry)
+  ]
+  return min(copies, key=lambda c: angle_between_deg(reference, c))
+
+
+def symmetric_angle_deg(
+  a: np.ndarray, b: np.ndarray, symmetry: int = 1
+) -> float:
+  """The angle between rotations a and b, up to the object's symmetry about its
+  z: the smallest over b's equivalent copies."""
+  return angle_between_deg(a, nearest_symmetric(b, a, symmetry))
+
+
 def mean_rotation(rotations: list[np.ndarray]) -> np.ndarray:
   """The chordal mean of rotation matrices (projection of their sum)."""
   u, _, vt = np.linalg.svd(np.sum(rotations, axis=0))
@@ -101,19 +130,26 @@ def circular_stats_deg(angles_deg, period_deg: float = 360.0):
 
 
 def pose_statistics(
-  rotations: list[np.ndarray], translations: list[np.ndarray]
+  rotations: list[np.ndarray],
+  translations: list[np.ndarray],
+  symmetry: int = 1,
 ) -> dict:
   """Mean and spread of repeated estimates of the same pose: the mean
   translation, the per-axis standard deviation and range (metres), the mean
-  rotation, and the largest rotation between any two estimates (degrees)."""
+  rotation, and the largest rotation between any two estimates (degrees).
+
+  `symmetry` is the object's rotational symmetry about its z: each estimate is
+  first turned to its copy nearest the first estimate (nearest_symmetric), so
+  that the mean and the largest rotation are not those of different copies."""
   if not rotations or len(rotations) != len(translations):
     raise ValueError(
       "need at least one pose, and as many rotations as positions"
     )
+  rotations = [nearest_symmetric(r, rotations[0], symmetry) for r in rotations]
   t = np.asarray(translations, float)
   largest = max(
     (
-      angle_between_deg(a, b)
+      symmetric_angle_deg(a, b, symmetry)
       for i, a in enumerate(rotations)
       for b in rotations[i + 1 :]
     ),

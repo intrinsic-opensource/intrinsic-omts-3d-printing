@@ -72,6 +72,12 @@ def write_intrinsics(
 def read_intrinsics(path: Path) -> tuple[np.ndarray, int, int, str]:
   """(K, width, height, source) from a file `write_intrinsics` made."""
   data = json.loads(path.read_text())
+  missing = [key for key in ("k", "width", "height") if key not in data]
+  if missing:
+    raise ValueError(
+      f"{path}: no {', '.join(repr(m) for m in missing)}: not an intrinsics "
+      "file that capture_camera wrote (it needs k, width and height)"
+    )
   k = np.asarray(data["k"], float)
   if k.shape != (3, 3):
     raise ValueError(f"{path}: 'k' must be a 3 x 3 matrix, got {k.shape}")
@@ -113,6 +119,20 @@ def split_asset_id(asset_id: str) -> tuple[str, str]:
   if not package or not name:
     raise ValueError(f"{asset_id!r} is not a package.name asset id")
   return package, name
+
+
+def estimator_asset_id(
+  estimator: str, flag: str = "--estimator", package: str = "ai.omts"
+) -> tuple[str, str]:
+  """(package, name) of a pose estimator id given on the command line. A bare
+  name (no package) is refused with the fully qualified form to use instead:
+  register_box registers estimators in `package`."""
+  if "." not in estimator:
+    raise ValueError(
+      f"{flag} {estimator} has no package: give the fully qualified id, "
+      f"e.g. {flag} {package}.{estimator}"
+    )
+  return split_asset_id(estimator)
 
 
 def estimator_id_for(scene_object: str, package: str = "ai.omts") -> str:

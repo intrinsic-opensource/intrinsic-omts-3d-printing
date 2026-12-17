@@ -41,7 +41,9 @@ modulo 90: pass `--symmetry 4` (a box with unequal sides: 2) to get it modulo
 
 With --repeats N it captures and estimates N times and prints the mean, the
 standard deviation and range of each position axis, the largest rotation
-between any two estimates, and the spread of the heading. --json writes the mean
+between any two estimates (up to --symmetry: each repeat is first turned to
+its symmetric copy nearest the first, as is the mean rotation), and the spread
+of the heading. --json writes the mean
 pose, every repeat and the statistics.
 
   bazel run //research/tools:estimate_box -- --repeats 10 \\
@@ -127,9 +129,11 @@ def summarise(
   symmetry: int,
 ) -> dict:
   """Statistics of repeated (rotation, translation) estimates in the camera
-  frame: pose_statistics, plus the spread of the heading and tilt (table
-  frame) or of the camera-frame azimuth."""
-  stats = box_pose.pose_statistics([r for r, _ in poses], [t for _, t in poses])
+  frame: pose_statistics (up to `symmetry`), plus the spread of the heading and
+  tilt (table frame) or of the camera-frame azimuth."""
+  stats = box_pose.pose_statistics(
+    [r for r, _ in poses], [t for _, t in poses], symmetry
+  )
   if table is None:
     angles = [box_pose.camera_axis_azimuth_deg(r) for r, _ in poses]
     stats["camera_azimuth_deg"] = dict(
@@ -198,8 +202,9 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument(
     "--estimator",
     default=None,
-    help="pose estimator id (default: the one register_box registers for "
-    "--scene_object: ai.omts.<name>_estimator)",
+    help="pose estimator id, fully qualified (package.name; default: the "
+    "one register_box registers for --scene_object: "
+    "ai.omts.<name>_estimator)",
   )
   parser.add_argument(
     "--object", default="perception_box", help="world object to update"
@@ -243,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     size = resolve_size(args.size, args.scene_object)
     sensor_ids = [int(v) for v in args.sensor_ids.split(",")]
     estimator = args.estimator or tool_io.estimator_id_for(args.scene_object)
-    package, estimator_name = tool_io.split_asset_id(estimator)
+    package, estimator_name = tool_io.estimator_asset_id(estimator)
     table = None
     if args.calibration:
       calibration_path = tool_io.resolve_path(args.calibration)

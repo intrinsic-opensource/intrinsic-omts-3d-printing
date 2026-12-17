@@ -120,10 +120,13 @@ bazel run //research/tools:part_trial -- \
 Afterwards, `apply_scene_updates --setup rebot --reset_sim` puts the default
 part back on the bed and parks the test parts again. (`--files` with no file
 names applies nothing; it only resets Gazebo to the current world.) Without
-`--files` it applies every `configs/rebot/*.updates.pbtxt` alphabetically, which
-includes the layout files (`cube40`, `printer_door_test`) that override each
-other and the base files; it prints a warning naming them. Use it on the
-default layout only, or pass `--files` with the base files and the one layout.
+`--files` it applies every `configs/rebot/*.updates.pbtxt` alphabetically
+except the files the default deploy does not load: the layouts (`cube40`,
+`printer_door_test`) and the closed-door state. It names the files it skips,
+and the world it leaves has the default printer, whatever layout was deployed.
+To restore a layout instead, pass `--files` with the base files first and the
+one layout file last (`printer.updates.pbtxt`, `printed_part.updates.pbtxt`,
+then e.g. `cube40.updates.pbtxt`), as the deploy applies them.
 
 ## Comparing SAM 3 prompts offline
 

@@ -66,6 +66,15 @@ class IntrinsicsTest(absltest.TestCase):
     with self.assertRaisesRegex(ValueError, "3 x 3"):
       tool_io.read_intrinsics(path)
 
+  def test_a_missing_size_is_a_value_error_not_a_key_error(self):
+    path = Path(self.create_tempdir().full_path) / "k.json"
+    path.write_text('{"k": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "height": 1}')
+    with self.assertRaisesRegex(ValueError, "'width'"):
+      tool_io.read_intrinsics(path)
+    path.write_text("{}")
+    with self.assertRaisesRegex(ValueError, "'k', 'width', 'height'"):
+      tool_io.read_intrinsics(path)
+
 
 class ToMetresTest(absltest.TestCase):
   def test_floats_in_metres_pass_through(self):
@@ -106,11 +115,11 @@ class ToMetresTest(absltest.TestCase):
 class AssetIdsTest(absltest.TestCase):
   def test_each_object_gets_its_own_estimator(self):
     self.assertEqual(
-      tool_io.estimator_id_for("ai.omts.perception_box_40x40x40"),
-      "ai.omts.perception_box_40x40x40_estimator",
+      tool_io.estimator_id_for("ai.intrinsic.test_cuboid_40x40x40"),
+      "ai.omts.test_cuboid_40x40x40_estimator",
     )
     self.assertNotEqual(
-      tool_io.estimator_id_for("ai.omts.perception_box_40x40x40"),
+      tool_io.estimator_id_for("ai.intrinsic.test_cuboid_40x40x40"),
       tool_io.estimator_id_for("ai.omts.perception_box_140x90x50"),
     )
 
@@ -118,6 +127,18 @@ class AssetIdsTest(absltest.TestCase):
     self.assertEqual(
       tool_io.estimator_id_for("ai.intrinsic.test_cuboid_40x40x40", "ai.omts"),
       "ai.omts.test_cuboid_40x40x40_estimator",
+    )
+
+  def test_a_bare_estimator_name_shows_the_qualified_form(self):
+    with self.assertRaisesRegex(
+      ValueError, "--estimator ai.omts.test_benchy_estimator"
+    ):
+      tool_io.estimator_asset_id("test_benchy_estimator")
+    with self.assertRaisesRegex(ValueError, "--pose_estimator ai.omts.x"):
+      tool_io.estimator_asset_id("x", "--pose_estimator")
+    self.assertEqual(
+      tool_io.estimator_asset_id("ai.omts.test_benchy_estimator"),
+      ("ai.omts", "test_benchy_estimator"),
     )
 
   def test_split(self):
