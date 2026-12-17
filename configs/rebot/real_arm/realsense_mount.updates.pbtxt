@@ -30,6 +30,13 @@
 # with the old joint zeros the model put 2.9 deg off the tool (27.1 deg here
 # before); with the zeros set at rest (b601_rs.local.cfg, 2026-12-16) the
 # STL's own angle applies (research/REAL_ARM_PERCEPTION.md, "Joint zeros").
+# DATASHEET (D400 Series 337029-017, 2026-12-17): the lens is not on the front
+# face but 1.1 mm behind the front glass (the depth origin's Z', Table 4-16;
+# the color lens sits 0.05 mm from that plane), and 35.2 mm from the housing's
+# centre, not 34 (the left imager 20 mm from the tripod thread's centreline,
+# Table 4-19, plus the color lens's 15.2 mm beyond it). So the lens is 1.1 mm
+# further back along the optical axis, (+0.55, 0, -0.95) mm, and 1.2 mm further
+# along -y: (95.65, -35.2, 50.75) mm.
 updates {
   update_transform {
     node_a {
@@ -56,9 +63,9 @@ updates {
     }
     a_t_b {
       position {
-        x: 0.0951
-        y: -0.034
-        z: 0.0517
+        x: 0.0957
+        y: -0.0352
+        z: 0.0508
       }
       orientation {
         x: -0.183013

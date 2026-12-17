@@ -22,24 +22,28 @@ body origin and the infrared imagers at the offsets and intrinsics the adapter
 described on a D415 (serial 002422064312, 1280 x 720, firmware 5.15.0.2).
 
 The sensor ids are the adapter's (rgb 1, depth 2, ir_left 3, ir_right 4); the
-Orbbec's are different (depth is 4). The body is a box (99 x 20 x 23 mm), the
-housing's size, centred where the housing is: 34 mm to image right of the color
-lens (measured on this serial), not on the infrared imagers (42.7 mm);
-its front face is in the lens plane.
+Orbbec's are different (depth is 4). The body is a box the housing's size, 99 mm
+wide (x), 23 mm high (y) and 20 mm deep (z) (D400 Series Datasheet 337029-017,
+Table 3-51; 64 g), centred where the housing is: 35.2 mm to image right of the
+color lens, which is the left imager's 20 mm from the tripod thread's centreline
+(Table 4-19) plus the color lens's 15.2 mm beyond it (this serial's
+calibration); its front glass is 1.1 mm in front of the lens (the depth
+origin's Z', Table 4-16; the color lens sits 0.05 mm from the left imager's
+plane), so the box's centre is 8.9 mm behind it.
 -->
 <sdf version="1.11">
   <model name="realsense_d415">
     <static>true</static>
     <link name="body">
       <inertial>
-        <pose>0.034 0 -0.0115 0 0 0</pose>
-        <mass>0.072</mass>
+        <pose>0.0352 0 -0.0089 0 0 0</pose>
+        <mass>0.064</mass>
       </inertial>
       <visual name="visual">
-        <pose>0.034 0 -0.0115 0 0 0</pose>
+        <pose>0.0352 0 -0.0089 0 0 0</pose>
         <geometry>
           <box>
-            <size>0.099 0.02 0.023</size>
+            <size>0.099 0.023 0.02</size>
           </box>
         </geometry>
         <material>
@@ -48,10 +52,10 @@ its front face is in the lens plane.
         </material>
       </visual>
       <collision name="collision">
-        <pose>0.034 0 -0.0115 0 0 0</pose>
+        <pose>0.0352 0 -0.0089 0 0 0</pose>
         <geometry>
           <box>
-            <size>0.099 0.02 0.023</size>
+            <size>0.099 0.023 0.02</size>
           </box>
         </geometry>
       </collision>
