@@ -22,7 +22,8 @@
 # The drivers repo's commit is the head of an open pull request, which can be
 # force-pushed away. If the fetch fails, ${MIRROR}/drivers.bundle (a git
 # bundle) or ${MIRROR}/drivers.tar.gz (the tree, without .git) is used, and
-# either must match DRIVERS_TREE_SHA256 like the fetched tree does.
+# either must match DRIVERS_TREE_SHA256 like the fetched tree does (the hash
+# covers paths, contents, the executable bit and symlink targets).
 
 set -o errexit -o nounset -o pipefail
 
@@ -41,13 +42,36 @@ die() {
   exit 1
 }
 
-# sha256 over the names and contents of the files, independent of the git and
-# tar versions that produced them: the same for a checkout, a git bundle's
-# checkout and an extracted tarball.
-tree_sha256() {
-  (cd "$1" \
-    && find . -path ./.git -prune -o -type f -print0 \
-    | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+# sha256 over one line per file or symlink, sorted by path: the path, the
+# executable bit and the content hash of a regular file, or the target of a
+# symlink. Independent of the git and tar versions (and the umask) that made
+# the tree: the same for a checkout, a git bundle's checkout and an extracted
+# tarball. A .git below the top level, any other kind of entry (device, fifo)
+# and, with "nogit", a top-level .git (a tarball is documented as without one)
+# stop the build instead of being skipped or hashed.
+tree_sha256() { # dir [nogit]
+  local dir="$1" path
+  if [[ "${2:-}" == nogit && -e "${dir}/.git" ]]; then
+    die "${dir} contains a .git"
+  fi
+  [[ -z "$(find "${dir}" -mindepth 2 -name .git -print -quit)" ]] \
+    || die "${dir} contains a nested .git"
+  [[ -z "$(find "${dir}" -path "${dir}/.git" -prune -o \
+    ! -type f ! -type l ! -type d -print -quit)" ]] \
+    || die "${dir} contains an entry that is neither file, directory nor link"
+  (
+    cd "${dir}"
+    while IFS= read -r -d '' path; do
+      if [[ -L "${path}" ]]; then
+        printf -- 'L %s -> %s\n' "${path}" "$(readlink -- "${path}")"
+      elif [[ -x "${path}" ]]; then
+        printf -- 'x %s  %s\n' "$(sha256sum -- "${path}" | cut -d' ' -f1)" "${path}"
+      else
+        printf -- '- %s  %s\n' "$(sha256sum -- "${path}" | cut -d' ' -f1)" "${path}"
+      fi
+    done < <(find . -path ./.git -prune -o \( -type f -o -type l \) -print0 \
+      | LC_ALL=C sort -z)
+  ) | sha256sum | cut -d' ' -f1
 }
 
 # Returns non-zero on any failure (the && chain: errexit does not apply when
@@ -61,7 +85,7 @@ fetch_commit() { # repo dir commit
 }
 
 fetch_drivers() {
-  local dir="${FETCH}/drivers"
+  local dir="${FETCH}/drivers" nogit=""
   if fetch_commit "${DRIVERS_REPO}" "${dir}" "${DRIVERS_COMMIT}"; then
     echo "drivers: fetched ${DRIVERS_COMMIT} from ${DRIVERS_REPO}"
   else
@@ -78,12 +102,13 @@ fetch_drivers() {
     elif [[ -f "${MIRROR}/drivers.tar.gz" ]]; then
       echo "drivers: using ${MIRROR}/drivers.tar.gz" >&2
       tar -xzf "${MIRROR}/drivers.tar.gz" -C "${dir}"
+      nogit=nogit
     else
       die "no ${DRIVERS_COMMIT} and no mirror: see README.md, 'Pinned sources'"
     fi
   fi
   local actual
-  actual="$(tree_sha256 "${dir}")"
+  actual="$(tree_sha256 "${dir}" ${nogit})"
   [[ "${actual}" == "${DRIVERS_TREE_SHA256}" ]] \
     || die "drivers tree sha256 ${actual}, pinned ${DRIVERS_TREE_SHA256}"
 }

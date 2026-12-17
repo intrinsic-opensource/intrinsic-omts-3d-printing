@@ -54,7 +54,13 @@ fi
 # Dockerfile, scripts and patches (not of the README or the other scripts).
 drivers_commit=$(sed -n 's/^ARG DRIVERS_COMMIT=\([0-9a-f]*\)$/\1/p' "${DIR}/Dockerfile")
 inputs=$(cd "${DIR}" && cat Dockerfile fetch_sources.sh patches/* | sha256sum | cut -c1-8)
-tag="${IMAGE%:*}:${drivers_commit:0:7}-${inputs}"
+# Strip a tag only from the last path component: a registry port
+# (localhost:5000/name) is not a tag.
+repo="${IMAGE}"
+if [[ "${IMAGE##*/}" == *:* ]]; then
+  repo="${IMAGE%:*}"
+fi
+tag="${repo}:${drivers_commit:0:7}-${inputs}"
 
 args=()
 if [[ -n "${PLATFORM:-}" ]]; then
