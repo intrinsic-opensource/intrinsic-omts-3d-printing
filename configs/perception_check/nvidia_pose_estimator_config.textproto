@@ -1,0 +1,58 @@
+# Override of the NVIDIA pose estimator's default config for
+# perception_check_solution with --//:camera=realsense. It carries only what
+# differs from the default: the service merges this config over
+# nvidia_pose_estimator/configs/default_config.textproto at startup
+# (config_utils.resolve_service_config in the pinned intrinsic-core). Every
+# field of the config message has explicit presence, so a field set here
+# replaces the default and one left out keeps it; the one repeated field,
+# sensor_routing.stereo_sensors, is cleared before the merge when set, so the
+# two ids below replace the default pair rather than being appended to it.
+#
+# The exception is the dependency fields: intrinsic_runtime and the three model
+# names are set here too, as in the rebot config and the original full copy of
+# this file (git e40748c, used for the D415 measurements). The platform
+# resolves them into interfaces when it creates the service instance, from the
+# instance's config rather than from the default merged in at startup, and the
+# service does not start with a model dependency unresolved.
+#
+# With --//:camera=orbbec perception_check_solution uses
+# configs/rebot/nvidia_pose_estimator_config.textproto instead, whose sensor
+# ids are the Orbbec's (BUILD, perception_check_pose_estimator_service).
+
+[type.googleapis.com/intrinsic_proto.perception.nvidia.NvidiaPoseEstimatorServiceConfig] {
+  # Provides InstalledAssets, which the model download and the per-request
+  # asset lookups (prompt, CAD model) go through.
+  intrinsic_runtime {
+    name: "intrinsic_runtime"
+  }
+
+  # Model weights, delivered as Data assets and downloaded at startup; the
+  # platform resolves each name to an installed asset and fills in the
+  # interfaces (proto/nvidia_service_config.proto).
+  foundationpose_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.foundationpose_models"
+  }
+  foundationstereo_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.foundationstereo_models"
+  }
+  sam3_model {
+    name: "ai.intrinsic.nvidia_pose_estimator.sam3_models"
+  }
+
+  # A smaller FoundationPose refinement batch, as in the rebot config, to fit
+  # the 16 GB GPU (the default is 42). Must divide n_hypotheses (default 252).
+  foundation_pose {
+    batch_size: 14
+  }
+
+  # Sensor ids follow the RealSense adapter's layout ("1"=RGB, "2"=depth
+  # aligned to color, "3"/"4"=IR stereo; models/realsense_d415/realsense_d415.sdf,
+  # checked by tests/unit/test_realsense_wiring.py). The Orbbec's differ: its
+  # depth is "4" and its IR stereo pair "2"/"3".
+  sensor_routing {
+    detection_sensor: "1"
+    depth_source: DEPTH_SOURCE_HARDWARE
+    stereo_sensors: "3"
+    stereo_sensors: "4"
+  }
+}

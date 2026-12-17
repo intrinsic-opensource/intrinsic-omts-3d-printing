@@ -149,7 +149,19 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--out", type=Path, default=Path("/tmp/fill_outfeed"))
   parser.add_argument("--address", default="localhost:17080")
   parser.add_argument(
-    "--force", action="store_true", help="skip the part and spot checks"
+    "--force",
+    action="store_true",
+    help="skip the part and spot checks, and accept a printer that is not at "
+    "the configured distance",
+  )
+  parser.add_argument(
+    "--accept_printer_move",
+    action="store_true",
+    help="go on although the live printer is in another layout (attached to "
+    "rebot_ground: door test, cube40) and not at cell_params.yaml's "
+    "printer_distance_m: every part's configure_cell --apply would move the "
+    "printer, `view` and the outfeed frames by the difference. A printer of "
+    "the default layout elsewhere is moved with a warning only",
   )
   parser.add_argument(
     "--skip_checks",
@@ -162,12 +174,25 @@ def main(argv: list[str] | None = None) -> int:
   # Refuse a real cell before the offline checks (configure_cell --apply
   # rewrites the belief world, and refuses too, but with a SystemExit that the
   # loop below would report as a stopped cycle).
-  if not deployments.connect(address=args.address).is_simulated:
+  solution = deployments.connect(address=args.address)
+  if not solution.is_simulated:
     print(
       f"{args.address} is not a simulation: fill_outfeed rewrites the belief "
       "world with the simulated cell's parts and frames.",
       file=sys.stderr,
     )
+    return 2
+
+  # Every part's configure_cell --apply sets the printer to cell_params.yaml's
+  # distance, and moves `view` and the outfeed frames with it. If the live
+  # printer is in another layout (door test or cube40), stop before the first
+  # part instead of after the arm has moved; a printer of the default layout
+  # elsewhere is only warned about, and moved.
+  if not configure_cell.check_live_printer(
+    solution,
+    cell.parameters()["printer_distance_m"],
+    args.accept_printer_move or args.force,
+  ):
     return 2
 
   settings = cell.parameters()["outfeed"]
@@ -191,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
     "--skip_checks",
     "--address",
     args.address,
+    # Checked above (or acknowledged): configure_cell need not stop again.
+    "--accept_printer_move",
     "--outfeed_layout",
     layout,
     "--outfeed_count",

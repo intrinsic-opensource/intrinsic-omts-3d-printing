@@ -14,6 +14,7 @@
 
 """Unit tests for the apply_scene_updates developer CLI tool."""
 
+import io
 import os
 import tempfile
 from unittest import mock
@@ -26,12 +27,15 @@ from src.utils.world_utils import (
   connect_initial_world,
   find_file,
 )
+from tests.unit import root_build
 from tools.world.apply_scene_updates import (
   DEFAULT_UPDATE_FILES,
+  NON_DEFAULT_FILES,
   adapt_updates_for_live_world,
   apply_pbtxt_file,
   discover_setup_update_files,
   extract_joint_updates,
+  layout_warnings,
   main,
   parse_args,
 )
@@ -690,6 +694,155 @@ class ApplySceneUpdatesTest(absltest.TestCase):
     self.assertIn("* home: [0.0, -1.57, 1.57, 0.0, 0.0, 0.0]", output)
     self.assertIn("- orbbec_camera", output)
     self.assertNotIn("Error listing resources", output)
+
+
+# configs/rebot/*.updates.pbtxt, as `--setup rebot` discovers them.
+_REBOT_FILES = [
+  f"configs/rebot/{name}.updates.pbtxt"
+  for name in (
+    "cube40",
+    "orbbec_gemini",
+    "printed_part",
+    "printer",
+    "printer_door_closed",
+    "printer_door_open",
+    "printer_door_test",
+    "rebot.attachments",
+    "rebot_ground",
+    "scene",
+    "test_parts",
+  )
+]
+
+
+class LayoutWarningsTest(absltest.TestCase):
+  def test_setup_rebot_without_files_warns_about_the_layouts(self):
+    warnings = layout_warnings(_REBOT_FILES, discovered=True)
+    text = "\n".join(warnings)
+    # cube40 and door_test override each other.
+    self.assertIn("cube40.updates.pbtxt, printer_door_test.updates.pbtxt", text)
+    self.assertIn("Only the last, printer_door_test.updates.pbtxt", text)
+    # cube40 sorts before the base files, which then override it.
+    self.assertIn(
+      "cube40.updates.pbtxt is applied before, and overridden by, "
+      "printed_part.updates.pbtxt, printer.updates.pbtxt",
+      text,
+    )
+    # The two door states.
+    self.assertIn("printer_door_open.updates.pbtxt wins", text)
+    self.assertLen(warnings, 3)
+
+  def test_one_layout_after_the_base_files_is_fine(self):
+    files = [
+      "configs/rebot/printer.updates.pbtxt",
+      "configs/rebot/printed_part.updates.pbtxt",
+      "configs/rebot/cube40.updates.pbtxt",
+    ]
+    self.assertEmpty(layout_warnings(files, discovered=False))
+
+  def test_one_layout_before_the_base_files_warns_only_when_discovered(self):
+    files = [
+      "configs/rebot/cube40.updates.pbtxt",
+      "configs/rebot/printer.updates.pbtxt",
+    ]
+    self.assertEmpty(layout_warnings(files, discovered=False))
+    self.assertLen(layout_warnings(files, discovered=True), 1)
+
+  def test_two_explicit_layouts_warn(self):
+    files = [
+      "configs/rebot/cube40.updates.pbtxt",
+      "configs/rebot/printer_door_test.updates.pbtxt",
+    ]
+    warnings = layout_warnings(files, discovered=False)
+    self.assertLen(warnings, 1)
+    self.assertIn("override each other", warnings[0])
+
+  def test_other_setups_do_not_warn(self):
+    self.assertEmpty(
+      layout_warnings(discover_setup_update_files("lab_bb_01"), discovered=True)
+    )
+    self.assertEmpty(layout_warnings(DEFAULT_UPDATE_FILES, discovered=True))
+
+  def test_parse_args_says_whether_the_files_were_discovered(self):
+    self.assertTrue(parse_args(["--setup", "lab_bb_01"]).files_discovered)
+    self.assertFalse(parse_args(["--files", "a.pbtxt"]).files_discovered)
+
+  def test_main_prints_the_warnings_to_stderr(self):
+    with (
+      mock.patch("tools.world.apply_scene_updates.apply_pbtxt_file"),
+      mock.patch(
+        "tools.world.apply_scene_updates.deployments.connect"
+      ) as connect,
+    ):
+      connect.return_value.is_simulated = False
+      with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+          main(
+            ["--files", *_REBOT_FILES[:1], _REBOT_FILES[6], "--no-reset_sim"]
+          )
+    self.assertIn("WARNING:", stderr.getvalue())
+
+
+class SetupDiscoverySkipsLayoutsTest(absltest.TestCase):
+  def test_setup_rebot_applies_the_default_layout_only(self):
+    args = parse_args(["--setup", "rebot"])
+    names = [os.path.basename(f) for f in args.files]
+    for skipped in NON_DEFAULT_FILES:
+      self.assertNotIn(skipped, names)
+    # The base files, the default door state and the parked test parts stay.
+    for kept in (
+      "printer.updates.pbtxt",
+      "printed_part.updates.pbtxt",
+      "printer_door_open.updates.pbtxt",
+      "test_parts.updates.pbtxt",
+      "scene.updates.pbtxt",
+    ):
+      self.assertIn(kept, names)
+    self.assertEqual(
+      sorted(os.path.basename(f) for f in args.skipped_files),
+      sorted(NON_DEFAULT_FILES),
+    )
+    # So the restore warns about nothing, and ends with the default printer.
+    self.assertEmpty(layout_warnings(args.files, args.files_discovered))
+
+  def test_files_still_applies_a_layout(self):
+    args = parse_args(["--files", "configs/rebot/cube40.updates.pbtxt"])
+    self.assertEqual(args.files, ["configs/rebot/cube40.updates.pbtxt"])
+    self.assertEmpty(args.skipped_files)
+
+  def test_the_skipped_files_are_the_root_builds_non_default_ones(self):
+    # Every world update file that //:rebot_solution loads only under a
+    # non-default flag value is skipped, and nothing else: a new layout file
+    # added to the BUILD must be added to NON_DEFAULT_FILES.
+    default_conditions = {
+      "//conditions:default",
+      "//models/printer:door_open",
+      # Opt-in, but the restore parks the test parts again.
+      ":with_test_parts",
+    }
+    non_default = {
+      os.path.basename(label.split(":", 1)[1])
+      for condition, labels in root_build.solution_select_branches(
+        "rebot_solution", "object_world_updates"
+      ).items()
+      if condition not in default_conditions
+      for label in labels
+    }
+    self.assertEqual(non_default, set(NON_DEFAULT_FILES))
+
+  def test_main_prints_the_skipped_files(self):
+    with (
+      mock.patch("tools.world.apply_scene_updates.apply_pbtxt_file"),
+      mock.patch(
+        "tools.world.apply_scene_updates.deployments.connect"
+      ) as connect,
+    ):
+      connect.return_value.is_simulated = False
+      with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+          main(["--setup", "rebot", "--no-reset_sim"])
+    self.assertIn("cube40.updates.pbtxt", stdout.getvalue())
+    self.assertNotIn("WARNING:", stderr.getvalue())
 
 
 if __name__ == "__main__":

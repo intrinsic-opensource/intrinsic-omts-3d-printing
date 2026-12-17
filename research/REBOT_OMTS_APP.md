@@ -275,6 +275,83 @@ part):
 bazel run -c opt //:rebot_solution -- --address=localhost:17080
 ```
 
+## Pick the measured 40 mm cube
+
+The `cube40` layout puts the real 40 mm cube in the cell at the pose the
+RealSense measured, with the printer out of reach behind the robot
+(`configs/rebot/cube40.updates.pbtxt`; the camera tools that took the
+measurement are in `research/tools/README.md`, "Camera tools"). One cycle finds
+the cube from `view` with the simulated wrist camera, picks it from the ground
+and releases it at outfeed spot 0. It needs the pose estimator's models (quick
+start step 3), and the cell config `configs/rebot/app_config_cube40.yaml`.
+
+The steps are those of the quick start, with the layout flag on the deploy:
+
+1. Deploy with the layout (this replaces the deployed solution), then reset
+   the simulation so Gazebo rebuilds its world with the cube and the printer
+   where the layout puts them (quick start step 3: a deploy alone does not):
+
+   ```bash
+   bazel run -c opt //:rebot_solution --//models/printer:layout=cube40 \
+     --//:perception_models \
+     --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=$HOME/intrinsic-models/nvidia_pose_estimator \
+     -- --address=localhost:17080
+   bazel run //tools/world:apply_scene_updates -- \
+     --address=localhost:17080 --files --reset_sim
+   ```
+
+   `--files` with no file names applies nothing and only resets Gazebo to the
+   belief world, which the deploy has already set to the layout.
+
+2. Wait for the arm to be enabled and the estimator to have its models, with
+   the two `kubectl` commands of quick start step 3.
+
+3. Run one cycle. The first run registers the cube's estimator itself (a minute
+   or so; the config's `vision.registration`, quick start step 4):
+
+   ```bash
+   bazel run //src:omts_app -- --address=localhost:17080 \
+     --config=configs/rebot/app_config_cube40.yaml
+   ```
+
+4. To run again, put the cube back where the layout has it and reset Gazebo to
+   it. (`omts_app --reset_sim` would not do: it resets Gazebo to the belief
+   world, which by then has the cube at the outfeed.) Wait for the arm to be
+   enabled again, then repeat step 3:
+
+   ```bash
+   bazel run //tools/world:apply_scene_updates -- --address=localhost:17080 \
+     --files "$PWD/configs/rebot/cube40.updates.pbtxt" --reset_sim
+   ```
+
+`apply_scene_updates --setup rebot` skips the layout files (`cube40`,
+`printer_door_test`) and the closed-door state (`printer_door_closed`), so it
+restores the default printer pose and parent (`printer.updates.pbtxt` reparents
+it to `root`; checked in the files and a unit test, UNVERIFIED on a live
+cluster); it prints what it skipped.
+`test_parts.updates.pbtxt` is still applied (its rules for objects that are not
+deployed are skipped). `configure_cell --apply` uses `--printer_distance` if
+given, else `printer_distance_m` from `configs/rebot/cell_params.yaml`
+(0.5895 m), and `fill_outfeed` always the latter: on the default layout a
+mismatch only warns, but with a layout that reparents the printer (cube40,
+door test) they refuse unless you pass `--accept_printer_move`.
+
+## Go back to the normal reBot cell
+
+Deploy without the layout flag (the default layout puts the printer in front
+of the arm and the printed part on the bed), then reset the simulation as in
+quick start step 3 and wait for the arm and the estimator:
+
+```bash
+bazel run -c opt --//:perception_models \
+  --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR=$HOME/intrinsic-models/nvidia_pose_estimator \
+  //:rebot_solution -- --address=localhost:17080
+bazel run //tools/world:apply_scene_updates -- \
+  --address=localhost:17080 --files --reset_sim
+```
+
+Then run `omts_app` with `configs/rebot/app_config.yaml` (quick start step 5).
+
 ## Go back to OMTS
 
 ```bash

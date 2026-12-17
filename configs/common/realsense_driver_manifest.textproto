@@ -1,0 +1,35 @@
+# proto-file: intrinsic/assets/services/proto/service_manifest.proto
+# proto-message: intrinsic_proto.services.ServiceManifest
+
+# The asset's identity for imported_asset_bundle (root BUILD), which derives the
+# asset info from this file, so it must match the manifest in the bundle (at
+# least the id). That manifest is not in this repository: build_bundle.sh takes it
+# from the image, where it is the PR's manifest as changed by
+# services/realsense_driver/patches/flowstate_realsense_asset_id.patch. What the
+# cluster installs is that one, and it asks for more than this file shows: a
+# privileged container running as root, host network and a hostPath mount of
+# /dev/bus/usb (services/realsense_driver/README.md, "Privileges").
+
+metadata {
+  id {
+    package: "ai.omts"
+    name: "realsense_driver"
+  }
+  display_name: "RealSense Driver"
+  vendor {
+    display_name: "OMTS (intrinsic-omts-3d-printing)"
+  }
+}
+
+service_def {
+  real_spec {
+    image {
+      archive_filename: "realsense_driver.tar"
+    }
+  }
+  sim_spec {
+    image {
+      archive_filename: "realsense_driver.tar"
+    }
+  }
+}

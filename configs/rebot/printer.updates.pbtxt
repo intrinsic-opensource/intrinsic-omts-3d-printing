@@ -8,6 +8,30 @@
 # 60 deg grasp (configs/rebot/app_config.yaml) reaches the bed's near and far
 # edges, and from about 3 cm to either side the gripper meets the towers that
 # flank the bed (offline check, step 3c).
+#
+# The printer is first attached to the world root (as printed_part.updates.pbtxt
+# does for the part): the door test and cube40 layouts attach it to
+# rebot_ground, and reapplying this file (apply_scene_updates --setup rebot)
+# must give the default layout back, parent included, or configure_cell's
+# guard takes the live printer for another layout. In a fresh deploy it is
+# already under root, so this changes nothing there; the transform below sets
+# its pose from root either way.
+updates {
+  reparent_object {
+    object {
+      by_name {
+        object_name: "printer"
+      }
+    }
+    new_parent {
+      reference {
+        by_name {
+          object_name: "root"
+        }
+      }
+    }
+  }
+}
 updates {
   update_transform {
     node_a {

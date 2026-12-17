@@ -33,6 +33,12 @@ the `ai.omts.configure_cell` skill (skills/cell/) instead, in one update, and
 Gazebo is brought to it: no file is written but app_config.yaml, and no
 apply_scene_updates is needed. The checks run first, on the host. It refuses a
 cluster that is not simulated, because the skill rewrites the belief world.
+When the live printer is not where the distance puts it, it warns; it refuses
+(exit 2) only when the printer is in another layout (the door-test and cube40
+layouts attach it to `rebot_ground`, and `view` and the outfeed frames would
+shift by the layout's offset), or when its parent cannot be read and the
+distance was not given with --printer_distance: see check_live_printer.
+--accept_printer_move (or --force) applies the distance anyway.
 
   bazel run //research/tools:configure_cell -- --out /tmp/cell
   bazel run //research/tools:configure_cell -- --out /tmp/cell \\
@@ -44,6 +50,7 @@ cluster that is not simulated, because the skill rewrites the belief world.
 import argparse
 import math
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -178,6 +185,116 @@ def _outfeed_proto(settings: dict, tilt: float, half_height: float):
   )
 
 
+# How far the live printer may stand from the distance being applied before
+# --apply warns: a rounding of the config (0.5895) is millimetres, the layouts
+# differ by decimetres (door test 0.80, cube40 -1.3) and the skill moves `view`
+# and the outfeed frames by the whole difference.
+PRINTER_DISTANCE_TOLERANCE_M = 0.01
+
+
+def printer_distance_warning(
+  live_x: float | None,
+  distance: float,
+  tolerance: float = PRINTER_DISTANCE_TOLERANCE_M,
+) -> str | None:
+  """The warning for applying printer distance `distance` to a cell whose
+  printer is at x = `live_x` in root, or None if they agree to `tolerance`.
+
+  The skill puts the printer at x = distance and shifts `view` and the outfeed
+  frames by distance - live_x, so a layout whose printer stands elsewhere than
+  the default (configs/rebot/printer_door_test.updates.pbtxt NOTE) would
+  have them moved by the layout's offset. `live_x` None (the pose could not be
+  read) gives a warning that nothing was checked."""
+  if live_x is None:
+    return (
+      "could not read the live printer's pose, so it is not known whether "
+      f"printer distance {distance:.4f} m matches it"
+    )
+  shift = distance - live_x
+  if abs(shift) <= tolerance:
+    return None
+  return (
+    f"the live printer is at x {live_x:.4f} m but the distance being applied "
+    f"is {distance:.4f} m: the printer, `view` and the outfeed frames would "
+    f"move by {shift:+.4f} m. The cell is probably in another layout (door "
+    "test, cube40) or was moved by hand. Pass --printer_distance with the "
+    "live value (fill_outfeed: set printer_distance_m in cell_params.yaml) "
+    "to keep it, or --accept_printer_move to apply the distance anyway"
+  )
+
+
+def live_printer_x(solution, printer_object: str = "printer") -> float | None:
+  """The printer's x in root on the running cell (what `configure_cell` reads
+  as its distance), or None if it cannot be read."""
+  try:
+    world = solution.world
+    pose = world.get_transform(world.root, getattr(world, printer_object))
+    return float(pose.translation[0])
+  except Exception:  # pylint: disable=broad-exception-caught
+    return None
+
+
+# The printer's parent in the default layout. The door-test and cube40 layouts
+# reparent it to `rebot_ground` (configs/rebot/printer_door_test.updates.pbtxt,
+# cube40.updates.pbtxt), which is how a layout is told from a printer that was
+# only moved.
+DEFAULT_PRINTER_PARENT = "root"
+
+
+def live_printer_parent(
+  solution, printer_object: str = "printer"
+) -> str | None:
+  """The name of the printer's parent object on the running cell, or None if it
+  cannot be read."""
+  try:
+    return str(getattr(solution.world, printer_object).parent.name)
+  except Exception:  # pylint: disable=broad-exception-caught
+    return None
+
+
+def check_live_printer(
+  solution,
+  distance: float,
+  accept: bool,
+  out=None,
+  explicit: bool = False,
+) -> bool:
+  """Whether to go on applying `distance` to the live cell.
+
+  A printer within the tolerance says nothing. Otherwise it prints the warning
+  to `out` (default stderr) and stops only if the printer is in another layout
+  (its parent is not root), or if its parent cannot be read and the distance
+  was not given `explicit`ly; `accept` goes on in every case. An unreadable
+  pose only warns. Moving a printer of the default layout is the tool's job, so
+  that only warns."""
+  out = out or sys.stderr
+  live = live_printer_x(solution)
+  message = printer_distance_warning(live, distance)
+  if message is None:
+    return True
+  print(f"WARNING: {message}", file=out)
+  if live is None or accept:
+    return True
+  parent = live_printer_parent(solution)
+  if parent == DEFAULT_PRINTER_PARENT or (parent is None and explicit):
+    print("Going on: the printer is moved to the distance given.", file=out)
+    return True
+  if parent is None:
+    print(
+      "The printer's parent could not be read, so it is not known whether the "
+      "cell is in another layout.",
+      file=out,
+    )
+  else:
+    print(
+      f"The printer is attached to {parent!r}, not {DEFAULT_PRINTER_PARENT!r}: "
+      "the cell is in another layout (door test, cube40).",
+      file=out,
+    )
+  print("Nothing was changed.", file=out)
+  return False
+
+
 def _apply(
   address: str,
   distance: float,
@@ -188,6 +305,8 @@ def _apply(
   lying: bool,
   others,
   outfeed_settings: dict,
+  accept_printer_move: bool = False,
+  explicit_distance: bool = False,
 ) -> None:
   """Sets the printer, the camera mount, the view, A's frames, the outfeed spots'
   frames, the part on the bed and the parked parts with the cluster's
@@ -210,6 +329,10 @@ def _apply(
       "the simulated cell's parts and frames, so it only runs on a simulated "
       "cluster."
     )
+  if not check_live_printer(
+    solution, distance, accept_printer_move, explicit=explicit_distance
+  ):
+    raise SystemExit(2)
   action = solution.skills.ai.omts.configure_cell(
     printer_distance_m=distance,
     camera_offset_m=point(offset),
@@ -355,12 +478,27 @@ def main(argv: list[str] | None = None) -> None:
   )
   parser.add_argument("--address", default="localhost:17080")
   parser.add_argument(
-    "--force", action="store_true", help="write even if the checks fail"
+    "--accept_printer_move",
+    action="store_true",
+    help="with --apply: go on although the live printer is in another layout "
+    "(attached to rebot_ground: door test, cube40) or its parent cannot be "
+    "read (the printer, `view` and the outfeed frames move by the "
+    "difference). A printer of the default layout is moved with a warning "
+    "only",
+  )
+  parser.add_argument(
+    "--force",
+    action="store_true",
+    help="write even if the checks fail (also implies --accept_printer_move)",
   )
   args = parser.parse_args(argv)
 
   params = cell.parameters()
-  distance = args.printer_distance or params["printer_distance_m"]
+  distance = (
+    args.printer_distance
+    if args.printer_distance is not None
+    else params["printer_distance_m"]
+  )
   offset = tuple(args.camera_offset or params["camera_offset_m"])
   name = args.target or params["target"]
   library = cell.targets()
@@ -456,6 +594,8 @@ def main(argv: list[str] | None = None) -> None:
       lying,
       others,
       outfeed_settings,
+      accept_printer_move=args.accept_printer_move or args.force,
+      explicit_distance=args.printer_distance is not None,
     )
     print(f"""The app's config for this target is in {out}/app_config.yaml.
 Nothing is left to apply by hand. From the repository root:

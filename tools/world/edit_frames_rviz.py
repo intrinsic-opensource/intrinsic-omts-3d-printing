@@ -289,7 +289,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     default="omts",
     help=(
       "Cell setup directory under configs/<setup>/ whose *.updates.pbtxt "
-      "files to load when --files is omitted (default: omts)."
+      "files to load when --files is omitted (default: omts). As in "
+      "apply_scene_updates, the files the default deploy does not load "
+      "(printer layouts, the closed-door state) are left out; name them "
+      "with --files."
     ),
   )
   parser.add_argument(
@@ -392,7 +395,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   )
   args = parser.parse_args(argv)
   if args.files is None:
-    args.files = discover_setup_update_files(args.setup)
+    args.files = discover_setup_update_files(args.setup, default_only=True)
   if args.frames is not None:
     normalized_frames: list[str] = []
     for raw_frame in args.frames:

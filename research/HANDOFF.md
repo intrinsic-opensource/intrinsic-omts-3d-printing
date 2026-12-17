@@ -1265,7 +1265,10 @@ tall parts come first, tilted grasps after.
     over the bed may behave differently; untested.
   * **`apply_scene_updates --files` with no file names applies nothing**; it
     only resets Gazebo to the current world. Restore the cell with
-    `--setup rebot`, which applies every `configs/rebot/*.updates.pbtxt`.
+    `--setup rebot`, which applies the `configs/rebot/*.updates.pbtxt` files except
+    the layout ones (`cube40`, `printer_door_test`) and the closed-door state
+    (`printer_door_closed`). `test_parts.updates.pbtxt` is still applied; its
+    rules for objects that are not deployed are skipped.
 * **4d. MoveIt's planning service for the reBot, offline.** Build the
   intrinsic-moveit workspace (ROS 2 Lyrical). Write a reBot description from
   the URDF behind `models/rebot_b601_rs`, with the gripper and camera, and a
@@ -2232,6 +2235,98 @@ printed or fitted; the door geometry is the original Core One STEP.
   arc, or a second marker); and `watch_printers_bt` reuses the first
   marker's pose for every printer, which G makes true by construction.
 
+## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-17)
+
+**Status: done on real hardware for estimates (repeatability only), simulation
+for the pick. Nothing here touches the arm or the printer.**
+
+What exists (flags default to the Orbbec cell; `omts`, `lab_bb_01` and the
+default reBot cell are unchanged):
+
+* `//:perception_check_solution`: a camera, the NVIDIA pose estimator, the
+  train service and known parts (three generated boxes in `models/perception_box/`,
+  the 40 mm cube `ai.intrinsic.test_cuboid_40x40x40` and the test Benchy). No arm.
+  `--//:camera=orbbec|realsense` picks the camera (the estimator's sensor ids
+  follow it). The estimator's models are opt-in (`--//:perception_models`).
+* The camera: `models/realsense_d415/` (scene object, hardware device, config;
+  the colour optical frame is the origin; sensors 1 colour, 2 depth aligned to
+  colour, 3 and 4 infrared). `configs/perception_check/realsense_device_config.textproto`
+  holds the serial of the developer's D415: replace it with yours.
+* The driver as a cluster service: `services/realsense_driver/` (see its README:
+  what is built, the four patches, the pinned sources, the licences, the privileges
+  it asks for). `--//:realsense_driver` (needs `--//:camera=realsense`; the
+  combination with the Orbbec fails at analysis) adds the locally built bundle
+  `ai.omts.realsense_driver`, from `--repo_env=REALSENSE_DRIVER_BUNDLE=<absolute path>`.
+  Without the bundle only builds that use it fail.
+* Tools (`research/tools/README.md`, "Camera tools"): `capture_camera`,
+  `calibrate_scene` (camera height, pitch, roll and heading from a table and a
+  wall in one depth image; refuses bad scenes), `calibration_to_scene` (the
+  numbers for a scene update), `register_box` (one estimator per object) and
+  `estimate_box`.
+* The cube in the cell: `--//models/printer:layout=cube40` loads
+  `configs/rebot/cube40.updates.pbtxt` (last, after the door files) and the
+  printer moves behind the robot; `omts_app --config=configs/rebot/app_config_cube40.yaml`
+  picks the cube and releases it on outfeed spot 0 (`research/REBOT_OMTS_APP.md`).
+  The cube's pose is the real offset from the real camera copied by hand, not a
+  hand-eye calibration; the camera pose in the sim was chosen for reach.
+
+Measurements (D415, 1280 x 720, driver depth filters off; estimator SAM 3 prompt
+"object on a table", confidence 0.25; repeatability only: there was no ruler or
+protractor, so accuracy in mm and degrees is NOT measured):
+
+| Part | Camera distance | Estimates | Centre spread | Rotation spread |
+| :--- | :--- | :--- | :--- | :--- |
+| Box 140 x 90 x 50 mm, flat | 0.47 m | 10 | about 1 mm | heading 0.6 deg |
+| Cube 40 mm | 0.58 m | 6 | 0.3 mm along the view | 0.7 deg largest pair |
+| Cube 25 mm | 0.58 m | 7 | 1.4 mm along the view | 3.9 deg largest pair; tilt from vertical 0.6 to 3.9 deg |
+| Benchy (low-poly mesh) | about 0.5 m | 5 | about 1 mm | 1.6 deg; upright |
+
+The "spread" of the cubes is the range along the view axis only. Height of the
+40 mm cube's centre above the table (20 mm expected): 18.1 mm in the first
+session and 19.3 mm in the session run with the driver as a service (the
+cube had been moved in between). In the sim demo (2026-12-10, with the
+estimator's models, the earlier asset `ai.omts.perception_box_40x40x40` and
+`view` at x 0.2375) the simulated estimate put the grasp frame 0.1 mm from
+where the cube was placed (earlier variants 0.2 mm; sim against sim, not
+accuracy). The current layout (`ai.intrinsic.test_cuboid_40x40x40`, `view` at
+x 0.238) was not re-run with the models (UNVERIFIED).
+
+Findings:
+
+* **Keep parts at least 0.5 m from the camera at 1280 x 720.** The stereo depth
+  measures nothing closer than f x B / 126 px = 895.7 px x 55 mm / 126 = 0.391 m,
+  and coverage falls off before that (on the table about 80% at 0.50 m, 60 to 65%
+  at 0.40 to 0.44 m, 33% at 0.38 to 0.40 m). On the cubes at 0.40 to 0.44 m only
+  3 to 30% of the pixels had depth and the estimates drifted (17 and 54 mm ranges
+  along the view; the 25 mm cube 4 to 10 deg off vertical). At 0.58 m the coverage
+  was 97 to 100%. A closer view (the wrist camera) needs depth at 848 x 480
+  (limit not measured: about 0.26 to 0.31 m by calculation), a disparity shift
+  (unchecked through the adapter) or a D405.
+* The 25 mm cube is marginal even at 0.58 m; do not treat it as validated.
+* The 40 mm cube's steady 2 deg tilt may be the calibration (the wall and table
+  planes were 88.9 deg apart; `calibrate_scene` now refuses that unless
+  `--level_table` says the table was checked with a spirit level) or the cube;
+  unresolved. Yaw accuracy against a
+  protractor is unmeasured.
+* The platform sends the old rmw_zenoh attachment format; Lyrical's 0.10.6
+  reads only the new one, so the driver patches it (`services/realsense_driver`).
+  The cluster admitted the privileged pod with the `/dev/bus/usb` hostPath.
+* A deploy removes registered estimators: run `register_box` after each deploy.
+* A `perception_check_solution` deploy needs `--//:perception_models` for the
+  estimator to start: its config names the three model assets, and the service
+  does not start with a model dependency unresolved (from the comment in
+  `configs/perception_check/nvidia_pose_estimator_config.textproto`; not
+  re-checked on a cluster with the shortened override, UNVERIFIED).
+* `estimate_box --symmetry N` (`research/tools/box_pose.py`,
+  `nearest_symmetric`) folds only turns about the object's own z axis. A cube
+  is also symmetric about x and y; an estimate that comes back turned 90 deg
+  about one of those is not folded and shows as a large rotation spread.
+
+Open / not done: mounting the D415 on the arm and calibrating it to the robot;
+the Jetson (arm64) build is configured but not build-tested; publishing the
+driver bundle (a local build, not published); accuracy against a ruler and
+protractor; a depth pipeline check at 848 x 480.
+
 ## 6. Findings
 
 ### 6.1 reBot top-down reach (checked offline, 2026-10-20)
@@ -2354,6 +2449,22 @@ Check these before building on them.
   simulation only (5f.9); the model's door, handle and marker are not checked
   against the Prusa Core One+ (Gen 2), and a swing failing mid-motion was never
   run in simulation (5f.10).
+
+* **5h: the RealSense D415 path (2026-12).** Nothing on a real arm or
+  printer; the camera measurements (5h) are repeatability only. The driver
+  image was built and tested only with docker 29 on amd64: no podman build (the
+  Dockerfile's `RUN --mount=type=bind,from=` and `--build-context` are
+  untested there) and no arm64 build or run. The pick of the measured 40 mm cube
+  ran only in simulation: on 2026-12-10, with the estimator and its models, the
+  simulated estimate put the grasp frame about 0.1 mm from the placed cube
+  (5h), but with the earlier asset `ai.omts.perception_box_40x40x40` and `view`
+  at x 0.2375. The current layout (`--//models/printer:layout=cube40`, with
+  `ai.intrinsic.test_cuboid_40x40x40` and `view` at x 0.238) was not re-run
+  with the models (UNVERIFIED). The estimator config override of
+  `perception_check_solution` (`intrinsic_runtime`, the three model names,
+  `foundation_pose` and `sensor_routing`; everything else comes from the
+  default's merge) was analysed by Bazel but never deployed to a cluster after
+  it was shortened, so whether the service starts with it is unverified.
 
 ---
 
