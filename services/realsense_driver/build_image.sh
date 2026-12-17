@@ -24,8 +24,8 @@
 #   DRIVERS_MIRROR    a directory with drivers.bundle or drivers.tar.gz, used
 #                     if the pinned drivers commit cannot be fetched
 #   IMAGE             the :latest tag (default localhost/realsense_driver:latest);
-#                     a second tag, <drivers commit>-<hash of this directory>, is
-#                     added, and printed
+#                     a second tag, <drivers commit>-<hash of the Dockerfile,
+#                     fetch_sources.sh and the patches>, is added, and printed
 
 set -o errexit -o nounset -o pipefail
 
@@ -57,6 +57,10 @@ inputs=$(cd "${DIR}" && cat Dockerfile fetch_sources.sh patches/* | sha256sum | 
 # Strip a tag only from the last path component: a registry port
 # (localhost:5000/name) is not a tag.
 repo="${IMAGE}"
+if [[ "${IMAGE}" == *@* ]]; then
+  echo "IMAGE=${IMAGE}: a digest reference cannot be tagged; use name[:tag]" >&2
+  exit 2
+fi
 if [[ "${IMAGE##*/}" == *:* ]]; then
   repo="${IMAGE%:*}"
 fi

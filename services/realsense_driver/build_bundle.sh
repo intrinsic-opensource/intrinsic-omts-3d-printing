@@ -78,8 +78,9 @@ container=$("${ENGINE}" create "${IMAGE}")
   "${work}/"
 
 cd "${REPO}"
-# A failed or interrupted build must not leave a checksum of an older bundle
-# next to a new or partial one.
+# Build into the temp dir, then move bundle and checksum into place, so a
+# failed or interrupted build never leaves a bundle without its .sha256 (or a
+# checksum of an older bundle). The temp dir is removed by the EXIT trap.
 rm -f "${OUT}/${NAME}.bundle.tar" "${OUT}/${NAME}.bundle.tar.sha256"
 "${BAZEL[@]}" run @intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild -- \
   service bundle \
@@ -87,8 +88,10 @@ rm -f "${OUT}/${NAME}.bundle.tar" "${OUT}/${NAME}.bundle.tar.sha256"
   --default_config "${work}/${NAME}_default_config.textproto" \
   --file_descriptor_set "${work}/${NAME}_protos.desc" \
   --oci_image "${work}/${NAME}.tar" \
-  --output "${OUT}/${NAME}.bundle.tar"
-(cd "${OUT}" && sha256sum "${NAME}.bundle.tar" > "${NAME}.bundle.tar.sha256")
+  --output "${work}/${NAME}.bundle.tar"
+(cd "${work}" && sha256sum "${NAME}.bundle.tar" > "${NAME}.bundle.tar.sha256")
+mv -f "${work}/${NAME}.bundle.tar" "${OUT}/${NAME}.bundle.tar"
+mv -f "${work}/${NAME}.bundle.tar.sha256" "${OUT}/${NAME}.bundle.tar.sha256"
 echo "wrote ${OUT}/${NAME}.bundle.tar"
 echo "image ${IMAGE}: $("${ENGINE}" image inspect --format '{{.Id}}' "${IMAGE}")"
 cat "${OUT}/${NAME}.bundle.tar.sha256"

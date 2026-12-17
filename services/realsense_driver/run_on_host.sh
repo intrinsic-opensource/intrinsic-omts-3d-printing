@@ -45,7 +45,7 @@ fi
 
 # Both end up inside a text proto and a JSON5 value: only plain characters.
 # Split without globbing: SERIALS='*' must not expand to file names.
-read -r -a serial_list <<< "${SERIALS}"
+read -r -a serial_list <<< "${SERIALS//$'\n'/ }"
 serials=""
 for serial in "${serial_list[@]+"${serial_list[@]}"}"; do
   if [[ ! "${serial}" =~ ^[A-Za-z0-9_-]+$ ]]; then

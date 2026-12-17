@@ -59,12 +59,18 @@ tree_sha256() { # dir [nogit]
   [[ -z "$(find "${dir}" -path "${dir}/.git" -prune -o \
     ! -type f ! -type l ! -type d -print -quit)" ]] \
     || die "${dir} contains an entry that is neither file, directory nor link"
+  # One line per entry: a newline in a path or link target would make the
+  # listing ambiguous.
+  [[ -z "$(find "${dir}" -path "${dir}/.git" -prune -o -name $'*\n*' -print -quit)" ]] \
+    || die "${dir} contains a path with a newline"
+  [[ -z "$(find "${dir}" -path "${dir}/.git" -prune -o -type l -lname $'*\n*' -print -quit)" ]] \
+    || die "${dir} contains a symlink target with a newline"
   (
     cd "${dir}"
     while IFS= read -r -d '' path; do
       if [[ -L "${path}" ]]; then
         printf -- 'L %s -> %s\n' "${path}" "$(readlink -- "${path}")"
-      elif [[ -x "${path}" ]]; then
+      elif [[ -n "$(find "${path}" -maxdepth 0 -perm /111)" ]]; then
         printf -- 'x %s  %s\n' "$(sha256sum -- "${path}" | cut -d' ' -f1)" "${path}"
       else
         printf -- '- %s  %s\n' "$(sha256sum -- "${path}" | cut -d' ' -f1)" "${path}"
