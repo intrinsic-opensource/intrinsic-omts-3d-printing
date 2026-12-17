@@ -87,9 +87,50 @@ config_setting(
     flag_values = {":hinge": "passive"},
 )
 
+# The bed's height. core_one: the Core One's bed at its lowest, its top at
+# 0.143 m. mockup: the real cell's printer mockup (2026-12-17), whose bed is
+# 43.4 mm lower (the D415 put a 40 mm cube on it with its centre at 0.1196 m);
+# the base's collision box is cut by as much, so the bed still sits 5 mm above
+# it. The visual frame keeps its Core One base.
+string_flag(
+    name = "bed",
+    build_setting_default = "core_one",
+    values = [
+        "core_one",
+        "mockup",
+    ],
+)
+
+config_setting(
+    name = "bed_mockup",
+    flag_values = {":bed": "mockup"},
+)
+
+genrule(
+    name = "printer_bed_mockup_sdf",
+    srcs = ["3d_printer.sdf"],
+    outs = ["3d_printer_bed_mockup.sdf"],
+    cmd = " ".join([
+        "sed",
+        "-e 's|<pose relative_to=\"base_link\">0 0 0.0 0 0 0</pose>|<pose relative_to=\"base_link\">0 0 -0.0434 0 0 0</pose>|'",
+        "-e 's|<pose>0.0 0.0 0.069 0 0 0</pose>|<pose>0.0 0.0 0.0473 0 0 0</pose>|'",
+        "-e 's|<size>0.376 0.384 0.138</size>|<size>0.376 0.384 0.0946</size>|'",
+        "$< > $@",
+        "&& test $$(grep -c -e '0 0 -0.0434 0 0 0' -e '0.0 0.0 0.0473 0 0 0' -e '0.376 0.384 0.0946' $@) -eq 3",
+    ]),
+)
+
+alias(
+    name = "printer_base_sdf",
+    actual = select({
+        ":bed_mockup": ":3d_printer_bed_mockup.sdf",
+        "//conditions:default": "3d_printer.sdf",
+    }),
+)
+
 genrule(
     name = "printer_passive_sdf",
-    srcs = ["3d_printer.sdf"],
+    srcs = [":printer_base_sdf"],
     outs = ["3d_printer_passive.sdf"],
     cmd = "sed 's|</model>|<plugin filename=\"gz-sim-joint-state-publisher-system\" name=\"gz::sim::systems::JointStatePublisher\"><joint_name>door_hinge</joint_name></plugin></model>|' $< > $@",
 )
@@ -98,7 +139,7 @@ sdf_scene_object(
     name = "printer_scene_object",
     src = select({
         ":hinge_passive": ":3d_printer_passive.sdf",
-        "//conditions:default": "3d_printer.sdf",
+        "//conditions:default": ":printer_base_sdf",
     }),
     sdf_assets = [
         "frame.obj",

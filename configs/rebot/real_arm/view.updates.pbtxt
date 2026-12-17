@@ -8,11 +8,14 @@
 # the mount it is computed for (realsense_mount.updates.pbtxt); the sim cell
 # keeps its view into the printer.
 #
-# From research/tools/view_scan --straight --distance 0.5 --elevation 40: the
-# colour lens 0.50 m from B's part centre (0.560, 0, 0.158) along the x-z line,
+# From research/tools/view_scan --straight --distance 0.6 --elevation 40: the
+# colour lens 0.60 m from B's part centre (0.560, 0, 0.158) along the x-z line,
 # 40 deg below horizontal, looking straight ahead; joints 1, 5 and 6 at 0 and
-# the three pitch joints at (0.544, 0.987, -0.668), 0.59 rad from the limits.
-# The lens is 34 mm left of the tool axis, so B is that far right of the
+# the three pitch joints at (0.515, 1.357, -1.017), 0.38 rad from the limits
+# (2026-12-17, with the datasheet mount). It was 0.50 m until then (tool at
+# x 0.275, z 0.366): too close over the bed; this one is 78 mm further back
+# and 63 mm higher, and the elbow holds about 4.3 N·m instead of 6.2.
+# The lens is 35 mm left of the tool axis, so B is that far right of the
 # image's centre. The first view (the lens on B's line, the base turned
 # 0.41 rad and joint5 turned back) put a cube on the table 18 mm too high in
 # root, this one 10 mm (2026-12-16; position within 5 mm of the tape in both):
@@ -23,8 +26,8 @@ updates {
     node_a { by_name { object { object_name: "root" } } }
     node_b { by_name { frame { object_name: "root" frame_name: "view" } } }
     a_t_b {
-      position { x: 0.2753 y: 0.0 z: 0.3661 }
-      orientation { x: 0.781874 y: 0.0 z: 0.623436 w: 0.0 }
+      position { x: 0.1974 y: 0.0 z: 0.4294 }
+      orientation { x: 0.766044 y: 0.0 z: 0.642788 w: 0.0 }
     }
   }
 }

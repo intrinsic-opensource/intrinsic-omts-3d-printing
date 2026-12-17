@@ -345,13 +345,116 @@ encoders; the chain now reports the real angle.*
   Checked after the redeploy, model from ICON's joints against the caliper:
   FD15b 67.1 / 66.6 (was 67.8 / 58.7), P6 39.5 / 38.2 (was 39.8 / 29.5).
 * **The cube's spot at 582 mm is out of reach for a hold:** any tip pose
-  over it needs about -11 N·m at the shoulder (8 continuous, 11 trips: the
-  0x14000 faults), and jaws straight down are not reachable there at all.
-  Straight down stays under ~8 N·m only to ~330 mm forward (-7.2 at 300).
-  Grasp at 300-400 mm.
+  over it needs about -11 N·m at the shoulder, and jaws straight down are not
+  reachable there at all. Straight down stays under ~8 N·m only to ~330 mm
+  forward (-7.2 at 300). The limit is the RS06 firmware's stall protection,
+  not a config (actuator_chain `docs/reference/robstride_overload_ratings.md`,
+  from RobStride's manual): a held joint keeps 8 N·m indefinitely, 11 N·m
+  about 200 s cold, 17 N·m 15 s, 20 N·m 11 s. The two 0x14000 trips were
+  minutes-long holds while measuring; a grasp passing through 11 N·m in
+  seconds is inside it. Seeed rates the B601-RS for 2.5 kg, with 5 kg in
+  "short-duration tests" (product page; no reach or pose given): at reach that
+  is far past 8 N·m on the shoulder, so it cannot be a hold.
 * **Self-collision the planner allowed:** P1 (link5 4.9 mm from link2 in the
   model) touched the joint2 housing. The collision geometry needs padding;
   meanwhile test poses keep >= 50 mm model clearance.
+
+*First real grasp (2026-12-17): estimated, picked, lifted and set back.*
+
+* **The cube** stood about 450 mm forward on the mat, centred (placed by eye
+  at "430").
+* **From home the estimator chose the wrong object:** 813 mm out and tilted,
+  a dark cube-like print inside the printer at the back of the image; the real
+  cube sat at the image's bottom edge beside the finger
+  (`~/omts-tools/captures/cube_430`). A view pose looking down at the cube
+  fixes both: `view_scan --target 0.43,0,0.0225 --straight --distance 0.40
+  --elevation 60` gives 0 0.538 0.694 -0.680 0 0 (elbow ~7 N·m, 116 mm
+  self-clearance); the printer is out of frame (`cube_430_view`). One estimate
+  there: (454.4, +4.4, 24.4) mm in root, upright, faces square within 1-2 deg;
+  the height is right (22.5 expected on the 2.5 mm mat). The registration is
+  lost on a redeploy: run `register_box` first.
+* **The grasp:** `grasp_hover --tilt 60 --approach_offset 0.06 --hover_offset
+  0` (jaws 30 deg below level): pre-grasp (402.5, 3.5, 54.4) mm, joints
+  -0.003 1.461 0.299 0.638 0.012 0.007 (shoulder -5.3 N·m); grasp at the
+  cube's centre, -0.005 1.823 0.491 0.808 0.009 0.005 (shoulder -7.7). The
+  cube's belief object was parked under the table (the planner refuses the
+  approach into it and `move_to_frame` has no collision exclusion; the app's
+  pick adds a gripper-part rule instead). Sequence: open to 70 mm, planned
+  move to the pre-grasp, LINEAR in, close (to 36 mm, grip 0.45 N·m), LINEAR
+  back to the pre-grasp as the lift (30 mm up, 52 back), 3 s, LINEAR in, open,
+  out, home. The jaws stopped on the cube at 38.8 mm and held it through the
+  lift and the pause.
+* **The jaw skills report done before the jaws arrive:** the open "failed" at
+  40.7 mm and the jaws reached 70.2 mm a moment later (the claw takes ~4 s at
+  1 rad/s; the skill checks after a fixed settle). Worked around with a 5 s
+  wait and a read of the fingers (`sync_joints_from_icon` without `--write`
+  prints them); not fixed.
+* **The code-execution pod restarted** during the sequence (twice so far this
+  deploy): the move home failed with "Solution not ready" and went through
+  a few seconds later, the arm waiting at the pre-grasp.
+* **Next:** the printer back in the real cell (2026-12-17: `printer_away`
+  removed; the default layout puts its origin at root (0.5895, -0.0064, 0),
+  the enclosure's front edge at x 0.383 m, the closed door's glass at 0.361,
+  the display and dial unit at the bottom at 0.326, 415 mm wide), then 7f.
+
+*Into the printer mockup (2026-12-17, afternoon): grasped on a box, refused
+on the bed.*
+
+* **On a box in front of the printer:** the cube on the Prusament box,
+  estimated at (508.9, 1.5, 200.4) mm, grasped at tilt 75 (pre-grasp shoulder
+  -5.2 N·m, grasp -7.6), closed at 40.2 mm, held, set back, home.
+* **A view further back:** `view` is now `view_scan --distance 0.6 --elevation
+  40` (joints 0 0.515 1.357 -1.017, elbow ~4.3 N·m), 78 mm further back and
+  63 mm higher, so the bed is not too close for the D415's depth.
+* **The SAM 3 prompt:** "object on a table" found nothing on the bed (best
+  score 0.12 < 0.25); "black cube" found it at 0.98, as its own estimator
+  (`register_box --pose_estimator ai.omts.test_cuboid_40x40x40_cube_estimator
+  --text_prompt "black cube"`). 7f's `vision.registration` prompt needs the
+  same change.
+* **The mockup's bed is not the Core One's:** first ~64 mm above the model's
+  bed (top at 143 mm, already the Core One's lowest), then, lowered, 43 mm
+  below it (cube centre estimated at 119.6 mm). `--//models/printer:bed=mockup`
+  builds the printer with its bed 43.4 mm down and the base's collision box cut
+  by as much (`models/printer/BUILD`). The visual frame (`frame.obj`, one
+  object) keeps the old bed platform at z 118-146 mm: drawing only, no
+  collision.
+* **Planner refusals:** with the printer back, every grasp went through the
+  printer model. On the 64 mm-higher bed, tilt 75 put link4 4 mm into
+  `col_front_mid_rail`; on the lowered bed (mockup model), the pre-grasp
+  planned and the LINEAR move in was refused. The blocker left is the
+  gripper's collision mesh (`gripper_end_collision.glb`, 184 mm across the
+  jaws) against `col_internal_left_tower` (face at y +121 mm) with the cube
+  estimated at y +27: -1 mm, 58 % of the way in. The cube was estimated at
+  y +27 twice, before and after it was centred by hand; the sideways bias is
+  unmeasured.
+* **The grasp pose sits above the 8 N·m stall rating:** shoulder about -10 N·m
+  at the grasp on the low bed (-9 on the high one), inside the RS06's
+  11 N·m / 200 s band. Don't linger there.
+* **The printer's collision boxes against its visual mesh** (all 13 base
+  boxes, filled 1 cm cells as a share of the box):
+  * Loose: the internal towers (left 4 %, right 7 %: a post at the back, root
+    x ~760-788, a band at z 340-380, a few thin parts between; the right also
+    a block at x 531-641, z 141-213), the base (9 %, a hollow shell, harmless),
+    the side walls (9-11 %, 20 mm slabs over thinner panels), the top front
+    header (12 %). The rest fit at 18-51 %.
+  * Where the gripper passes (z 180-340), the towers' real inner edge is at
+    y +132 / -131 against box faces at +121 / -126: 5-11 mm conservative. On
+    the real mesh the grasp above clears the left tower by ~13 mm.
+  * Mesh no box covers: the old bed platform; the upper front corners (root x
+    407-443, |y| 154-189, z 371-442); the gantry ends past `col_x_axis_rail`
+    (x 478-579, |y| 153-189, z 385-430); the front skirt by the dial (x
+    382-392, z 20-66); the back interior and outside (x 677-875). The grasp
+    path's nearest is 27 mm (the gripper to (410, 149, 163), low on the
+    front-left frame).
+  * Next: refit the two tower boxes to the parts there (back post, top band,
+    thin inner parts, the right's low block), then measure the real gripper's
+    width across the jaws against its 184 mm collision mesh.
+* **After a redeploy:** the ICON pod may stay on the old arm module (sync fails
+  with `BeginCycle: rebot: Timeout after 500 ms`, the module log says
+  "waiting for ICON"): delete `rs-icon-0`. Restart `rs-flowstate-ros-bridge-0`
+  for RViz to show the new model. RViz draws these Z-up `.glb` meshes turned
+  90 deg when published as mesh markers; `~/omts-tools/rviz_ghost/` converts
+  them to STL for ghost poses.
 
 ### 7f. The real cycle with perception
 
