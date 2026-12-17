@@ -557,7 +557,8 @@ intrinsic_asset_instance(
 
 # A camera and nothing else, in real mode: captures images from the real camera
 # --//:camera picks, with no arm and no simulation, to check pose estimation on
-# plain boxes (research/tools/register_box.py, estimate_box.py). The camera is
+# plain boxes, the 40 mm cube and the Benchy (research/tools/register_box.py,
+# estimate_box.py). The camera is
 # under the one instance name "perception_camera" whichever camera it is.
 # --//:realsense_driver also needs --//:camera=realsense (see the flags above).
 intrinsic_solution(

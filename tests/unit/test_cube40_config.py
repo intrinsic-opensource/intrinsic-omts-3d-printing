@@ -21,6 +21,7 @@ use must exist in the world that //:rebot_solution --//models/printer:layout=
 cube40 builds.
 """
 
+import ast
 import pathlib
 import re
 
@@ -265,6 +266,43 @@ class Cube40NamesTest(absltest.TestCase):
     # Past the ground slab's edge, the printer is welded to the slab.
     self.assertEqual(reparented.get("printer"), "rebot_ground")
     self.assertEqual(reparented.get(self.config.cycle.workpiece_id), "root")
+
+
+class RootBuildReaderTest(absltest.TestCase):
+  """tests/unit/root_build.py, which the checks above rely on."""
+
+  def test_a_mistyped_condition_is_an_error(self):
+    with self.assertRaisesRegex(ValueError, "layout_cube_40"):
+      root_build.solution_list(
+        _SOLUTION, "assets", {"//models/printer:layout_cube_40"}
+      )
+
+  def test_conditions_given_as_one_string_are_an_error(self):
+    with self.assertRaises(TypeError):
+      root_build.solution_list(_SOLUTION, "assets", ":with_test_parts")
+
+  def test_every_condition_used_here_is_a_select_key(self):
+    for conditions in (_CUBE40_CONDITIONS, _CUBE40_WITH_TEST_PARTS):
+      root_build.solution_list(_SOLUTION, "instances", conditions)
+
+  def test_the_printers_branch_reads_as_empty(self):
+    # PRINTERS is loaded from a generated repository: its branch is unknown.
+    labels = root_build.solution_list(
+      _SOLUTION, "instances", {":with_printer_service"}
+    )
+    self.assertNotEmpty(labels)
+    self.assertFalse(any("prusalink" in s for s in labels), labels)
+
+  def _select(self, source: str):
+    node = ast.parse(source, mode="eval").body
+    return root_build._select(node, {}, frozenset({":a"}))
+
+  def test_only_known_unresolvable_symbols_read_as_empty(self):
+    self.assertEqual(self._select('select({":a": [x for x in PRINTERS]})'), [])
+    with self.assertRaises(root_build._Unknown):
+      self._select('select({":a": [x for x in OTHER_SYMBOL]})')
+    with self.assertRaises(root_build._Unknown):
+      self._select('select({":a": glob(["*.txt"])})')
 
 
 if __name__ == "__main__":

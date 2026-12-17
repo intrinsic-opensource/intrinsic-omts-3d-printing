@@ -280,6 +280,10 @@ services/realsense_driver/build_bundle.sh [output dir]
 # -> ~/.cache/omts/realsense_driver/realsense_driver.bundle.tar and .sha256
 ```
 
+Without an output dir argument, `build_bundle.sh` writes to
+`$XDG_CACHE_HOME/omts/realsense_driver` when `XDG_CACHE_HOME` is set, else to
+`~/.cache/omts/realsense_driver`.
+
 Both use podman if installed, else docker (`CONTAINER_ENGINE=podman|docker`
 overrides it). Only docker (29) was tested; podman was not (it may need 4.2 or
 newer for the Dockerfile's `RUN --mount=type=bind,from=` and `--build-context`). Prerequisites: the container engine, network (GitHub, the Ubuntu
@@ -352,9 +356,19 @@ serials), with nothing else holding the camera:
 SERIALS="<your D415 serial>" services/realsense_driver/run_on_host.sh
 ```
 
-`SERIALS` (each `[A-Za-z0-9_-]+`) and `ZENOH_ENDPOINT` (`tcp/<host>:<port>`) are
-checked before use, and the script stops with a message otherwise. It reaches
+`SERIALS` (each `[A-Za-z0-9_-]+`) and `ZENOH_ENDPOINT` (`tcp/<host>:<port>`;
+`udp/<host>:<port>` is accepted too) are checked before use, and the script stops with a message otherwise. It reaches
 the cluster's zenoh router at `localhost:17447` (the image's default, the
 `zenoh-router-host` service); `ZENOH_ENDPOINT` overrides it. Then `bazel run
 //research/tools:capture_camera` (with the flags of the deployed
 `perception_check_solution`) captures through the cluster.
+
+To estimate poses as well, deploy `perception_check_solution` with
+`--//:perception_models` (and `--repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR`):
+the estimator's config names the three model assets, and the service does not
+start with a model dependency unresolved (from the comment in
+`configs/perception_check/nvidia_pose_estimator_config.textproto`; not
+re-checked on a cluster with the current config, UNVERIFIED).
+`estimate_box --symmetry N` folds only turns about the object's own z axis
+(`research/tools/box_pose.py`, `nearest_symmetric`), not a cube's symmetry
+about x or y.

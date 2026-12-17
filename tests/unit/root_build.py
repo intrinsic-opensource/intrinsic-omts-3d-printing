@@ -58,8 +58,22 @@ def _constants() -> dict[str, Any]:
   return found
 
 
+# Symbols the BUILD loads from a .bzl whose value this reader cannot know:
+# PRINTERS comes from @printer_profiles, generated from a folder on the
+# machine that builds. A select branch that uses one of these evaluates to
+# nothing; any other expression the reader cannot evaluate is an error, so a
+# new construct in the BUILD fails the tests instead of silently reading as
+# an empty list.
+_UNRESOLVABLE = frozenset({"PRINTERS"})
+
+
 class _Unknown(Exception):
-  """An expression this reader cannot evaluate (a loaded symbol, a call)."""
+  """An expression this reader cannot evaluate (a loaded symbol, a call).
+  `symbol` is the name, when it is a bare name that is not in scope."""
+
+  def __init__(self, text: str, symbol: str | None = None):
+    super().__init__(text)
+    self.symbol = symbol
 
 
 def _eval(node: ast.AST, scope: dict[str, Any], active: frozenset[str]):
@@ -80,7 +94,7 @@ def _eval(node: ast.AST, scope: dict[str, Any], active: frozenset[str]):
   if isinstance(node, ast.Name):
     if node.id in scope:
       return scope[node.id]
-    raise _Unknown(node.id)
+    raise _Unknown(node.id, symbol=node.id)
   if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
     return _eval(node.left, scope, active) + _eval(node.right, scope, active)
   if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
@@ -136,9 +150,37 @@ def _select(node: ast.Call, scope, active):
     matching = [keys.index(_DEFAULT)]
   try:
     return _eval(branches.values[matching[0]], scope, active)
-  except _Unknown:
+  except _Unknown as error:
     # A branch that uses a loaded symbol (PRINTERS): unknown, so empty.
-    return []
+    if error.symbol in _UNRESOLVABLE:
+      return []
+    raise
+
+
+def _select_keys(node: ast.AST) -> set[str]:
+  """The condition labels of every `select` under `node`."""
+  keys = set()
+  for sub in ast.walk(node):
+    if (
+      isinstance(sub, ast.Call)
+      and isinstance(sub.func, ast.Name)
+      and sub.func.id == "select"
+    ):
+      keys.update(_eval(k, {}, frozenset()) for k in sub.args[0].keys)
+  return keys
+
+
+def _check_conditions(solution: str, active) -> None:
+  """Raises ValueError for a condition of `active` that no `select` of
+  `intrinsic_solution(name = solution)` has as a key: a mistyped label would
+  otherwise read as the default branch everywhere."""
+  if isinstance(active, str):
+    raise TypeError(f"conditions must be a set of labels, not {active!r}")
+  unknown = set(active) - _select_keys(_find("intrinsic_solution", solution))
+  if unknown:
+    raise ValueError(
+      f"conditions not used by any select of {solution}: {sorted(unknown)}"
+    )
 
 
 def _calls(func: str):
@@ -236,7 +278,9 @@ def solution_list(
   the `select` branches of the conditions in `active` (labels as written in
   the BUILD, e.g. ":with_test_parts", "//models/printer:layout_cube40") and
   the default branch of every other select. A branch that uses a loaded
-  symbol evaluates to nothing."""
+  symbol evaluates to nothing. A condition that no select of the solution
+  has as a key raises ValueError (a typo would otherwise pass unnoticed)."""
+  _check_conditions(solution, active)
   node = _kwargs(_find("intrinsic_solution", solution))[attr]
   return _eval(node, dict(_constants()), frozenset(active))
 
@@ -303,7 +347,9 @@ def solution_select_branches(solution: str, attr: str) -> dict[str, list]:
     for key, value in zip(sub.args[0].keys, sub.args[0].values, strict=True):
       try:
         evaluated = _eval(value, dict(_constants()), frozenset())
-      except _Unknown:
-        continue
+      except _Unknown as error:
+        if error.symbol in _UNRESOLVABLE:
+          continue
+        raise
       branches.setdefault(_eval(key, {}, frozenset()), []).extend(evaluated)
   return branches

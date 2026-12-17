@@ -208,9 +208,13 @@ class ThresholdExperiments(absltest.TestCase):
     self.assertNotEmpty(calibrate_scene.check(result))
 
   def test_a_wall_off_square_up_to_five_degrees_passes_with_a_note(self):
+    # Only with --level_table: the user vouches that the table is level, so
+    # the error is the wall's (see test_a_table_tilted_one_to_five_degrees).
     ok = _calibrate(_scene(30.0, wall_normal=_tilted_wall(0.9)))
     self.assertEmpty(calibrate_scene.check(ok))
     self.assertEmpty(calibrate_scene.notes(ok))
+    self.assertEmpty(calibrate_scene.check(ok, level_table=True))
+    self.assertEmpty(calibrate_scene.notes(ok, level_table=True))
     # 88.9 deg is what the D415 rig's wall measured: it must not be refused.
     for lean, angle in ((1.1, 88.9), (4.9, 85.1)):
       with self.subTest(lean=lean):
@@ -218,15 +222,37 @@ class ThresholdExperiments(absltest.TestCase):
         self.assertAlmostEqual(
           result["wall_ground_angle_deg"], angle, delta=0.05
         )
-        self.assertEmpty(calibrate_scene.check(result))
-        self.assertLen(calibrate_scene.notes(result), 1)
+        self.assertEmpty(calibrate_scene.check(result, level_table=True))
+        self.assertLen(calibrate_scene.notes(result, level_table=True), 1)
         self.assertAlmostEqual(result["height_m"], _HEIGHT, delta=0.001)
         self.assertAlmostEqual(
           result["pitch_below_horizontal_deg"], 30.0, delta=0.1
         )
     bad = _calibrate(_scene(30.0, wall_normal=_tilted_wall(5.5)))
-    self.assertLen(calibrate_scene.check(bad), 1)
-    self.assertEmpty(calibrate_scene.notes(bad))
+    self.assertLen(calibrate_scene.check(bad, level_table=True), 1)
+    self.assertEmpty(calibrate_scene.notes(bad, level_table=True))
+
+  def test_a_table_tilted_one_to_five_degrees_is_refused(self):
+    # A table rising by `tilt` towards a vertical wall, seen by a camera 30
+    # deg below the true horizontal: rotated so the table is level, the wall
+    # leans back by `tilt` and the camera looks 30 + tilt deg down. The pose
+    # is then off by the whole tilt (the table is the pose's up), and the
+    # image is the same as a leaning wall's, so without --level_table the
+    # angle limit is a hard 1 deg.
+    for tilt in (1.1, 3.0, 4.9):
+      with self.subTest(tilt=tilt):
+        result = _calibrate(_scene(30.0 + tilt, wall_normal=_tilted_wall(tilt)))
+        self.assertAlmostEqual(
+          result["wall_ground_angle_deg"], 90.0 - tilt, delta=0.05
+        )
+        self.assertAlmostEqual(
+          result["pitch_below_horizontal_deg"], 30.0 + tilt, delta=0.1
+        )
+        problems = calibrate_scene.check(result)
+        self.assertLen(problems, 1)
+        self.assertIn("limit 1 deg", problems[0])
+        self.assertIn("--level_table", problems[0])
+        self.assertEmpty(calibrate_scene.notes(result))
 
   def test_a_far_wall_passes_with_noise_that_grows_with_depth(self):
     # A wall 1.2 m away with stereo noise sigma = 0.0025 z^2 (3.6 mm at
@@ -375,11 +401,22 @@ class MainTest(absltest.TestCase):
   def test_a_leaning_wall_is_written_with_a_note(self):
     path = self._save(_scene(30.0, wall_normal=_tilted_wall(1.1)))
     self.assertEqual(
-      calibrate_scene.main(["--depth_npy", path, "--out", self.out]), 0
+      calibrate_scene.main(
+        ["--depth_npy", path, "--out", self.out, "--level_table"]
+      ),
+      0,
     )
     result = json.loads(open(self.out).read())
     self.assertEqual(result["problems"], [])
     self.assertLen(result["notes"], 1)
+
+  def test_a_leaning_wall_without_level_table_is_refused(self):
+    # It could be a sloping table: nothing is written.
+    path = self._save(_scene(30.0, wall_normal=_tilted_wall(1.1)))
+    self.assertEqual(
+      calibrate_scene.main(["--depth_npy", path, "--out", self.out]), 1
+    )
+    self.assertFalse(os.path.exists(self.out))
 
   def test_a_bad_scene_exits_non_zero_and_writes_nothing(self):
     path = self._save(_scene(30.0, has_wall=False))

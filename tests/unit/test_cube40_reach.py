@@ -47,6 +47,9 @@ _MIN_MARGIN_RAD = 0.3
 # swaps to the cube's other pair of faces 11.5 deg below the measured yaw.
 _YAW_ERROR_DEG = 10.0
 _MIN_SWEEP_MARGIN_RAD = 0.15
+# The estimated yaw below which the grasp swaps to the other pair of faces,
+# as the header states it (to a tenth of a degree).
+_SWAP_YAW_DEG = 36.1
 
 
 def _transforms() -> dict[str, np.ndarray]:
@@ -147,6 +150,40 @@ class Cube40ReachTest(absltest.TestCase):
         self.assertAlmostEqual(yaw, _CUBE_YAW_DEG - 90.0 + error, delta=1e-6)
         self.assertGreaterEqual(_margin(grasp), _MIN_SWEEP_MARGIN_RAD)
         self.assertGreaterEqual(_margin(pre), _MIN_SWEEP_MARGIN_RAD)
+
+  def _grasp_yaw(self, yaw_deg: float) -> float:
+    grasp, _ = self._grasp(yaw_deg)
+    return math.degrees(math.atan2(grasp[1, 0], grasp[0, 0]))
+
+  def test_the_grasp_swaps_faces_where_the_header_says(self):
+    # Above the swap the grasp keeps the measured pair (yaw - 90 deg), below
+    # it takes the other pair (about +36 deg, the estimate itself).
+    above, below = _SWAP_YAW_DEG + 0.1, _SWAP_YAW_DEG - 0.1
+    self.assertAlmostEqual(self._grasp_yaw(above), above - 90.0, delta=1e-6)
+    self.assertAlmostEqual(self._grasp_yaw(below), below, delta=1e-6)
+    # Bisect for the swap itself: within 0.05 deg of the header's number,
+    # 11.5 deg under the measured yaw.
+    lo, hi = below, above
+    for _ in range(30):
+      mid = (lo + hi) / 2.0
+      if abs(self._grasp_yaw(mid) - mid) < 1.0:
+        lo = mid
+      else:
+        hi = mid
+    self.assertAlmostEqual(lo, _SWAP_YAW_DEG, delta=0.05)
+    self.assertAlmostEqual(_CUBE_YAW_DEG - lo, 11.5, delta=0.05)
+    # Both grasps around the swap are reachable (the header: about 0.18 rad).
+    for yaw in (below, above):
+      grasp, pre = self._grasp(yaw)
+      with self.subTest(yaw=yaw):
+        self.assertGreaterEqual(_margin(grasp), _MIN_SWEEP_MARGIN_RAD)
+        self.assertGreaterEqual(_margin(pre), _MIN_SWEEP_MARGIN_RAD)
+    # Upward there is no swap within the cube's quarter turn.
+    for yaw in np.linspace(_CUBE_YAW_DEG, _SWAP_YAW_DEG + 89.9, 9):
+      with self.subTest(yaw=float(yaw)):
+        self.assertAlmostEqual(
+          self._grasp_yaw(float(yaw)), float(yaw) - 90.0, delta=1e-6
+        )
 
   def test_the_outfeed_frames_are_reachable_with_margin(self):
     # The tool holds the cube by its centre, so it goes to the place frames.

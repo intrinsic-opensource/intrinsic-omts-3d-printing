@@ -55,11 +55,17 @@ the experiments that chose them in tests/unit/test_calibrate_scene.py):
   * enough of each strip has a reading and fits its plane (inlier fraction): a
     box, a slab or a hand in the strip fails it;
   * the planes are square: wall_ground_angle_deg within MAX_ANGLE_ERROR_DEG
-    (5) of 90 (no wall in view gives about 0; a wrong table strip a large
-    error). A wall that leans by NOTE_ANGLE_ERROR_DEG (1) to 5 deg is only
-    reported, in "notes": the pose (height, pitch, roll, yaw) comes from the
-    table and the wall's heading, which a lean does not change; it moves
-    wall_distance_m by a few millimetres.
+    (1) of 90 (no wall in view gives about 0; a wrong table strip a large
+    error). One image cannot tell a wall that leans from a table that slopes
+    towards it: both give the same depth image. A leaning wall leaves the
+    pose right (it comes from the table and the wall's heading; only
+    wall_distance_m moves, by a few millimetres), but a sloping table is the
+    pose's "up", so its tilt goes straight into pitch and height. So 1 deg is
+    a hard limit unless you have checked the table is level (a spirit level)
+    and say so with --level_table: then the error is taken to be the wall's,
+    and 1 to MAX_WALL_LEAN_DEG (5) deg off square is only reported, in
+    "notes". A table tilted sideways (about the axis towards the wall) does
+    not change the angle at all and is not detected.
 
 The planes are fitted with a tolerance that grows with the square of the
 depth, as a stereo camera's noise does (point_tolerance), so a far wall is not
@@ -106,7 +112,8 @@ all in the table frame above unless a key says otherwise:
                              consumers read)
   problems                   the failed checks (empty unless "forced")
   notes                      things worth knowing that do not fail a check
-                             (a wall 1 to 5 deg off square)
+                             (with --level_table: a wall 1 to 5 deg off
+                             square)
   forced                     true if --force overrode a failed check
 
 research/tools/calibration_to_scene.py turns this into the numbers of a scene
@@ -137,12 +144,16 @@ _BODY_FROM_OPTICAL = np.array(
 
 # Thresholds of check(). Chosen from synthetic experiments, written up as the
 # ThresholdExperiments tests in tests/unit/test_calibrate_scene.py:
-#  * A depth noise sigma of 1 / 2 / 3 mm biases the wall-table angle by -0.09 /
-#    -0.3 / -0.9 deg (a plane fit to a narrow strip is biased by noise). The
-#    angle limit is 5 deg, not 1: the D415 rig's wall measured 88.9 deg, and a
-#    leaning wall changes none of the pose's angles (only wall_distance_m, by
-#    about 6 mm at 1.1 deg). 5 deg still flags a missing wall (about 0) and a
-#    wrong strip (tens of degrees); 1 to 5 deg is reported as a note.
+#  * A depth noise sigma of 1 / 2 / 3 mm biases the wall-table angle by about -0.1 /
+#    -0.3 / -0.6 to -1.1 deg (a plane fit to a narrow strip is biased by noise), so
+#    a 1 deg limit tolerates about 3 mm of noise. The D415 rig's wall measured
+#    88.9 deg; a leaning wall changes none of the pose's angles (only
+#    wall_distance_m, by about 6 mm at 1.1 deg), but a table sloping by the
+#    same angle gives the same image and moves pitch by all of it. So the
+#    limit stays 1 deg, and only --level_table (the user has checked the
+#    table) raises it to 5 deg for the wall, which still flags a missing wall
+#    (about 0) and a wrong strip (tens of degrees); 1 to 5 deg is then
+#    reported as a note.
 #  * A plane tolerance of 3 mm (3 sigma of 1 mm) near the camera: at 6 mm a
 #    slab of up to 12 mm in the table rows is absorbed into a tilted plane that
 #    every reading "fits" (RMS under 3 mm), and no check can see it. Further
@@ -160,8 +171,8 @@ _BODY_FROM_OPTICAL = np.array(
 # of them.
 PLANE_TOLERANCE_M = 0.003
 DEPTH_SIGMA_PER_M2 = 0.0016
-MAX_ANGLE_ERROR_DEG = 5.0
-NOTE_ANGLE_ERROR_DEG = 1.0
+MAX_ANGLE_ERROR_DEG = 1.0
+MAX_WALL_LEAN_DEG = 5.0
 MIN_INLIER_FRACTION = 0.8
 MIN_VALID_FRACTION = 0.25
 MIN_INLIERS = 2000
@@ -318,17 +329,29 @@ def calibrate(
   }
 
 
-def check(result: dict) -> list[str]:
-  """The reasons not to trust a `calibrate` result (empty if it is fine)."""
+def check(result: dict, level_table: bool = False) -> list[str]:
+  """The reasons not to trust a `calibrate` result (empty if it is fine).
+  `level_table`: the user has checked that the table is level, so a wall-table
+  angle off square is the wall's and is allowed up to MAX_WALL_LEAN_DEG; else
+  the hard limit is MAX_ANGLE_ERROR_DEG (a sloping table looks the same)."""
   problems = []
   error = abs(result["wall_ground_angle_deg"] - 90.0)
-  if error > MAX_ANGLE_ERROR_DEG:
+  limit = MAX_WALL_LEAN_DEG if level_table else MAX_ANGLE_ERROR_DEG
+  if error > limit:
+    cause = (
+      "or a wall that is not square to the table"
+      if level_table
+      else "a wall that is not square to the table, or a table that is not "
+      "level, which one image cannot tell apart (a sloping table moves the "
+      "pitch and height by the same angle). If the table is level (check "
+      f"with a spirit level), --level_table allows a wall up to "
+      f"{MAX_WALL_LEAN_DEG:g} deg off square"
+    )
     problems.append(
       f"the wall and table planes are {result['wall_ground_angle_deg']:.1f} "
-      f"deg apart, {error:.1f} off square (limit {MAX_ANGLE_ERROR_DEG} deg): "
+      f"deg apart, {error:.1f} off square (limit {limit:g} deg): "
       "no wall in the wall rows, an object in the table rows, a strip that "
-      "holds two surfaces (--wall_rows, --ground_rows), or a wall that is not "
-      "square to the table"
+      f"holds two surfaces (--wall_rows, --ground_rows), {cause}"
     )
   for name in ("wall", "ground"):
     where = "upper" if name == "wall" else "lower"
@@ -353,16 +376,17 @@ def check(result: dict) -> list[str]:
   return problems
 
 
-def notes(result: dict) -> list[str]:
+def notes(result: dict, level_table: bool = False) -> list[str]:
   """Things about a `calibrate` result worth reporting that do not fail
-  check(): a wall NOTE_ANGLE_ERROR_DEG to MAX_ANGLE_ERROR_DEG off square."""
+  check(): with `level_table`, a wall MAX_ANGLE_ERROR_DEG to MAX_WALL_LEAN_DEG
+  off square (without it, check() refuses that)."""
   error = abs(result["wall_ground_angle_deg"] - 90.0)
-  if NOTE_ANGLE_ERROR_DEG < error <= MAX_ANGLE_ERROR_DEG:
+  if level_table and MAX_ANGLE_ERROR_DEG < error <= MAX_WALL_LEAN_DEG:
     return [
       f"the wall is {error:.1f} deg off square to the table "
-      f"({result['wall_ground_angle_deg']:.1f} deg): the pose comes from the "
-      "table and the wall's heading and is unaffected, but wall_distance_m "
-      "is measured to a leaning plane"
+      f"({result['wall_ground_angle_deg']:.1f} deg): with the table level "
+      "(--level_table), the pose comes from the table and the wall's heading "
+      "and is unaffected, but wall_distance_m is measured to a leaning plane"
     ]
   return []
 
@@ -437,6 +461,14 @@ def main(argv: list[str] | None = None) -> int:
     "farther than the sensor's minimum range (D415: about 0.39 m)",
   )
   parser.add_argument(
+    "--level_table",
+    action="store_true",
+    help="the table is level (checked with a spirit level): a wall-table "
+    f"angle up to {MAX_WALL_LEAN_DEG:g} deg off square is then the wall's and "
+    f"only noted (default limit {MAX_ANGLE_ERROR_DEG:g} deg: a sloping table "
+    "gives the same image and tilts the pose)",
+  )
+  parser.add_argument(
     "--force",
     action="store_true",
     help="write the JSON even if the checks fail",
@@ -482,8 +514,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"calibration failed: {error}", file=sys.stderr)
     return 1
 
-  problems = check(result)
-  result["notes"] = notes(result)
+  problems = check(result, args.level_table)
+  result["notes"] = notes(result, args.level_table)
   result["intrinsics"] = {
     "k": np.asarray(k).tolist(),
     "width": depth.shape[1],

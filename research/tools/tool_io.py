@@ -114,7 +114,8 @@ def to_metres(depth: np.ndarray, unit: str = "auto") -> tuple[np.ndarray, str]:
 
 
 def split_asset_id(asset_id: str) -> tuple[str, str]:
-  """("ai.omts", "perception_box_40x40x40") from "ai.omts.perception_box_..."."""
+  """("ai.intrinsic", "test_cuboid_40x40x40") from
+  "ai.intrinsic.test_cuboid_40x40x40"."""
   package, _, name = asset_id.rpartition(".")
   if not package or not name:
     raise ValueError(f"{asset_id!r} is not a package.name asset id")

@@ -477,7 +477,10 @@ py_test(
 py_test(
     name = "test_world_configs",
     srcs = ["test_world_configs.py"],
-    data = ["//configs:all_configs"],
+    data = [
+        "//configs:all_configs",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:configs/default_config.textproto",
+    ],
     deps = [
         ":hal_adio_part_config_py_pb2",
         ":hal_arm_part_config_py_pb2",

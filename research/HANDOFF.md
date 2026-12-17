@@ -1266,7 +1266,9 @@ tall parts come first, tilted grasps after.
   * **`apply_scene_updates --files` with no file names applies nothing**; it
     only resets Gazebo to the current world. Restore the cell with
     `--setup rebot`, which applies the `configs/rebot/*.updates.pbtxt` files except
-    the layout ones (`cube40`, `printer_door_test`, `printer_door_closed`).
+    the layout ones (`cube40`, `printer_door_test`) and the closed-door state
+    (`printer_door_closed`). `test_parts.updates.pbtxt` is still applied; its
+    rules for objects that are not deployed are skipped.
 * **4d. MoveIt's planning service for the reBot, offline.** Build the
   intrinsic-moveit workspace (ROS 2 Lyrical). Write a reBot description from
   the URDF behind `models/rebot_b601_rs`, with the gripper and camera, and a
@@ -2233,7 +2235,7 @@ printed or fitted; the door geometry is the original Core One STEP.
   arc, or a second marker); and `watch_printers_bt` reuses the first
   marker's pose for every printer, which G makes true by construction.
 
-## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-14)
+## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-17)
 
 **Status: done on real hardware for estimates (repeatability only), simulation
 for the pick. Nothing here touches the arm or the printer.**
@@ -2282,8 +2284,12 @@ protractor, so accuracy in mm and degrees is NOT measured):
 The "spread" of the cubes is the range along the view axis only. Height of the
 40 mm cube's centre above the table (20 mm expected): 18.1 mm in the first
 session and 19.3 mm in the session run with the driver as a service (the
-cube had been moved in between). In the sim demo the estimate put the grasp frame
-within 0.2 mm of where the cube was placed (sim against sim, not accuracy).
+cube had been moved in between). In the sim demo (2026-12-10, with the
+estimator's models, the earlier asset `ai.omts.perception_box_40x40x40` and
+`view` at x 0.2375) the simulated estimate put the grasp frame 0.1 mm from
+where the cube was placed (earlier variants 0.2 mm; sim against sim, not
+accuracy). The current layout (`ai.intrinsic.test_cuboid_40x40x40`, `view` at
+x 0.238) was not re-run with the models (UNVERIFIED).
 
 Findings:
 
@@ -2298,12 +2304,23 @@ Findings:
   (unchecked through the adapter) or a D405.
 * The 25 mm cube is marginal even at 0.58 m; do not treat it as validated.
 * The 40 mm cube's steady 2 deg tilt may be the calibration (the wall and table
-  planes were 88.9 deg apart) or the cube; unresolved. Yaw accuracy against a
+  planes were 88.9 deg apart; `calibrate_scene` now refuses that unless
+  `--level_table` says the table was checked with a spirit level) or the cube;
+  unresolved. Yaw accuracy against a
   protractor is unmeasured.
 * The platform sends the old rmw_zenoh attachment format; Lyrical's 0.10.6
   reads only the new one, so the driver patches it (`services/realsense_driver`).
   The cluster admitted the privileged pod with the `/dev/bus/usb` hostPath.
 * A deploy removes registered estimators: run `register_box` after each deploy.
+* A `perception_check_solution` deploy needs `--//:perception_models` for the
+  estimator to start: its config names the three model assets, and the service
+  does not start with a model dependency unresolved (from the comment in
+  `configs/perception_check/nvidia_pose_estimator_config.textproto`; not
+  re-checked on a cluster with the shortened override, UNVERIFIED).
+* `estimate_box --symmetry N` (`research/tools/box_pose.py`,
+  `nearest_symmetric`) folds only turns about the object's own z axis. A cube
+  is also symmetric about x and y; an estimate that comes back turned 90 deg
+  about one of those is not folded and shows as a large rotation spread.
 
 Open / not done: mounting the D415 on the arm and calibrating it to the robot;
 the Jetson (arm64) build is configured but not build-tested; publishing the
@@ -2438,12 +2455,16 @@ Check these before building on them.
   image was built and tested only with docker 29 on amd64: no podman build (the
   Dockerfile's `RUN --mount=type=bind,from=` and `--build-context` are
   untested there) and no arm64 build or run. The pick of the measured 40 mm cube
-  (`--//models/printer:layout=cube40`) was run only in simulation and without
-  the SAM 3 models, so no pick used a pose from the estimator. The estimator
-  config override of `perception_check_solution` (`foundation_pose` and
-  `sensor_routing` only; the runtime and model names come from the default's
-  merge) was analysed by Bazel but never deployed to a cluster after it was
-  shortened, so whether the service starts with it is unverified.
+  ran only in simulation: on 2026-12-10, with the estimator and its models, the
+  simulated estimate put the grasp frame about 0.1 mm from the placed cube
+  (5h), but with the earlier asset `ai.omts.perception_box_40x40x40` and `view`
+  at x 0.2375. The current layout (`--//models/printer:layout=cube40`, with
+  `ai.intrinsic.test_cuboid_40x40x40` and `view` at x 0.238) was not re-run
+  with the models (UNVERIFIED). The estimator config override of
+  `perception_check_solution` (`intrinsic_runtime`, the three model names,
+  `foundation_pose` and `sensor_routing`; everything else comes from the
+  default's merge) was analysed by Bazel but never deployed to a cluster after
+  it was shortened, so whether the service starts with it is unverified.
 
 ---
 

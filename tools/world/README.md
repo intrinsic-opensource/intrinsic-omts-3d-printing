@@ -26,6 +26,19 @@ bazel run //tools/world:apply_scene_updates -- \
 bazel run //tools/world:inspect_world -- --address=localhost:17080
 ```
 
+Without `--files`, `apply_scene_updates` applies every
+`configs/<setup>/*.updates.pbtxt` (`--setup`, default `omts`) in alphabetical
+order, except `NON_DEFAULT_FILES`: the reBot cell's layout files
+(`cube40.updates.pbtxt`, `printer_door_test.updates.pbtxt`) and the closed-door
+state (`printer_door_closed.updates.pbtxt`). It prints the files it skipped;
+name them with `--files` to apply them. Other files the default deploy does not
+load are still applied, such as `test_parts.updates.pbtxt`, whose rules for
+objects that are not deployed are skipped. Before applying, it prints a
+`WARNING:` to stderr when `--files` names files that override each other: two
+layout files (the last one sets the printer's pose) or both door states (the
+last one wins). It still applies them. Put the layout file after
+`printer.updates.pbtxt` and `printed_part.updates.pbtxt`, which it overrides.
+
 ## RViz 6-DoF Interactive Frame Editor (`//tools/world:edit_frames_rviz`)
 
 ### Prerequisites

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Registers the pose estimator for a scene object (step 3b).
+"""Registers the pose estimator for a scene object (research/HANDOFF.md 5h).
 
 Runs the ai.omts.register_pose_estimator skill once against
 perception_check_solution. Each object gets its own estimator, named after it

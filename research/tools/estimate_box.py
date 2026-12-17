@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Estimates an object's pose from captures (step 3c).
+"""Estimates an object's pose from captures (research/HANDOFF.md 5h).
 
 Captures from `perception_camera`, runs `estimate_pose_multi_view` with the
 object's registered estimator (`//research/tools:register_box`, whose default

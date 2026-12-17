@@ -77,8 +77,11 @@ DEFAULT_UPDATE_FILES = discover_setup_update_files("omts")
 
 def layout_warnings(files: Sequence[str], discovered: bool) -> list[str]:
   """Warnings for a set of update files that override each other, in the order
-  they will be applied. `discovered`: the list came from `--setup` (every
-  *.updates.pbtxt of the directory, alphabetically) rather than `--files`."""
+  they will be applied. `discovered`: the list is in directory order
+  (alphabetical, as discover_setup_update_files gives it) rather than chosen
+  with `--files`. The CLI's `--setup` discovery leaves out NON_DEFAULT_FILES,
+  which hold every layout file, so from the CLI the discovered-order warning
+  cannot fire; it is for a caller that passes the whole directory."""
   names = [os.path.basename(f) for f in files]
   layouts = [n for n in names if n in _LAYOUT_FILES]
   warnings = []
@@ -93,7 +96,7 @@ def layout_warnings(files: Sequence[str], discovered: bool) -> list[str]:
     later = [n for n in names[first + 1 :] if n in _LAYOUT_BASE_FILES]
     if later:
       warnings.append(
-        f"--setup without --files applies every file alphabetically, so "
+        "the files are applied in directory (alphabetical) order, so "
         f"{layouts[0]} is applied before, and overridden by, "
         f"{', '.join(later)}. Pass --files with the base files first and "
         "the one layout last (research/REBOT_OMTS_APP.md)."
