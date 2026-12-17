@@ -27,8 +27,10 @@ from src.utils.world_utils import (
   connect_initial_world,
   find_file,
 )
+from tests.unit import root_build
 from tools.world.apply_scene_updates import (
   DEFAULT_UPDATE_FILES,
+  NON_DEFAULT_FILES,
   adapt_updates_for_live_world,
   apply_pbtxt_file,
   discover_setup_update_files,
@@ -779,6 +781,68 @@ class LayoutWarningsTest(absltest.TestCase):
             ["--files", *_REBOT_FILES[:1], _REBOT_FILES[6], "--no-reset_sim"]
           )
     self.assertIn("WARNING:", stderr.getvalue())
+
+
+class SetupDiscoverySkipsLayoutsTest(absltest.TestCase):
+  def test_setup_rebot_applies_the_default_layout_only(self):
+    args = parse_args(["--setup", "rebot"])
+    names = [os.path.basename(f) for f in args.files]
+    for skipped in NON_DEFAULT_FILES:
+      self.assertNotIn(skipped, names)
+    # The base files, the default door state and the parked test parts stay.
+    for kept in (
+      "printer.updates.pbtxt",
+      "printed_part.updates.pbtxt",
+      "printer_door_open.updates.pbtxt",
+      "test_parts.updates.pbtxt",
+      "scene.updates.pbtxt",
+    ):
+      self.assertIn(kept, names)
+    self.assertEqual(
+      sorted(os.path.basename(f) for f in args.skipped_files),
+      sorted(NON_DEFAULT_FILES),
+    )
+    # So the restore warns about nothing, and ends with the default printer.
+    self.assertEmpty(layout_warnings(args.files, args.files_discovered))
+
+  def test_files_still_applies_a_layout(self):
+    args = parse_args(["--files", "configs/rebot/cube40.updates.pbtxt"])
+    self.assertEqual(args.files, ["configs/rebot/cube40.updates.pbtxt"])
+    self.assertEmpty(args.skipped_files)
+
+  def test_the_skipped_files_are_the_root_builds_non_default_ones(self):
+    # Every world update file that //:rebot_solution loads only under a
+    # non-default flag value is skipped, and nothing else: a new layout file
+    # added to the BUILD must be added to NON_DEFAULT_FILES.
+    default_conditions = {
+      "//conditions:default",
+      "//models/printer:door_open",
+      # Opt-in, but the restore parks the test parts again.
+      ":with_test_parts",
+    }
+    non_default = {
+      os.path.basename(label.split(":", 1)[1])
+      for condition, labels in root_build.solution_select_branches(
+        "rebot_solution", "object_world_updates"
+      ).items()
+      if condition not in default_conditions
+      for label in labels
+    }
+    self.assertEqual(non_default, set(NON_DEFAULT_FILES))
+
+  def test_main_prints_the_skipped_files(self):
+    with (
+      mock.patch("tools.world.apply_scene_updates.apply_pbtxt_file"),
+      mock.patch(
+        "tools.world.apply_scene_updates.deployments.connect"
+      ) as connect,
+    ):
+      connect.return_value.is_simulated = False
+      with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+          main(["--setup", "rebot", "--no-reset_sim"])
+    self.assertIn("cube40.updates.pbtxt", stdout.getvalue())
+    self.assertNotIn("WARNING:", stderr.getvalue())
 
 
 if __name__ == "__main__":

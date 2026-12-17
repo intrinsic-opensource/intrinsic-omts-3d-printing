@@ -1265,7 +1265,8 @@ tall parts come first, tilted grasps after.
     over the bed may behave differently; untested.
   * **`apply_scene_updates --files` with no file names applies nothing**; it
     only resets Gazebo to the current world. Restore the cell with
-    `--setup rebot`, which applies every `configs/rebot/*.updates.pbtxt`.
+    `--setup rebot`, which applies the `configs/rebot/*.updates.pbtxt` files except
+    the layout ones (`cube40`, `printer_door_test`, `printer_door_closed`).
 * **4d. MoveIt's planning service for the reBot, offline.** Build the
   intrinsic-moveit workspace (ROS 2 Lyrical). Write a reBot description from
   the URDF behind `models/rebot_b601_rs`, with the gripper and camera, and a
@@ -2241,7 +2242,7 @@ What exists (flags default to the Orbbec cell; `omts`, `lab_bb_01` and the
 default reBot cell are unchanged):
 
 * `//:perception_check_solution`: a camera, the NVIDIA pose estimator, the
-  train service and known parts (four generated boxes in `models/perception_box/`,
+  train service and known parts (three generated boxes in `models/perception_box/`,
   the 40 mm cube `ai.intrinsic.test_cuboid_40x40x40` and the test Benchy). No arm.
   `--//:camera=orbbec|realsense` picks the camera (the estimator's sensor ids
   follow it). The estimator's models are opt-in (`--//:perception_models`).
@@ -2431,6 +2432,18 @@ Check these before building on them.
   simulation only (5f.9); the model's door, handle and marker are not checked
   against the Prusa Core One+ (Gen 2), and a swing failing mid-motion was never
   run in simulation (5f.10).
+
+* **5h: the RealSense D415 path (2026-12).** Nothing on a real arm or
+  printer; the camera measurements (5h) are repeatability only. The driver
+  image was built and tested only with docker 29 on amd64: no podman build (the
+  Dockerfile's `RUN --mount=type=bind,from=` and `--build-context` are
+  untested there) and no arm64 build or run. The pick of the measured 40 mm cube
+  (`--//models/printer:layout=cube40`) was run only in simulation and without
+  the SAM 3 models, so no pick used a pose from the estimator. The estimator
+  config override of `perception_check_solution` (`foundation_pose` and
+  `sensor_routing` only; the runtime and model names come from the default's
+  merge) was analysed by Bazel but never deployed to a cluster after it was
+  shortened, so whether the service starts with it is unverified.
 
 ---
 

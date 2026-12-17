@@ -324,12 +324,12 @@ The steps are those of the quick start, with the layout flag on the deploy:
      --files "$PWD/configs/rebot/cube40.updates.pbtxt" --reset_sim
    ```
 
-Do not use `apply_scene_updates --setup rebot` here: without `--files` it
-applies every file of `configs/rebot/` alphabetically, so the files after
-`cube40.updates.pbtxt` override the layout; it prints a warning. Likewise
-`configure_cell --apply` and `fill_outfeed` assume the default printer distance
-(0.5895 m) and refuse, with the live printer at another distance, unless you
-accept the move.
+`apply_scene_updates --setup rebot` skips the layout files (`cube40`,
+`printer_door_test`, `printer_door_closed`), so it restores the default printer
+position; it prints what it skipped. `configure_cell --apply` and `fill_outfeed`
+assume the default printer distance (0.5895 m): on the default layout a
+mismatch only warns, but with a layout that reparents the printer (cube40,
+door test) they refuse unless you pass `--accept_printer_move`.
 
 ## Go back to the normal reBot cell
 

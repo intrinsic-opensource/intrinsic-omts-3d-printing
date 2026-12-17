@@ -67,6 +67,18 @@
 # distance of any joint to its limit, are 0.32 rad at `view`, 0.36 at the grasp
 # and 0.56 at the pre-grasp (reproduced on 2026-12-15; the test asserts at
 # least 0.3). The cube is 0.68 m from the robot's base.
+# Tolerance to the estimated yaw. The grasp is src/core/grasp_math's (the cell
+# plans it from the estimate, with app_config_cube40.yaml's tilt and 90 deg
+# symmetry), which takes whichever pair of faces leans most directly away from
+# the robot. Here that is the pair at -42.4 deg until the estimate reads 36.1
+# deg, 11.5 deg under the measured 47.6; below that it swaps to the other pair
+# (a grasp at about +36 deg), which the IK still reaches, with a margin of
+# about 0.18 rad at the swap. Upward there is no swap within the cube's quarter
+# turn. tests/unit/test_cube40_reach.py sweeps the estimate +-10 deg around
+# 47.6 and asserts margins of at least 0.15 rad at the grasp and the pre-grasp
+# (about 0.2 at -10 deg). It also asserts 0.3 rad at outfeed_transit and
+# spot 0's three frames (about 0.6 or more). Joint margins only: collisions
+# are not checked offline, and the yaw sweep was not run in simulation.
 #
 # The printer, the printed part and outfeed spot 0 below are not measured: they
 # only get out of the way.

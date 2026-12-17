@@ -68,6 +68,11 @@ _REGISTERED_ANY_DESCRIPTORS = (
 # by the naming convention rather than by an explicit list. The leading "*" is
 # the robot cell directory, or "common".
 _UPDATES_GLOB = "configs/*/*.updates.pbtxt"
+# foundation_pose values of the NVIDIA pose estimator's default config at the
+# pinned intrinsic-core commit (nvidia_pose_estimator/configs/
+# default_config.textproto), used for fields an override config leaves unset.
+_DEFAULT_N_HYPOTHESES = 252
+_DEFAULT_BATCH_SIZE = 42
 _TEXTPROTO_GLOB = "configs/*/*.textproto"
 
 # The frame names are a published interface: the application and
@@ -332,9 +337,24 @@ class WorldUpdateConfigsTest(absltest.TestCase):
               nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
             )
             self.assertTrue(any_msg.Unpack(pe_cfg))
+            # An override config (configs/perception_check) leaves fields it
+            # does not change unset; the service then uses the default
+            # config's value, so check against that.
+            fp = pe_cfg.foundation_pose
+            n_hypotheses = (
+              fp.n_hypotheses
+              if fp.HasField("n_hypotheses")
+              else _DEFAULT_N_HYPOTHESES
+            )
+            batch_size = (
+              fp.batch_size
+              if fp.HasField("batch_size")
+              else _DEFAULT_BATCH_SIZE
+            )
+            self.assertGreater(batch_size, 0, path)
+            self.assertGreater(n_hypotheses, 0, path)
             self.assertEqual(
-              pe_cfg.foundation_pose.n_hypotheses
-              % pe_cfg.foundation_pose.batch_size,
+              n_hypotheses % batch_size,
               0,
               f"{path}: foundation_pose.batch_size must divide n_hypotheses",
             )

@@ -14,9 +14,9 @@
 
 """Checks of the RealSense D415 wiring of perception_check_solution.
 
-The camera's sensor ids (rgb 1, depth 2, ir_left 3, ir_right 4) are the 1-based
-positions of the sensors in the device's SDF, as for Intrinsic's Orbbec (rgb 1,
-ir_left 2, ir_right 3, depth 4). The pose estimator's sensor_routing names
+The camera's sensor ids (rgb 1, depth 2, ir_left 3, ir_right 4) are the ids
+the device SDF's MultiCameraPlugin gives its sensors, as for Intrinsic's Orbbec
+(rgb 1, ir_left 2, ir_right 3, depth 4). The pose estimator's sensor_routing names
 them, so it must follow the SDF, and the asset ids in the manifests, the BUILD
 files and the root BUILD must agree.
 """
@@ -55,13 +55,22 @@ def _estimator_config(path: pathlib.Path):
 
 
 def _sdf_sensors() -> dict[str, tuple[str, str]]:
-  """Sensor id (1-based position in the SDF) -> (name, type)."""
+  """Sensor id -> (name, type), as the SDF's MultiCameraPlugin assigns them.
+
+  The id comes from the plugin's <sensor><id>, the type from the link's
+  <sensor> of the same name, so reordering the link's sensors changes nothing.
+  """
   root = ET.parse(_D415 / "realsense_d415.sdf").getroot()
+  types = {s.get("name"): s.get("type") for s in root.iter("sensor")}
+  plugin = next(
+    p for p in root.iter("plugin") if "MultiCameraPlugin" in p.get("name", "")
+  )
   return {
-    str(i): (s.get("name"), s.get("type"))
-    for i, s in enumerate(
-      (s for s in root.iter("sensor") if s.get("name")), start=1
+    s.findtext("id").strip(): (
+      s.findtext("name").strip(),
+      types[s.findtext("name").strip()],
     )
+    for s in plugin.findall("sensor")
   }
 
 
@@ -93,11 +102,35 @@ class RealsenseSdfTest(absltest.TestCase):
 class EstimatorConfigsTest(absltest.TestCase):
   def test_the_realsense_config_overrides_and_is_not_a_copy(self):
     # The service merges it over the default config, so it carries only what
-    # differs; a full copy would go stale at the next intrinsic-core bump.
-    fields = {
-      f.name for f, _ in _estimator_config(_CHECK / _ESTIMATOR).ListFields()
-    }
-    self.assertEqual(fields, {"foundation_pose", "sensor_routing"})
+    # differs; a full copy would go stale at the next intrinsic-core bump. The
+    # dependency fields are the exception: the platform resolves them from the
+    # instance's own config, so they must be set here (as in git e40748c).
+    config = _estimator_config(_CHECK / _ESTIMATOR)
+    fields = {f.name for f, _ in config.ListFields()}
+    self.assertEqual(
+      fields,
+      {
+        "intrinsic_runtime",
+        "foundationpose_model",
+        "foundationstereo_model",
+        "sam3_model",
+        "foundation_pose",
+        "sensor_routing",
+      },
+    )
+
+  def test_the_realsense_config_names_the_rebot_configs_dependencies(self):
+    check = _estimator_config(_CHECK / _ESTIMATOR)
+    rebot = _estimator_config(_REBOT / _ESTIMATOR)
+    for field in (
+      "intrinsic_runtime",
+      "foundationpose_model",
+      "foundationstereo_model",
+      "sam3_model",
+    ):
+      with self.subTest(field=field):
+        self.assertTrue(getattr(check, field).name)
+        self.assertEqual(getattr(check, field), getattr(rebot, field))
 
   def test_rebot_config_has_the_orbbecs_ids(self):
     # perception_check_solution --//:camera=orbbec uses it (root BUILD).
@@ -106,16 +139,16 @@ class EstimatorConfigsTest(absltest.TestCase):
     self.assertEqual(list(routing.stereo_sensors), ["2", "3"])
 
   def test_the_camera_flag_selects_the_estimator_config(self):
-    block = root_build.block(
-      "intrinsic_asset_instance", "perception_check_pose_estimator_service"
-    )
-    self.assertRegex(
-      block,
-      r'":camera_realsense": "//configs:perception_check/'
-      + re.escape(_ESTIMATOR)
-      + r'",\s*"//conditions:default": "//configs:rebot/'
-      + re.escape(_ESTIMATOR)
-      + '"',
+    self.assertEqual(
+      root_build.select_branches(
+        "intrinsic_asset_instance",
+        "perception_check_pose_estimator_service",
+        "service_config",
+      ),
+      {
+        ":camera_realsense": f"//configs:perception_check/{_ESTIMATOR}",
+        "//conditions:default": f"//configs:rebot/{_ESTIMATOR}",
+      },
     )
 
 
@@ -183,16 +216,15 @@ class RealsenseAssetIdsTest(absltest.TestCase):
 
 class DriverFlagTest(absltest.TestCase):
   def test_driver_without_the_realsense_camera_fails_analysis(self):
-    # Both selects that use the driver flag list the valid combinations only.
-    text = root_build.read()
-    self.assertEqual(
-      text.count("no_match_error = _REALSENSE_DRIVER_NEEDS_CAMERA"), 2
+    # Both selects that use the driver flag list the valid combinations only:
+    # with no default branch, the invalid one fails analysis.
+    selects = root_build.selects_with_no_match_error(
+      "_REALSENSE_DRIVER_NEEDS_CAMERA"
     )
-    self.assertNotIn(
-      'camera_realsense_with_driver": [":realsense_driver_asset"],\n'
-      '        "//conditions:default"',
-      text,
-    )
+    self.assertLen(selects, 2)
+    for keys in selects:
+      self.assertIn(":camera_realsense_with_driver", keys)
+      self.assertNotIn("//conditions:default", keys)
 
 
 if __name__ == "__main__":

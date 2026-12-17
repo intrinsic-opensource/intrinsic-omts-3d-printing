@@ -437,7 +437,12 @@ py_test(
 py_test(
     name = "test_apply_scene_updates",
     srcs = ["test_apply_scene_updates.py"],
+    data = [
+        "//:BUILD",
+        "//configs:all_configs",
+    ],
     deps = [
+        ":root_build",
         "//src/utils:world_utils",
         "//tools/world:apply_scene_updates_lib",
         "//tools/world:inspect_world_lib",
@@ -769,6 +774,7 @@ py_test(
         "//src/core:config",
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -798,6 +804,8 @@ py_test(
     deps = [
         "//research/tools:cell",
         "//research/tools:kin",
+        "//src/core:config",
+        "//src/core:grasp_math",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
@@ -834,6 +842,7 @@ py_test(
         "synthetic_depth.py",
         "test_camera_tools.py",
     ],
+    data = ["//configs:rebot/cube40.updates.pbtxt"],
     deps = [
         "//research/tools:box_pose",
         "//research/tools:calibration_to_scene",
@@ -856,6 +865,8 @@ py_test(
     deps = [
         "//research/tools:configure_cell",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
 # ---- end camera tools ----

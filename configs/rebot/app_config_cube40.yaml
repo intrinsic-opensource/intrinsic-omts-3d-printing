@@ -42,7 +42,10 @@ vision:
   # estimator returns them best mesh fit first, so the vision adapter's first
   # estimate is the cube, whatever it is called. The id is the one
   # `configure_cell` and targets.yaml use for this part, so a registration made
-  # for the graspability trials is reused.
+  # for the graspability trials is reused. That cuts both ways: if a trial (or
+  # anything else) registered this id first in the current deploy, the
+  # `registration` settings below are silently ignored and the earlier ones
+  # stay in effect (see `registration`).
   pose_estimator_id: "ai.intrinsic.test_cuboid_40x40x40_object_on_a_table"
   scene_object_id: "ai.intrinsic.test_cuboid_40x40x40"
   sensor_ids: [1, 4]
@@ -56,10 +59,11 @@ vision:
   frame_calculator: "skill"
   # The tree first registers the estimator, once, before the cycles and before
   # the arm moves, with the ai.omts.register_pose_estimator skill, which does
-  # nothing if it is already registered. A deploy removes the registration (about a minute to redo), so
-  # this replaces registering by hand after every deploy. Registering again
-  # under an existing id keeps the old settings (research/REBOT_OMTS_APP.md):
-  # to change one of these, change pose_estimator_id too.
+  # nothing if it is already registered. A deploy removes the registration
+  # (about a minute to redo), so this replaces registering by hand after every
+  # deploy. Registering again under an existing id reports success but keeps
+  # the old settings (research/REBOT_OMTS_APP.md), and nothing warns: to change
+  # one of these, change pose_estimator_id too, or redeploy before the run.
   registration:
     train_service_name: "train_service"
     text_prompt: "object on a table"

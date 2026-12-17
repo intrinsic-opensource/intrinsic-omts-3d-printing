@@ -17,7 +17,10 @@
 Its header derives them from a RealSense measurement and states the arm's joint
 margins; this reproduces them offline with research/tools (IK of the reBot),
 so an edit of the camera, the cube or `view` that breaks the derivation or the
-reach fails here.
+reach fails here. The grasp is the one the cell plans, from src/core/grasp_math
+with the tilt, symmetry and pre-grasp offset of app_config_cube40.yaml, also
+for an estimated yaw up to _YAW_ERROR_DEG off the measured one. Joint margins
+only: collisions are not checked here.
 """
 
 import math
@@ -29,15 +32,21 @@ from google.protobuf import text_format
 from intrinsic.world.proto import object_world_updates_pb2
 
 from research.tools import cell, kin
+from src.core import grasp_math
+from src.core.config import load_app_config
 
 _UPDATES = pathlib.Path("configs/rebot/cube40.updates.pbtxt")
+_CONFIG = pathlib.Path("configs/rebot/app_config_cube40.yaml")
 _CUBE = "test_cuboid_40x40x40"
 # The measured cube, from the point under the camera (header of the updates).
 _CUBE_FROM_CAMERA = np.array([0.474, -0.134])
 _CUBE_YAW_DEG = 47.6
-_TILT_DEG = 75.0
-_APPROACH_OFFSET_M = 0.06
 _MIN_MARGIN_RAD = 0.3
+# How far off the measured yaw the estimate may be, and the margin the grasp
+# keeps over that range (the header of the updates states both). The grasp
+# swaps to the cube's other pair of faces 11.5 deg below the measured yaw.
+_YAW_ERROR_DEG = 10.0
+_MIN_SWEEP_MARGIN_RAD = 0.15
 
 
 def _transforms() -> dict[str, np.ndarray]:
@@ -95,13 +104,63 @@ class Cube40ReachTest(absltest.TestCase):
     yaw = math.degrees(math.atan2(self.cube[1, 0], self.cube[0, 0]))
     self.assertAlmostEqual(yaw, _CUBE_YAW_DEG, delta=0.05)
 
-  def test_view_grasp_and_pregrasp_are_reachable_with_margin(self):
+  def _grasp(self, yaw_deg: float) -> tuple[np.ndarray, np.ndarray]:
+    """The grasp and pre-grasp the cell plans for the cube turned to yaw_deg,
+    as tool poses in root."""
+    config = load_app_config(_CONFIG)
+    half = math.radians(yaw_deg) / 2.0
+    grasp = grasp_math.cuboid_grasp(
+      tuple(self.cube[:3, 3]),
+      (0.0, 0.0, math.sin(half), math.cos(half)),
+      config.cycle.approach_offset_z,
+      approach_tilt_degrees=config.grasp.approach_tilt_degrees,
+      yaw_symmetry_degrees=config.grasp.yaw_symmetry_degrees,
+    )
+    return (
+      cell.pose(grasp.grasp_position, grasp.orientation),
+      cell.pose(grasp.pregrasp_position, grasp.orientation),
+    )
+
+  def test_the_planned_grasp_is_the_one_the_header_derives(self):
+    # The yaw the arm reaches: the measured one less a quarter turn, at the
+    # config's tilt.
+    tilt = load_app_config(_CONFIG).grasp.approach_tilt_degrees
     x, y, z = self.cube[:3, 3]
-    # The yaw the arm reaches: the measured one less a quarter turn.
-    grasp = cell.grasp_pose(x, y, z, _TILT_DEG, _CUBE_YAW_DEG - 90.0)
-    pre = grasp.copy()
-    pre[:3, 3] -= _APPROACH_OFFSET_M * grasp[:3, 2]
+    grasp, _ = self._grasp(_CUBE_YAW_DEG)
+    np.testing.assert_allclose(
+      grasp,
+      cell.grasp_pose(x, y, z, tilt, _CUBE_YAW_DEG - 90.0),
+      atol=1e-9,
+    )
+
+  def test_view_grasp_and_pregrasp_are_reachable_with_margin(self):
+    grasp, pre = self._grasp(_CUBE_YAW_DEG)
     for name, goal in (("view", self.view), ("grasp", grasp), ("pre", pre)):
+      self.assertGreaterEqual(_margin(goal), _MIN_MARGIN_RAD, name)
+
+  def test_the_grasp_tolerates_a_yaw_error(self):
+    for error in np.linspace(-_YAW_ERROR_DEG, _YAW_ERROR_DEG, 5):
+      grasp, pre = self._grasp(_CUBE_YAW_DEG + error)
+      with self.subTest(error=float(error)):
+        # The same pair of faces: the grasp turns with the cube, no flip.
+        yaw = math.degrees(math.atan2(grasp[1, 0], grasp[0, 0]))
+        self.assertAlmostEqual(yaw, _CUBE_YAW_DEG - 90.0 + error, delta=1e-6)
+        self.assertGreaterEqual(_margin(grasp), _MIN_SWEEP_MARGIN_RAD)
+        self.assertGreaterEqual(_margin(pre), _MIN_SWEEP_MARGIN_RAD)
+
+  def test_the_outfeed_frames_are_reachable_with_margin(self):
+    # The tool holds the cube by its centre, so it goes to the place frames.
+    config = load_app_config(_CONFIG)
+    spot = config.outfeed.spots[0]
+    goals = {
+      config.outfeed.transit_frame: cell.frame_pose(
+        config.outfeed.transit_frame
+      ),
+    }
+    for name in (spot.place_frame, spot.preplace_frame, spot.approach_frame):
+      # cube40.updates.pbtxt raises spot 0 for the cube.
+      goals[name] = self.poses[name]
+    for name, goal in goals.items():
       self.assertGreaterEqual(_margin(goal), _MIN_MARGIN_RAD, name)
 
 
