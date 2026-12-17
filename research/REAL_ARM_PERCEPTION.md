@@ -262,6 +262,97 @@ right of the jaws' centre line.
   (depth: its front 0.79-0.83 m out, 0.16 m right to 0.18 m left) but the
   cell still has it moved away (`printer_away`): the planner does not see it.
 
+*Third run (2026-12-17): the camera and the tool frame check out, the
+shoulder sags.* Measured with a tape, the arm at rest (all joints within 0.02
+rad of 0) unless noted. In the model the table is the base's bottom face
+(z 0; `rebot_ground`'s top), not 8 mm below it as the second run assumed: that
+assumption, not the camera, made the "5 mm high, 10 mm too near" reading
+above.
+
+* **The mount, with the D400 datasheet** (337029-017): the depth origin is the
+  left imager, 1.1 mm behind the front glass, 35.2 mm to the robot's left of
+  the 1/4-20 centreline; the D415 is 99 x 23 x 20 mm. The mount moved to
+  (95.7, -35.2, 50.8) mm on the flange, and `models/realsense_d415` got the
+  datasheet box.
+* **Depth:** a wall 70 cm from the glass (tape) fits 698.6-700.3 mm
+  perpendicular, so depth is right to 1-3 mm.
+* **The camera's height at rest:** the shoulder axis 144 mm above the table
+  (model 145); the glass centre 310 mm (model 312.5); the depth's table plane
+  309.2 mm from the depth origin, its tilt within 0.2 deg (pitch) and 0.4 deg
+  (roll) of the model. joint6 reads +0.036 rad when the arm goes limp at rest,
+  and the image's roll agrees with that reading, so read the encoders, not
+  "rest = 0", whenever the camera's pose at rest matters.
+* **The estimator is about 7 mm short:** the cube at a taped 590 mm forward,
+  centred, estimated once from rest at (583.4, +1.7, 23.1) mm in root and once
+  from home at (582.5, +1.0, 21.2) mm (height right: 22.5 on the 2.5 mm mat).
+  Rest and home agree, so home's pose adds nothing; the forward error is the
+  estimate's (the second run's 8 mm too).
+* **The tool frame is right:** at home the fingertip is 204 mm above the
+  table, the model's tool frame 205.3.
+* **The hover, and the sag:** `grasp_hover` from the home estimate; the sensed
+  joints matched the plan within 0.4 mrad, read twice while holding. The model
+  puts the tip midpoint at (554.3, 29.5) mm; side photos (the cube's 40 mm for
+  scale) show it about 12 mm above the table and 19.5 mm before the cube's
+  face (taped face at 570, so about 550.5 forward): 17.5 mm low and 4 mm
+  short. A 1.9 deg (33 mrad) droop about the shoulder gives both (the tip is
+  534 mm forward of and 115 mm below the shoulder axis: 17.6 down, 3.8 back);
+  one about the elbow would pull the tip back about 13 mm. The encoders read
+  the commanded angle, so the droop is beyond them (gearbox compliance or
+  backlash, or the links), and no zero fixes it. It matches 6c's 15.5-16.2 mm
+  low at 0.47 m. Sideways the jaws were about 4 mm to the robot's left of the
+  cube's centre (top photo, rough).
+* **joint2 faulted again** holding the hover (joint2 2.29 rad), this time 0x14000;
+  the arm dropped to rest. Recovery: `inctl icon clear-faults` twice, `enable`,
+  `sync_joints_from_icon --write`. Take the photos and go home; do not hold.
+* **The pose estimator hung** once after a restart of the solution: the request
+  stopped after "Extracted depth map", GPU idle. Deleting its pod fixed it; it
+  finished the queued request, kept the registration and answered the next.
+* **Next:** measure the sag against the load (tip height against the model at
+  a few reaches, home between each), to correct planned grasps or keep them
+  close; then the estimator's 7 mm.
+
+*Sag series and the fix (2026-12-17): the shoulder and elbow flex beyond their
+encoders; the chain now reports the real angle.*
+
+* **The flex is real and the encoders cannot see it.** A hand push at S400
+  (0 1.217 0.140 1.078 0 0) moved the tip ~4 cm and the encoders followed it,
+  springing back within 1 mrad: the visible stiffness is kp (200 at joints
+  2-3, 50 at joint4). The loaded sag is not that: at every loaded pose the
+  encoders read the command within ~1 mrad while the fingertip sat 9-12 mm
+  below the model (RobStride encoders are before the gearbox). A dial check
+  parallel to the shoulder axis moved ~1 mm with the load: some baseplate or
+  housing flex too.
+* **Sag series** (caliper, fingertip to the table; arm home between poses;
+  `~/omts-tools/captures/sag_series.jsonl`, poses and torques logged with
+  `~/omts-tools/sag_pose.sh`): 12 poses, 2 jaw tilts, model always high by
+  7.5-12.7 mm except at home (205.3 model, 204 measured). A first reading of
+  45 mm at FD15 was a misread (58.7 on a repeat at the same command).
+* **The tool length is right:** flange (back of the flange plate, where it
+  meets the joint6 motor) to fingertips 166 mm against the model's 166.2
+  (`~/omts-tools/figures/tool_length.png`). Fixed joint offsets do not explain
+  the series either (and the levels read 0 at rest).
+* **Fit:** real angle = encoder - c x holding torque, with the gravity model's
+  torque (the camera added, faded at rest as the loop does): c2 3.3, c3 2.1
+  mrad/N·m, rms 1.6 mm over the series. Predicted before measuring: P6 0.8,
+  P7 -1.5, P10 0.7, P9 -2.9, FD15b 0.3 mm off. A constant 1.4 mm offset
+  remains in the fit (all heights from the table); unexplained, small.
+* **The fix is in the chain** (actuator_chain `31158ed` on `feat/rebot`):
+  `joint.N.compliance_rad_per_nm` reports encoder - c x the model torque and
+  sends setpoint + c x it, so ICON's FK, the planner and the belief world all
+  see the real angle. In `b601_rs.local.cfg`: joint.1 0.0033, joint.2 0.0021,
+  and the D415 on the last link (`joint.5.mass` 1.00, `com` 0.010 0 0.0585),
+  which brings the model within ~0.2 N·m of the measured torques at FD15b.
+  Checked after the redeploy, model from ICON's joints against the caliper:
+  FD15b 67.1 / 66.6 (was 67.8 / 58.7), P6 39.5 / 38.2 (was 39.8 / 29.5).
+* **The cube's spot at 582 mm is out of reach for a hold:** any tip pose
+  over it needs about -11 N·m at the shoulder (8 continuous, 11 trips: the
+  0x14000 faults), and jaws straight down are not reachable there at all.
+  Straight down stays under ~8 N·m only to ~330 mm forward (-7.2 at 300).
+  Grasp at 300-400 mm.
+* **Self-collision the planner allowed:** P1 (link5 4.9 mm from link2 in the
+  model) touched the joint2 housing. The collision geometry needs padding;
+  meanwhile test poses keep >= 50 mm model clearance.
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
