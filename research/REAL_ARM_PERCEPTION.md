@@ -536,6 +536,28 @@ sim cell keeps).
   them. RS06 stall times: 8 N·m indefinitely, 11 N·m 200 s, 17 N·m 15 s
   (actuator_chain `docs/reference/robstride_overload_ratings.md`).
 
+*A full cycle from the square view (2026-12-18, later).*
+
+* **Estimate:** the cube near the bed's front edge, at (486.8, 222.0, 110.0)
+  mm in root, 535 mm from the base's axis. Offline, tilt 55: 1.8 cm
+  clearance, shoulder 10.4 N·m at the grasp and 8.8 at the pre-grasp.
+* **The cycle** (`grasp_hover --tilt 55 --approach_offset 0.06`, the tools'
+  steps as before): open, pre-grasp, down to the grasp (LINEAR), close, lift
+  to the pre-grasp (the jaws held at 39.6 mm: the cube was in them), set it
+  down, open, retract. All ran with no fault; the arm held the grasp pose
+  for about 17 s and the set-down for about 10 s
+  (`~/omts-tools/captures/estimate_square_edge/`).
+* **Home from the pre-grasp failed to plan:** `move_to_joint home` failed in
+  4 ms of planning (the planner logs no reason), while `move_to_frame view`
+  from the same pose seconds later planned and ran, and home from `view`
+  then ran too. A failure that fast points to a collision check on the
+  request rather than a search that ran out; the likely cause is the first
+  stretch of a joint-space path to home against the enclosure walls around
+  the safe box (the collision boxes the safe_box flag builds; the safe box
+  itself is not in the model), with the gripper 1.8 cm from them. Not
+  confirmed. Until it is, leave the printer
+  through `view` before going home.
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
