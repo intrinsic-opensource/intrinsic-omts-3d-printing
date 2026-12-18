@@ -527,10 +527,11 @@ intrinsic_solution(
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
         "//conditions:default": [],
     }) + select({
-        # The real cell's wall. Its printer stands where the layout files
-        # above put it (2026-12-17; it was moved out of reach before).
+        # The real cell's wall, and its printer where it was measured
+        # (2026-12-18), over the printer layout files above.
         ":rebot_hardware_real": [
             "//configs:rebot/real_arm/wall.updates.pbtxt",
+            "//configs:rebot/real_arm/printer.updates.pbtxt",
         ],
         "//conditions:default": [],
     }) + select({

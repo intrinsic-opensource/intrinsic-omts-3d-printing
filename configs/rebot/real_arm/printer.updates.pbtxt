@@ -1,0 +1,29 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+# Where the real cell's printer stands (2026-12-18), over the shared
+# configs/rebot/printer.updates.pbtxt (0.5895, -0.0064), which the simulated
+# cell keeps.
+#
+# MEASURED: the printer's front face 490 mm from the robot's base centre (tape),
+# where the shared pose put it at 383 mm. The model's front face is 206.5 mm
+# ahead of its origin, so the origin is at x = 0.490 + 0.2065 = 0.6965.
+#
+# FROM THE CAMERA (D415 at the rest pose, encoders synced; capture
+# ~/omts-tools/captures/printer_check, research/REAL_ARM_PERCEPTION.md): the
+# table level at z 0 to 0.5 deg, so the camera's pose holds; the bed's front
+# edge at x 0.544 (model 0.439), the front panel at 0.49 to 0.53 and the table
+# seen up to 0.48 to 0.51, all about 105 mm further than the shared pose; the
+# bed's centre 4.5 mm to the robot's left (y +0.0045), so y = -0.0064 + 0.0045;
+# yaw within about 1 deg of 90 (the bed's front edge flat to 2 mm over 10 cm),
+# kept at 90.
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "printer" } } }
+    node_to_update { by_name { object { object_name: "printer" } } }
+    a_t_b {
+      position { x: 0.6965 y: -0.0019 z: 0 }
+      orientation { x: 0 y: 0 z: 0.70710678 w: 0.70710678 }
+    }
+  }
+}

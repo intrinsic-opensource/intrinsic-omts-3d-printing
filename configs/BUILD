@@ -14,6 +14,7 @@ exports_files(glob(_CONFIG_GLOB))
 exports_files([
     "rebot/real_arm/a_frames.updates.pbtxt",
     "rebot/real_arm/named_configurations.updates.pbtxt",
+    "rebot/real_arm/printer.updates.pbtxt",
     "rebot/real_arm/realsense_mount.updates.pbtxt",
     "rebot/real_arm/rebot_gripper_limits.updates.pbtxt",
     "rebot/real_arm/rebot_module_config.textproto",
