@@ -410,8 +410,6 @@ intrinsic_solution(
             "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:move_gripper_joints_skill",
             # The open, from ICON's setpoint (IconJawsGripper).
             "//skills/gripper:open_icon_jaws_skill",
-            # The wall beside the real cell.
-            "//models/cell_wall",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
@@ -472,7 +470,6 @@ intrinsic_solution(
     ) + select({
         ":rebot_hardware_real": [
             ":rebot_gripper_object",
-            ":cell_wall",
         ],
         "//conditions:default": [
             ":gazebo_simulator",
@@ -527,10 +524,9 @@ intrinsic_solution(
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
         "//conditions:default": [],
     }) + select({
-        # The real cell's wall, and its printer where it was measured
-        # (2026-12-18), over the printer layout files above.
+        # The real cell's printer where it was measured (2026-12-18), over
+        # the printer layout files above.
         ":rebot_hardware_real": [
-            "//configs:rebot/real_arm/wall.updates.pbtxt",
             "//configs:rebot/real_arm/printer.updates.pbtxt",
         ],
         "//conditions:default": [],
@@ -601,13 +597,6 @@ intrinsic_asset_instance(
 # --//:realsense_driver), mounted by configs/rebot/real_arm/realsense_mount.
 # It is the camera perception_check_solution was checked with, so it shares
 # that device config (its serial).
-# A wall beside the real reBot cell (configs/rebot/real_arm/wall.updates.pbtxt).
-intrinsic_asset_instance(
-    name = "cell_wall",
-    asset = "ai.omts.cell_wall",
-    instance_name = "cell_wall",
-)
-
 intrinsic_asset_instance(
     name = "rebot_realsense_camera",
     asset = "ai.omts.realsense_d415",

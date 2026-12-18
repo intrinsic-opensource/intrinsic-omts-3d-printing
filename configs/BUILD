@@ -19,7 +19,6 @@ exports_files([
     "rebot/real_arm/rebot_gripper_limits.updates.pbtxt",
     "rebot/real_arm/rebot_module_config.textproto",
     "rebot/real_arm/view.updates.pbtxt",
-    "rebot/real_arm/wall.updates.pbtxt",
 ])
 
 filegroup(

@@ -3,7 +3,7 @@ load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/scene_objects/build_defs:s
 
 package(default_visibility = ["//visibility:public"])
 
-# A wall beside the real reBot cell (configs/rebot/real_arm/wall.updates.pbtxt).
+# A plain wall, once beside the real reBot cell; not in any solution now.
 sdf_scene_object(
     name = "cell_wall_scene_object",
     src = "cell_wall.sdf",

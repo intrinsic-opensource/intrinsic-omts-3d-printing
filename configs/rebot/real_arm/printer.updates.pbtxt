@@ -4,7 +4,27 @@
 # configs/rebot/printer.updates.pbtxt (0.5895, -0.0064), which the simulated
 # cell keeps.
 #
-# MEASURED 2026-12-18 (third placement): the printer's front face 390 mm from
+# MEASURED 2026-12-18 (sixth placement, by tape; not checked with the camera):
+# the front face 250 mm ahead of the base's centre, the centre of the front
+# face 350 mm to the robot's left, facing the robot's right as before: origin
+# (0.250 + 0.2065, 0.350) = (0.4565, 0.35), yaw +90 deg. Chosen offline
+# (research/REAL_ARM_PERCEPTION.md) so that the door (open to its 90 deg stop)
+# clears the robot's base by 12 cm, a view within the joint limits sees the
+# whole bed under the front crossbar (view.updates.pbtxt), and a grasp at the
+# bed's front edge holds the shoulder at about 10.7 N·m.
+#
+# Fifth placement (2026-12-18, by tape): front face 225 mm ahead, its centre
+# 280 mm to the left: origin (0.4315, 0.28). No view within the joint limits saw
+# the whole bed under the crossbar, and the door passed 6.5 cm from the base.
+#
+# Fourth placement (2026-12-18, by tape):
+# the printer turned to stand beside the arm, its front face to the robot's
+# right (facing -x), 205 mm ahead of the base's centre, the printer's centre
+# 335 mm to the robot's left: origin (0.205 + 0.2065, 0.335) = (0.4115, 0.335),
+# yaw +90 deg. The base itself was turned in the room, so the cell wall is now
+# more than 0.70 m in front of the robot and no longer in the cell.
+#
+# Third placement (2026-12-18): the printer's front face 390 mm from
 # the robot's base centre and 21 cm to the robot's left of the second placement
 # (tape): origin (0.390 + 0.2065, -0.0013 + 0.21) = (0.5965, 0.2087). The D415
 # from the square `view` (encoders synced; ~/omts-tools/captures/
@@ -38,8 +58,8 @@ updates {
     node_b { by_name { object { object_name: "printer" } } }
     node_to_update { by_name { object { object_name: "printer" } } }
     a_t_b {
-      position { x: 0.5917 y: 0.2113 z: 0 }
-      orientation { x: 0 y: 0 z: 0.71337277 w: 0.70078477 }
+      position { x: 0.4565 y: 0.35 z: 0 }
+      orientation { x: 0 y: 0 z: 0.70710678 w: 0.70710678 }
     }
   }
 }

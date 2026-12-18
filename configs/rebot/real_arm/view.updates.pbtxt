@@ -8,7 +8,19 @@
 # the mount it is computed for (realsense_mount.updates.pbtxt); the sim cell
 # keeps its view into the printer.
 #
-# Square to the printer (2026-12-18), for the printer at front face 390 mm and
+# For the printer's sixth placement (2026-12-18): front face 250 mm ahead of
+# the base, its centre 350 mm to the robot's left (printer.updates.pbtxt). A
+# square view is out of reach there (joint4 would pass its -1.40 limit), so this
+# one is 12 deg off square, solved offline (research/tools kin.py, the measured
+# mount): joints (-1.595, 1.386, 1.634, -1.300, -1.207, -1.022), 0.10 rad from
+# the limits (joint4). The optical axis 48 deg down, no roll; the colour lens at
+# (0.096, 0.280, 0.492) m, on the printer's centreline; the bed's centre 0.50 m
+# away at the image's centre, all four bed corners in view at 0.42-0.61 m. Every
+# ray to the bed passes 3 cm under the front crossbar (its underside at 0.386 m
+# in the model) and clear of the printer's mesh; the gripper 10 cm from the
+# printer's collision. Holding torques: shoulder about -3.8 N·m, elbow 5.3.
+#
+# The view before it, square to the printer at front face 390 mm and
 # 21 cm to the robot's left (printer.updates.pbtxt): posed by hand with the
 # motors off, read from the encoders (chain_cli probe), then solved to the
 # nearest exactly square pose (research/tools kin.py, the measured mount):
@@ -29,8 +41,8 @@ updates {
     node_a { by_name { object { object_name: "root" } } }
     node_b { by_name { frame { object_name: "root" frame_name: "view" } } }
     a_t_b {
-      position { x: 0.2803 y: 0.1735 z: 0.3479 }
-      orientation { x: 0.779693 y: 0.0 z: 0.626162 w: 0.0 }
+      position { x: 0.1818 y: 0.2625 z: 0.3653 }
+      orientation { x: 0.804506 y: 0.085258 z: 0.584543 w: -0.061732 }
     }
   }
 }

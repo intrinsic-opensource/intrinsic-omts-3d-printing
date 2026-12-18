@@ -15,7 +15,7 @@ and Intrinsic Scene Object manifests (`.textproto`) bundled into
 | [`raw_stock_2x3x5/`](raw_stock_2x3x5/) | `ai.intrinsic.raw_stock_2x3x5` | 2" × 3" × 5" raw stock billet used for pose estimation and manipulation. |
 | [`rebot_b601_rs/`](rebot_b601_rs/) | `ai.intrinsic.rebot_b601_rs` | Seeed reBot Arm B601-RS (6 DoF, no gripper) as a simulation-only ICON hardware device, generated from Seeed's URDF by `//tools/models:urdf_to_sdf`; used by `//:rebot_solution`. |
 | [`rebot_b601_rs_gripper/`](rebot_b601_rs_gripper/) | `ai.intrinsic.rebot_b601_rs_gripper` | The reBot B601-RS two-finger gripper, mounted on the arm's flange by `configs/rebot/`. |
-| [`cell_wall/`](cell_wall/) | `ai.omts.cell_wall` | A plain 2 x 1 m wall beside the real reBot cell, an obstacle for the planner (real build only). |
+| [`cell_wall/`](cell_wall/) | `ai.omts.cell_wall` | A plain 2 x 1 m wall, an obstacle for the planner. Not in any solution since the real cell's wall left the cell (2026-12-18). |
 | [`rebot_ground/`](rebot_ground/) | `ai.intrinsic.rebot_ground` | Ground slab the reBot cell stands on; also the drop-off surface behind the robot. |
 | [`rebot_printed_part/`](rebot_printed_part/) | `ai.intrinsic.rebot_printed_part` | 40 × 40 × 30 mm printed part the reBot cell finds and unloads from the printer's bed. |
 | [`schunk_egp_64nnb/`](schunk_egp_64nnb/) | `ai.intrinsic.schunk_egp_64nnb` | Schunk EGP 64 pneumatic 2-finger parallel vise with articulated jaw joints (`jaw_l`, `jaw_r`). Not used by any cell since the printer replaced the CNC in `omts`. |
