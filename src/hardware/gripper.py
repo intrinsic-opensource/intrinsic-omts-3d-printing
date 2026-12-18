@@ -366,3 +366,32 @@ class IconJawsGripper(GripperInterface):
       self._close_width,
       name or f"Close Jaws to {self._close_width * 1000:.0f} mm",
     )
+
+
+def build_gripper(
+  solution: Any,
+  config: GripperConfig,
+  excluded_objects: Sequence[str] = (),
+) -> GripperInterface:
+  """The gripper adapter for `config.type`, the one every entry point uses.
+
+  Args:
+      solution: Connected SBL deployment instance.
+      config: The cell's gripper configuration.
+      excluded_objects: `'icon_jaws'` only: world objects (or
+        `'object/entity'`) the fingers may touch when they close, as the part
+        held or the door handle's bar; ignored by the other types.
+
+  Returns:
+      `DioGripper` (`'dio'`), `PinchGripper` (`'pinch'`), `IconJawsGripper`
+      (`'icon_jaws'`), otherwise `RobotiqGripper`.
+  """
+  if config.type == "dio":
+    return DioGripper(solution=solution, config=config)
+  if config.type == "pinch":
+    return PinchGripper(solution=solution, config=config)
+  if config.type == "icon_jaws":
+    return IconJawsGripper(
+      solution=solution, config=config, excluded_objects=excluded_objects
+    )
+  return RobotiqGripper(solution=solution, config=config)

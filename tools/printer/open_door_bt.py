@@ -48,6 +48,13 @@ angle the tree commanded, not a measurement.
 --dump writes the tree as a text BehaviorTree proto and runs nothing; --no_run
 builds the tree against the deployed skills and prints its outline.
 
+--stop_after=locate|approach runs the same tree cut short (look and locate;
+or up to the grasp with the jaws open, then back off), ending at
+`door.home_joint_configuration` when the config has one; the door is not
+swung and the report only says where it stopped. --speed_scale overrides
+`robot.speed_scale` for this run (every move at that fraction of the arm's
+velocity and acceleration limits).
+
 Exit codes: 0 the door reached the target (within --reach_tol_deg); 1 the
 tree failed; 2 invalid flags (checked before connecting); 3 the tree succeeded
 but the door stopped below the target (a shorter fallback arc, or the door did
@@ -70,14 +77,9 @@ from intrinsic.executive.proto import behavior_tree_pb2
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments, execution
 
-from src.behaviors.open_door import build_open_door_tree
+from src.behaviors.open_door import STOP_POINTS, build_open_door_tree
 from src.core.config import AppConfig, DoorConfig, load_app_config
-from src.hardware.gripper import (
-  DioGripper,
-  GripperInterface,
-  PinchGripper,
-  RobotiqGripper,
-)
+from src.hardware.gripper import GripperInterface, build_gripper
 from src.hardware.robot import Robot
 from tools.printer import sync_door
 
@@ -106,6 +108,23 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     type=float,
     default=None,
     help="Override door.target_deg (fallback angles beyond it are skipped).",
+  )
+  parser.add_argument(
+    "--stop_after",
+    choices=STOP_POINTS,
+    default=STOP_POINTS[-1],
+    help=(
+      "End the tree early: after locating the printer, or after the approach"
+      " to the grasp with the jaws open (then back off); 'swing' (default) is"
+      " the whole tree. Either way it ends at door.home_joint_configuration"
+      " when the config has one."
+    ),
+  )
+  parser.add_argument(
+    "--speed_scale",
+    type=float,
+    default=None,
+    help="Override robot.speed_scale for this run, in (0, 1].",
   )
   parser.add_argument(
     "--dump",
@@ -168,6 +187,9 @@ def bad_args(args: argparse.Namespace) -> str | None:
   ):
     if not 0.0 <= value <= upper:  # False for NaN
       return f"{flag} must be in [0, {upper:g}] deg, got {value}."
+  scale = args.speed_scale
+  if scale is not None and not 0.0 < scale <= 1.0:  # False for NaN
+    return f"--speed_scale must be in (0, 1], got {scale}."
   return None
 
 
@@ -180,26 +202,46 @@ def door_config(config: AppConfig, target_deg: float | None) -> DoorConfig:
   return dataclasses.replace(config.door, target_deg=target_deg)
 
 
-def build_gripper(solution: Any, config: AppConfig) -> GripperInterface:
-  """The gripper adapter for the cell, as omts_app builds it."""
-  if config.gripper.type == "dio":
-    return DioGripper(solution=solution, config=config.gripper)
-  if config.gripper.type == "pinch":
-    return PinchGripper(solution=solution, config=config.gripper)
-  return RobotiqGripper(solution=solution, config=config.gripper)
+def build_door_gripper(
+  solution: Any, config: AppConfig, door_cfg: DoorConfig
+) -> GripperInterface:
+  """The cell's gripper adapter (src/hardware/gripper.build_gripper, as
+  omts_app's), for the handle: the door's close width, and the fingers'
+  contact with the handle's bar excluded when they close on it.
+
+  Raises:
+      ValueError: `door.close_width_m` is set for a gripper that is not
+        `icon_jaws` (no other adapter closes to a width).
+  """
+  gripper_cfg = config.gripper
+  if door_cfg.close_width_m is not None:
+    if gripper_cfg.type != "icon_jaws":
+      raise ValueError(
+        "door.close_width_m needs an 'icon_jaws' gripper, got"
+        f" '{gripper_cfg.type}'."
+      )
+    gripper_cfg = dataclasses.replace(
+      gripper_cfg, close_width_m=door_cfg.close_width_m
+    )
+  handle = f"{door_cfg.printer_object_name}/{door_cfg.handle_entity_name}"
+  return build_gripper(solution, gripper_cfg, excluded_objects=(handle,))
 
 
 def build_tree(
-  solution: Any, config: AppConfig, door_cfg: DoorConfig
+  solution: Any,
+  config: AppConfig,
+  door_cfg: DoorConfig,
+  stop_after: str = STOP_POINTS[-1],
 ) -> bt.BehaviorTree:
   """The door-opening behavior tree for the connected solution."""
   root = build_open_door_tree(
     solution,
     Robot(solution=solution, config=config.robot),
-    build_gripper(solution, config),
+    build_door_gripper(solution, config, door_cfg),
     door_cfg,
     tool_object_name=config.robot.tool_object_name,
     name=TREE_NAME,
+    stop_after=stop_after,
   )
   return bt.BehaviorTree(name=TREE_NAME, root=root)
 
@@ -361,9 +403,14 @@ def main(argv: Sequence[str] | None = None) -> int:
   # gets its own exit code instead of looking like a failed tree.
   try:
     config = load_app_config(args.config)
+    if args.speed_scale is not None:
+      config = dataclasses.replace(
+        config,
+        robot=dataclasses.replace(config.robot, speed_scale=args.speed_scale),
+      )
     door_cfg = door_config(config, args.target_deg)
     solution = deployments.connect(address=args.address)
-    tree = build_tree(solution, config, door_cfg)
+    tree = build_tree(solution, config, door_cfg, args.stop_after)
     if args.dump is not None:
       print(f"Wrote {dump_tree(tree.proto, args.dump)}")
       return 0
@@ -384,16 +431,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     detail = e.code if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
     print(f"[!] Setup failed, nothing ran: {detail}")
     return EXIT_SETUP_FAILED
-  print(
-    f"Opening the door to {door_cfg.target_deg:g} deg (fallbacks"
-    f" {list(door_cfg.fallback_deg)})..."
-  )
+  swing = args.stop_after == STOP_POINTS[-1]
+  if swing:
+    print(
+      f"Opening the door to {door_cfg.target_deg:g} deg (fallbacks"
+      f" {list(door_cfg.fallback_deg)}, speed scale"
+      f" {config.robot.speed_scale:g})..."
+    )
+  else:
+    print(
+      f"Running the door tree up to '{args.stop_after}' (speed scale"
+      f" {config.robot.speed_scale:g}); the door is not swung..."
+    )
   ok = True
   try:
     solution.executive.run(tree)
   except execution.ExecutionFailedError as e:
     ok = False
     print(f"[!] The tree failed: {e}")
+  if not swing:
+    if ok:
+      print(f"Stopped after '{args.stop_after}', as asked.")
+      return 0
+    return EXIT_TREE_FAILED
   return report(solution, door_cfg, ok, args.reach_tol_deg)
 
 

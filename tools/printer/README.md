@@ -98,14 +98,19 @@ the tool frames for swinging a grip point about a pivot into the world.
 | Look and find the printer | A Fallback over the look poses (`door.look_joints`, then the 3 `door.look_joints_fallbacks`, tuned for d 0.80): `ai.intrinsic.move_robot` (joint target, fully collision checked), `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard). A failed try writes nothing and falls to the next pose; none locating the printer fails the tree before any approach |
 | Arc frames | `ai.omts.generate_arc_frames` (pivot `door_hinge_axis`, grip `handle_grip`, radial from the robot, -130 deg, 52 waypoints) |
 | Pre-grasp, grasp, close | `ai.intrinsic.move_robot` (pre-grasp fully checked; grasp with gripper vs `printer/crank_handle` excluded), `control_pinch_gripper` |
-| Swing | A chain of Branches, longest first (130, 115, 90, 60 deg): `ai.intrinsic.preplan_motion` plans the swing (moves nothing); if the preplan passes (a close proxy for `move_robot`'s own plan; any preplan error counts as "cannot be planned"), `move_robot` (blended JOINT through the arc frames), then `update_world` sets the belief door joint (best effort); if that `move_robot` fails, release, back off and fail; if the preplan fails, try the next shorter one; none plans: release, back off and fail |
+| Swing | A chain of Branches, longest first (90, 60 deg in `configs/rebot/app_config.yaml`): `ai.intrinsic.preplan_motion` plans the swing (moves nothing); if the preplan passes (a close proxy for `move_robot`'s own plan; any preplan error counts as "cannot be planned"), `move_robot` (blended JOINT through the arc frames), then `update_world` sets the belief door joint (best effort); if that `move_robot` fails, release, back off and fail; if the preplan fails, try the next shorter one; none plans: release, back off and fail |
 | Release, retreat | `control_pinch_gripper`, `move_robot` (6 cm back along the tool) |
+| Home | With `door.home_joint_configuration`: `move_robot` to it, fully checked, also on every release-and-fail path |
 
 Tools:
 
 * `open_door_bt` (`--target_deg N`; `--dump=PATH` writes the tree without
   running it, but still needs a deployment to read the installed skills;
-  `--no_run` prints its outline). Two tolerances: `--closed_tol_deg`
+  `--no_run` prints its outline; `--stop_after=locate|approach` runs the
+  tree cut short, after locating the printer or after the approach to the
+  grasp with the jaws open, then back off and home, without a door report;
+  `--speed_scale S` overrides `robot.speed_scale`, in (0, 1], every move at
+  that fraction of the arm's velocity and acceleration limits). Two tolerances: `--closed_tol_deg`
   (default 2, at most 5) is how far from 0 deg still counts as closed before
   the run; `--reach_tol_deg` (default 2, at most 20; `--tolerance_deg` is a
   deprecated alias) is how far below the target still counts as reached after
@@ -262,7 +267,7 @@ SYNC=$!
 # 8. Run the behavior: look, find the printer, grab the bar, open the door,
 #    release and retreat (--dump=/tmp/door.textproto saves the tree instead).
 #    It refuses (exit 4) unless the belief and Gazebo doors are closed.
-bazel-bin/tools/printer/open_door_bt $A --target_deg=130
+bazel-bin/tools/printer/open_door_bt $A --target_deg=90
 
 # 9. Stop the background jobs and read the result
 sleep 3; kill $SYNC $REC

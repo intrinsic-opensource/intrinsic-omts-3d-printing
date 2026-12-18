@@ -38,6 +38,7 @@ py_library(
         "@intrinsic_apis//intrinsic/math/proto:quaternion_py_pb2",
         "@intrinsic_apis//intrinsic/math/proto:vector3_py_pb2",
         "@intrinsic_apis//intrinsic/motion_planning/proto/v1:geometric_constraints_py_pb2",
+        "@intrinsic_apis//intrinsic/motion_planning/proto/v1:motion_planning_limits_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:collision_action_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:collision_settings_py_pb2",
         "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",

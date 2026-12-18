@@ -40,11 +40,91 @@ from src.hardware.gripper import (
   IconJawsGripper,
   PinchGripper,
   RobotiqGripper,
+  build_gripper,
 )
 from src.hardware.known_pose import KnownPoseVision
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
 from src.hardware.vision import OrbbecVision
+
+
+class SpeedScaleTest(absltest.TestCase):
+  """RobotConfig.speed_scale on every move_robot segment."""
+
+  def _robot(self, scale: float) -> tuple[Robot, mock.MagicMock]:
+    solution = mock.MagicMock()
+    solution.world.list_object_names.return_value = ["gripper"]
+    limits = solution.world.rebot.joint_application_limits
+    limits.max_velocity.values = [0.5, 0.5, 0.5, 0.75, 0.75, 0.75]
+    limits.max_acceleration.values = [3.0] * 6
+    move_robot = solution.skills.ai.intrinsic.move_robot
+    move_robot.return_value = bt.PythonScript(function_body="pass")
+    robot = Robot(
+      solution=solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+        speed_scale=scale,
+      ),
+    )
+    return robot, move_robot.intrinsic_proto.skills.MotionSegment
+
+  def test_every_segment_gets_the_scaled_limits(self):
+    robot, segment = self._robot(0.25)
+    robot.build_move_joint_task("home")
+    robot.build_move_relative_cartesian_task(translation=(0.0, 0.0, -0.06))
+    robot.build_move_blended_cartesian_task(
+      [("root", "a"), ("root", "b")], motion_type="JOINT"
+    )
+    self.assertLen(segment.call_args_list, 4)
+    for call in segment.call_args_list:
+      limits = call.kwargs["joint_limits"]
+      self.assertSequenceAlmostEqual(
+        limits.max_velocity.values, [0.125] * 3 + [0.1875] * 3
+      )
+      self.assertSequenceAlmostEqual(limits.max_acceleration.values, [0.75] * 6)
+      # positions and jerk stay the arm's own
+      self.assertFalse(limits.HasField("max_jerk"))
+      self.assertFalse(limits.HasField("min_position"))
+
+  def test_scale_one_leaves_the_limits_alone(self):
+    robot, segment = self._robot(1.0)
+    robot.build_move_joint_task("home")
+    self.assertNotIn("joint_limits", segment.call_args.kwargs)
+    self.assertIsNone(robot.scaled_joint_limits())
+
+  def test_an_arm_without_application_limits_is_an_error(self):
+    robot, _ = self._robot(0.5)
+    robot.arm_part.joint_application_limits.max_acceleration.values = []
+    with self.assertRaisesRegex(ValueError, "max_acceleration"):
+      robot.build_move_joint_task("home")
+
+  def test_the_scale_must_be_in_zero_one(self):
+    for scale in (0.0, -0.5, 1.5, float("nan"), "0.5", True):
+      with self.subTest(scale=scale):
+        with self.assertRaisesRegex(ValueError, "speed_scale"):
+          RobotConfig(
+            arm_part_name="rebot",
+            tool_object_name="gripper",
+            tool_frame_name="tool_frame",
+            speed_scale=scale,
+          )
+
+
+class GripperFactoryTest(absltest.TestCase):
+  """build_gripper: the one adapter factory of every entry point."""
+
+  def test_each_type_gets_its_adapter(self):
+    solution = mock.MagicMock()
+    real = load_app_config("configs/rebot/app_config_real.yaml").gripper
+    sim = load_app_config("configs/rebot/app_config.yaml").gripper
+    jaws = build_gripper(solution, real, excluded_objects=("part",))
+    self.assertIsInstance(jaws, IconJawsGripper)
+    self.assertEqual(jaws._excluded_objects, ("part",))
+    self.assertIsInstance(build_gripper(solution, sim), PinchGripper)
+    robotiq = load_app_config("configs/omts/app_config.yaml").gripper
+    self.assertIsInstance(build_gripper(solution, robotiq), RobotiqGripper)
 
 
 class HardwareAdaptersTest(absltest.TestCase):

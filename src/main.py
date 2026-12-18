@@ -32,13 +32,7 @@ from src.core.infeed import (
 )
 from src.core.types import GraspPlannerType, SimulationMode
 from src.hardware.grasp_planners import create_grasp_planner
-from src.hardware.gripper import (
-  DioGripper,
-  GripperInterface,
-  IconJawsGripper,
-  PinchGripper,
-  RobotiqGripper,
-)
+from src.hardware.gripper import build_gripper
 from src.hardware.known_pose import KnownPoseVision
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
@@ -133,28 +127,9 @@ def run_machine_tending_pipeline(
   )
   solution = deployments.connect(address=solution_address)
 
-  gripper: GripperInterface
-  if config.gripper.type == "dio":
-    gripper = DioGripper(
-      solution=solution,
-      config=config.gripper,
-    )
-  elif config.gripper.type == "pinch":
-    gripper = PinchGripper(
-      solution=solution,
-      config=config.gripper,
-    )
-  elif config.gripper.type == "icon_jaws":
-    gripper = IconJawsGripper(
-      solution=solution,
-      config=config.gripper,
-      excluded_objects=(config.cycle.workpiece_id,),
-    )
-  else:
-    gripper = RobotiqGripper(
-      solution=solution,
-      config=config.gripper,
-    )
+  gripper = build_gripper(
+    solution, config.gripper, excluded_objects=(config.cycle.workpiece_id,)
+  )
 
   robot = Robot(
     solution=solution,

@@ -56,6 +56,16 @@ The tree, in order (skill ids in brackets):
      released, the arm backs off and the tree fails.
   7. Release the handle and back off by `door.approach_offset_m` along the
      tool's -Z [ai.intrinsic.move_robot, relative].
+  8. With `door.home_joint_configuration`, go home [ai.intrinsic.move_robot,
+     joint, fully checked]. Every release-and-fail path above goes home too,
+     after its back-off and before it fails.
+
+Stop points (`stop_after`), the same tree cut short for trying it step by
+step on a real arm:
+  - `locate`: steps 1, 2 and 4 (the arc frames, to inspect), then home.
+  - `approach`: up to the grasp with the gripper open (step 5 without the
+    close), then the back-off along tool -Z and home.
+  - `swing`: the whole tree.
 
 PULL ONLY, NO LIFT (design E's handle, src/core/door.py): the arm only ever
 pulls the bar to open the door. It never pushes the bar towards the printer,
@@ -135,6 +145,9 @@ from src.utils.math_utils import create_transform_node_ref
 
 # The arc frames are children of the root object.
 ROOT_OBJECT = "root"
+# Where `build_open_door_tree` may end early, in tree order; the last is the
+# whole tree.
+STOP_POINTS = ("locate", "approach", "swing")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -372,6 +385,18 @@ def build_set_belief_door_task(
   )
 
 
+def build_go_home_task(
+  robot: Robot, door_cfg: DoorConfig, why: str | None = None
+) -> list[bt.Node]:
+  """The move to `door.home_joint_configuration` (a list of one), fully
+  collision checked, or an empty list without one."""
+  home = door_cfg.home_joint_configuration
+  if home is None:
+    return []
+  suffix = f" ({why})" if why else ""
+  return [robot.build_move_joint_task(home, name=f"Door: go {home}{suffix}")]
+
+
 def _give_up(
   robot: Robot,
   gripper: GripperInterface,
@@ -380,7 +405,8 @@ def _give_up(
   why: str,
   message: str,
 ) -> bt.Node:
-  """Releases the handle, backs off along tool -Z and fails the tree."""
+  """Releases the handle, backs off along tool -Z, goes home (if configured)
+  and fails the tree."""
   return bt.Sequence(
     name=f"Door: {why}",
     children=[
@@ -391,6 +417,7 @@ def _give_up(
         excluded_collision_pairs=contact,
         task_name=f"Door: back off the handle ({why})",
       ),
+      *build_go_home_task(robot, door_cfg, why),
       bt.Fail(failure_message=message, name=f"Door: not opened ({why})"),
     ],
   )
@@ -492,6 +519,7 @@ def build_open_door_tree(
   *,
   tool_object_name: str = "gripper",
   name: str = "Open the printer door",
+  stop_after: str = "swing",
 ) -> bt.Node:
   """Builds the door-opening tree (see the module docstring).
 
@@ -503,10 +531,19 @@ def build_open_door_tree(
       tool_object_name: World object of the gripper; only its contact with the
         handle is excluded from collision checking.
       name: Name of the returned Sequence.
+      stop_after: One of `STOP_POINTS`: where the tree ends (see the module
+        docstring); `'swing'` is the whole tree.
 
   Returns:
       A Sequence node; wrap it in `bt.BehaviorTree` to run it.
+
+  Raises:
+      ValueError: `stop_after` is not one of `STOP_POINTS`.
   """
+  if stop_after not in STOP_POINTS:
+    raise ValueError(
+      f"stop_after must be one of {list(STOP_POINTS)}, got '{stop_after}'."
+    )
   contact = _contact_pairs(door_cfg, tool_object_name)
   prefix = door_cfg.frame_prefix
   children: list[bt.Node] = [
@@ -522,8 +559,11 @@ def build_open_door_tree(
         name="Door: look at the marker",
       )
     )
+  children.append(build_generate_arc_frames_task(solution, door_cfg))
+  if stop_after == "locate":
+    children += build_go_home_task(robot, door_cfg, "stop after locate")
+    return bt.Sequence(name=name, children=children)
   children += [
-    build_generate_arc_frames_task(solution, door_cfg),
     create_move_to_frame_task(
       robot,
       pregrasp_frame_name(prefix),
@@ -539,6 +579,19 @@ def build_open_door_tree(
       excluded_collision_pairs=contact,
       task_name="Door: move to the grasp (LINEAR)",
     ),
+  ]
+  if stop_after == "approach":
+    children += [
+      create_relative_retract_task(
+        robot,
+        door_cfg.approach_offset_m,
+        excluded_collision_pairs=contact,
+        task_name="Door: back off the handle (stop after approach)",
+      ),
+      *build_go_home_task(robot, door_cfg, "stop after approach"),
+    ]
+    return bt.Sequence(name=name, children=children)
+  children += [
     gripper.build_close_task(name="Door: close on the handle"),
     build_swing_subtree(solution, robot, gripper, door_cfg, contact),
     gripper.build_open_task(name="Door: release the handle"),
@@ -550,5 +603,6 @@ def build_open_door_tree(
         f"Door: retreat {door_cfg.approach_offset_m * 100:.1f} cm (-Z tool)"
       ),
     ),
+    *build_go_home_task(robot, door_cfg),
   ]
   return bt.Sequence(name=name, children=children)

@@ -223,7 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
       root=build_watch_printers_tree(
         solution,
         Robot(solution=solution, config=config.robot),
-        open_door_bt.build_gripper(solution, config),
+        open_door_bt.build_door_gripper(solution, config, door_cfg),
         door_cfg,
         printers,
         tool_object_name=config.robot.tool_object_name,

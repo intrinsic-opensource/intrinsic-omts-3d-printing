@@ -8,12 +8,21 @@
 # motor into the stop with about 4.6 N·m for as long as the arm stayed there
 # (measured 2026-12-15). At 0.05 it holds with about 0.6 N·m, gravity alone,
 # clear of the stop and of where the arm rests unpowered (about 0.036).
+# Home turned left (2026-12-18, research/REAL_ARM_DOOR.md decision 20): joint1
+# -1.5708, the old park_left, 15.1 cm from the printer's front dial in the
+# model where the old home (joint1 0, now "front") was 5.2 cm from its side
+# wall. The arm module's rest_pose is the same pose (b601_rs_claws.local.cfg),
+# so the motors turn off cleanly at home.
 # Joint positions in order joint1 ... joint6, in radians.
 updates {
   update_kinematic_object_properties {
     object { by_name { object_name: "rebot" } }
     named_joint_configurations_to_set {
       name: "home"
+      joint_positions: [-1.5708, 0.05, 0.0, 0.0, 0.0, 0.0]
+    }
+    named_joint_configurations_to_set {
+      name: "front"
       joint_positions: [0.0, 0.05, 0.0, 0.0, 0.0, 0.0]
     }
     named_joint_configurations_to_set {

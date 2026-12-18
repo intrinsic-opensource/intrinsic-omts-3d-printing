@@ -48,7 +48,11 @@ from src.behaviors import open_door
 from src.core import config as config_lib
 from src.core import door
 from src.core.config import DoorConfig, RobotConfig, load_app_config
-from src.hardware.gripper import GripperInterface
+from src.hardware.gripper import (
+  GripperInterface,
+  IconJawsGripper,
+  PinchGripper,
+)
 from src.hardware.robot import Robot
 from src.utils.math_utils import create_transform_node_ref
 from tools.printer import open_door_bt
@@ -634,6 +638,107 @@ class LookPosesTest(absltest.TestCase):
       self.assertTrue(attempt.node.HasField("sequence"))
 
 
+class StopPointsAndHomeTest(absltest.TestCase):
+  """The tree cut short (`stop_after`) and ending at home."""
+
+  def setUp(self):
+    super().setUp()
+    self.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+    )
+    self.home_cfg = dataclasses.replace(
+      self.door_cfg, home_joint_configuration="home"
+    )
+    self.solution = _fake_solution()
+    self.robot = _mock_robot()
+    self.gripper = _mock_gripper()
+
+  def _names(self, door_cfg: DoorConfig, stop_after: str) -> list[str]:
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, door_cfg, stop_after=stop_after
+    )
+    return [child.name for child in root.children]
+
+  def test_the_stop_points_are_in_tree_order(self):
+    self.assertEqual(open_door.STOP_POINTS, ("locate", "approach", "swing"))
+
+  def test_stop_after_locate_generates_the_frames_and_goes_home(self):
+    self.assertEqual(
+      self._names(self.home_cfg, "locate"),
+      [
+        "Door: open the gripper",
+        "Door: look at the marker and locate the printer",
+        "Door: generate the arc frames (90 deg, 36 waypoints)",
+        "Door: go home (stop after locate)",
+      ],
+    )
+    self.gripper.build_close_task.assert_not_called()
+    self.robot.build_move_blended_cartesian_task.assert_not_called()
+
+  def test_stop_after_approach_backs_off_open_and_goes_home(self):
+    self.assertEqual(
+      self._names(self.home_cfg, "approach")[3:],
+      [
+        "Door: move to the pre-grasp (ANY)",
+        "Door: move to the grasp (LINEAR)",
+        "Door: back off the handle (stop after approach)",
+        "Door: go home (stop after approach)",
+      ],
+    )
+    # the jaws stay open: no close, no swing
+    self.gripper.build_close_task.assert_not_called()
+    self.robot.build_move_blended_cartesian_task.assert_not_called()
+    # the back-off may touch the bar, like every back-off
+    (retract,) = self.robot.build_move_relative_cartesian_task.call_args_list
+    self.assertEqual(retract.kwargs["excluded_collision_pairs"], _CONTACT)
+
+  def test_without_a_home_the_stops_end_at_their_last_move(self):
+    self.assertEqual(
+      self._names(self.door_cfg, "locate")[-1],
+      "Door: generate the arc frames (90 deg, 36 waypoints)",
+    )
+    self.assertEqual(
+      self._names(self.door_cfg, "approach")[-1],
+      "Door: back off the handle (stop after approach)",
+    )
+
+  def test_the_whole_tree_ends_at_home_after_the_retreat(self):
+    names = self._names(self.home_cfg, "swing")
+    self.assertEqual(
+      names[-3:],
+      [
+        "Door: release the handle",
+        "Door: retreat 6.0 cm (-Z tool)",
+        "Door: go home",
+      ],
+    )
+    # fully checked: a plain joint move to the named configuration
+    home = self.robot.build_move_joint_task.call_args_list[-1]
+    self.assertEqual(home.args, ("home",))
+    self.assertNotIn("excluded_collision_pairs", home.kwargs)
+
+  def test_every_give_up_goes_home_before_failing(self):
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, self.home_cfg
+    )
+    node = root.children[6]
+    give_ups = []
+    while isinstance(node, bt.Branch):
+      give_ups.append(node.then_child.tries[1].node)
+      node = node.else_child
+    give_ups.append(node)
+    self.assertLen(give_ups, 3)  # 90 and 60 deg failing, nothing plannable
+    for give_up in give_ups:
+      names = [child.name for child in give_up.children]
+      self.assertTrue(names[1].startswith("Door: back off the handle"))
+      self.assertTrue(names[2].startswith("Door: go home ("), names)
+      self.assertIsInstance(give_up.children[3], bt.Fail)
+
+  def test_an_unknown_stop_point_is_refused(self):
+    with self.assertRaisesRegex(ValueError, "stop_after"):
+      self._names(self.door_cfg, "grasp")
+
+
 class SwingAlternativesTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
@@ -687,6 +792,46 @@ def _quaternion_matrix(q) -> list[list[float]]:
     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
   ]
+
+
+class DoorGripperTest(absltest.TestCase):
+  """open_door_bt's gripper: the shared factory, with the door's width."""
+
+  def setUp(self):
+    super().setUp()
+    self.config = load_app_config(_REBOT_CONFIG)
+    jaws = load_app_config("configs/rebot/app_config_real.yaml").gripper
+    self.jaws_config = dataclasses.replace(self.config, gripper=jaws)
+    self.solution = mock.MagicMock()
+
+  def test_icon_jaws_close_to_the_door_width_on_the_bar(self):
+    door_cfg = dataclasses.replace(self.config.door, close_width_m=0.010)
+    gripper = open_door_bt.build_door_gripper(
+      self.solution, self.jaws_config, door_cfg
+    )
+    self.assertIsInstance(gripper, IconJawsGripper)
+    self.assertEqual(gripper._close_width, 0.010)
+    self.assertEqual(gripper._open_width, self.jaws_config.gripper.open_width_m)
+    self.assertEqual(gripper._excluded_objects, ("printer/crank_handle",))
+
+  def test_without_a_door_width_the_gripper_keeps_its_own(self):
+    gripper = open_door_bt.build_door_gripper(
+      self.solution, self.jaws_config, self.config.door
+    )
+    self.assertEqual(
+      gripper._close_width, self.jaws_config.gripper.close_width_m
+    )
+
+  def test_a_door_width_needs_icon_jaws(self):
+    door_cfg = dataclasses.replace(self.config.door, close_width_m=0.010)
+    with self.assertRaisesRegex(ValueError, "icon_jaws"):
+      open_door_bt.build_door_gripper(self.solution, self.config, door_cfg)
+
+  def test_the_sim_cell_gets_its_pinch_gripper(self):
+    gripper = open_door_bt.build_door_gripper(
+      self.solution, self.config, self.config.door
+    )
+    self.assertIsInstance(gripper, PinchGripper)
 
 
 class DoorConfigTest(absltest.TestCase):
@@ -791,6 +936,11 @@ class DoorConfigTest(absltest.TestCase):
   def test_invalid_values_are_rejected(self):
     cfg = load_app_config(_REBOT_CONFIG).door
     for changes in (
+      {"close_width_m": -0.001},
+      {"close_width_m": math.inf},
+      {"close_width_m": "0.01"},
+      {"home_joint_configuration": ""},
+      {"home_joint_configuration": 3},
       {"num_waypoints": 0},
       {"num_waypoints": 101},
       {"target_deg": 0.0},
@@ -847,6 +997,10 @@ class DoorConfigTest(absltest.TestCase):
       with self.subTest(changes=changes):
         with self.assertRaises(ValueError):
           dataclasses.replace(cfg, **changes)
+    # The door's own close width and home are optional.
+    dataclasses.replace(cfg, close_width_m=0.010, home_joint_configuration="h")
+    self.assertIsNone(cfg.close_width_m)
+    self.assertIsNone(cfg.home_joint_configuration)
     # Without detection, no marker is needed.
     dataclasses.replace(cfg, detect=False, markers=())
     dataclasses.replace(cfg, look_joints_fallbacks=(_LOOK_B, _LOOK_C))
@@ -1001,6 +1155,42 @@ class OpenDoorRunnerTest(absltest.TestCase):
         open_door_bt.resolve_output_path("/abs.textproto"),
         pathlib.Path("/abs.textproto"),
       )
+
+  def test_stop_after_runs_the_tree_cut_short_without_a_door_report(self):
+    with mock.patch.object(
+      open_door_bt, "build_tree", wraps=open_door_bt.build_tree
+    ) as build:
+      code, out = self._main("--stop_after", "approach")
+    self.assertEqual(code, 0)
+    self.assertEqual(build.call_args.args[3], "approach")
+    self.solution.executive.run.assert_called_once()
+    self.assertIn("Stopped after 'approach', as asked.", out)
+    self.assertNotIn("Belief door angle", out)
+
+  def test_a_failed_stop_run_exits_tree_failed(self):
+    self.solution.executive.run.side_effect = execution.ExecutionFailedError(
+      "no look"
+    )
+    code, _ = self._main("--stop_after", "locate")
+    self.assertEqual(code, open_door_bt.EXIT_TREE_FAILED)
+
+  def test_speed_scale_overrides_the_robot_config(self):
+    limits = self.solution.world.rebot.joint_application_limits
+    limits.max_velocity.values = [0.5] * 6
+    limits.max_acceleration.values = [3.0] * 6
+    with mock.patch.object(
+      open_door_bt, "build_tree", wraps=open_door_bt.build_tree
+    ) as build:
+      code, _ = self._main("--speed_scale", "0.5", "--no_run")
+    self.assertEqual(code, 0)
+    self.assertEqual(build.call_args.args[1].robot.speed_scale, 0.5)
+
+  def test_bad_speed_scales_exit_before_connecting(self):
+    for value in ("0", "1.5", "nan", "-0.2"):
+      with self.subTest(value=value):
+        code, _ = self._main("--speed_scale", value)
+        self.assertEqual(code, open_door_bt.EXIT_BAD_ARGS)
+    self.connect.assert_not_called()
 
   def test_no_run_prints_the_outline(self):
     code, out = self._main("--no_run")

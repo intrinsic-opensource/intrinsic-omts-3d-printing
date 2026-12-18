@@ -47,6 +47,9 @@ class RobotConfig:
         filtered joint velocities near zero; the real reBot's velocity
         feedback wanders at rest, so moves that arrived fail with "Failed to
         reach tolerance of goal within 2 seconds". Off in simulation.
+      speed_scale: Factor in (0, 1] on the arm's application velocity and
+        acceleration limits for every `move_robot` the Robot adapter builds
+        (per-segment `joint_limits`); 1 keeps the limits as they are.
   """
 
   arm_part_name: str
@@ -55,6 +58,12 @@ class RobotConfig:
   enclosure_object_name: str | None = None
   force_sensing: bool = True
   ignore_is_settled: bool = False
+  speed_scale: float = 1.0
+
+  def __post_init__(self) -> None:
+    scale = self.speed_scale
+    if not _is_number(scale) or not 0.0 < scale <= 1.0:  # False for NaN
+      raise ValueError(f"robot.speed_scale must be in (0, 1], got {scale!r}.")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -568,6 +577,13 @@ class DoorConfig:
       pitch_deg: Degrees below the horizontal the tool points, in (-90, 90).
       joint_tightness_rad: Joint blending tightness of the swing.
       frame_prefix: Prefix of the arc frames' names.
+      close_width_m: `icon_jaws` only: the width the jaws close to on the
+        handle's bar, instead of `gripper.close_width_m` (the part's). Inside
+        the bar's thickness, so the jaws stall on it and grip with the
+        module's effort limit. None keeps the gripper's own.
+      home_joint_configuration: Named joint configuration of the arm the tree
+        ends at, after its last back-off, on success and on every failure
+        that releases the handle. None ends where the back-off does.
   """
 
   printer_object_name: str
@@ -594,6 +610,8 @@ class DoorConfig:
   pitch_deg: float = 0.0
   joint_tightness_rad: float = 0.05
   frame_prefix: str = "arc"
+  close_width_m: float | None = None
+  home_joint_configuration: str | None = None
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -754,6 +772,19 @@ class DoorConfig:
       isinstance(m, DoorMarkerConfig) for m in self.markers
     ):
       raise ValueError("door.markers must be a tuple of DoorMarkerConfig.")
+    width = self.close_width_m
+    if width is not None and (
+      not _is_number(width) or not 0.0 <= width < math.inf
+    ):
+      raise ValueError(
+        f"door.close_width_m must be a finite width >= 0, got {width!r}."
+      )
+    home = self.home_joint_configuration
+    if home is not None and (not isinstance(home, str) or not home):
+      raise ValueError(
+        "door.home_joint_configuration must be a non-empty string, got "
+        f"{home!r}."
+      )
 
 
 @dataclasses.dataclass(frozen=True)

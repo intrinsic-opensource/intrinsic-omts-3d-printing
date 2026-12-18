@@ -270,7 +270,20 @@ arm's application limits times the factor, per move.
    model (8a, above), ahead of the code in 3.
 3. Code: the shared gripper factory (5), `stop_after` (2), the speed scale
    (3), the door's close width (4), the end at home (19); unit tests. The new
-   home and rest pose (20) in the real arm's configs.
+   home and rest pose (20) in the real arm's configs. Done 2026-12-18:
+   `src/hardware/gripper.build_gripper` (omts_app, and through
+   `open_door_bt.build_door_gripper` the door tools, which also exclude the
+   fingers' contact with `printer/crank_handle` when they close inside the
+   bar); `RobotConfig.speed_scale` (the arm's application velocity and
+   acceleration limits times it, as per-segment `joint_limits` on every
+   `move_robot` of the Robot adapter; 0.25 in `app_config_real.yaml`;
+   `open_door_bt --speed_scale`); `door.close_width_m` and
+   `door.home_joint_configuration` (optional); `build_open_door_tree(...,
+   stop_after=)` and `open_door_bt --stop_after=locate|approach`; `home` is
+   joint1 -1.5708 (the old one kept as `front`) and the module's `rest_pose`
+   `-1.5708 0 0 0 0 0 0`, regenerated into `rebot_module_config.textproto`.
+   The door section of `app_config_real.yaml` (with 10 mm, `home` and the
+   look poses) comes with step 4.
 4. Model and config: the measured door, the 0-90 deg hinge (11, 16), target
    90 with no fallbacks (1), the real-cell Gazebo layout (15), look poses
    solved offline (12), a `door:` section in `app_config_real.yaml`.

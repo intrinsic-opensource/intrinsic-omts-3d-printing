@@ -24,7 +24,10 @@ from intrinsic.math.proto import (
   quaternion_pb2,
   vector3_pb2,
 )
-from intrinsic.motion_planning.proto.v1 import geometric_constraints_pb2
+from intrinsic.motion_planning.proto.v1 import (
+  geometric_constraints_pb2,
+  motion_planning_limits_pb2,
+)
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.world.proto import (
   collision_action_pb2,
@@ -154,6 +157,12 @@ class Robot:
     self._move_robot_skill = solution.skills.ai.intrinsic.move_robot
     self._move_to_contact_skill = solution.skills.ai.intrinsic.move_to_contact
     self._ignore_is_settled = config.ignore_is_settled
+    self._speed_scale = config.speed_scale
+    # The arm's application limits times the scale, read from the world on
+    # first use (only when the scale is below 1).
+    self._scaled_limits: motion_planning_limits_pb2.JointLimitsUpdate | None = (
+      None
+    )
 
   @property
   def arm_part(self) -> Any:
@@ -178,6 +187,40 @@ class Robot:
       "LINEAR": motion_proto.LINEAR,
       "JOINT": motion_proto.JOINT,
     }.get(motion_type.upper(), motion_proto.ANY)
+
+  def scaled_joint_limits(
+    self,
+  ) -> motion_planning_limits_pb2.JointLimitsUpdate | None:
+    """The arm's application velocity and acceleration limits times
+    `RobotConfig.speed_scale`, or None at scale 1 (the limits as they are).
+
+    Read once from the belief world's arm. Position and jerk limits are left
+    to the arm's own: a lower velocity and acceleration slow every move.
+    """
+    if self._speed_scale >= 1.0:
+      return None
+    if self._scaled_limits is None:
+      limits = self.arm_part.joint_application_limits
+      update = motion_planning_limits_pb2.JointLimitsUpdate()
+      for field in ("max_velocity", "max_acceleration"):
+        values = list(getattr(limits, field).values)
+        if not values:
+          raise ValueError(
+            f"The arm '{self._arm_part_name}' has no application {field}"
+            " limits to scale."
+          )
+        getattr(update, field).values[:] = [
+          v * self._speed_scale for v in values
+        ]
+      self._scaled_limits = update
+    return self._scaled_limits
+
+  def _motion_segment(self, **kwargs: Any) -> Any:
+    """A move_robot MotionSegment of `kwargs`, at the configured speed."""
+    limits = self.scaled_joint_limits()
+    if limits is not None:
+      kwargs["joint_limits"] = limits
+    return self._move_robot_skill.intrinsic_proto.skills.MotionSegment(**kwargs)
 
   def _move_robot(self, motion_segments: list[Any], **kwargs: Any) -> Any:
     """Builds a move_robot skill action for the given segments; `kwargs` are
@@ -228,11 +271,7 @@ class Robot:
     )
     if collision_settings is not None:
       segment_kwargs["collision_settings"] = collision_settings
-    motion_segment = (
-      self._move_robot_skill.intrinsic_proto.skills.MotionSegment(
-        **segment_kwargs
-      )
-    )
+    motion_segment = self._motion_segment(**segment_kwargs)
     skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)
 
@@ -343,11 +382,7 @@ class Robot:
     if collision_settings is not None:
       segment_kwargs["collision_settings"] = collision_settings
 
-    motion_segment = (
-      self._move_robot_skill.intrinsic_proto.skills.MotionSegment(
-        **segment_kwargs
-      )
-    )
+    motion_segment = self._motion_segment(**segment_kwargs)
 
     skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)
@@ -420,11 +455,7 @@ class Robot:
       }
       if collision_settings is not None:
         segment_kwargs["collision_settings"] = collision_settings
-      motion_segments.append(
-        self._move_robot_skill.intrinsic_proto.skills.MotionSegment(
-          **segment_kwargs
-        )
-      )
+      motion_segments.append(self._motion_segment(**segment_kwargs))
 
     skill_kwargs: dict[str, Any] = {}
     if corner_rounding is not None or joint_tightness_rad is not None:
@@ -518,11 +549,7 @@ class Robot:
     if collision_settings is not None:
       segment_kwargs["collision_settings"] = collision_settings
 
-    motion_segment = (
-      self._move_robot_skill.intrinsic_proto.skills.MotionSegment(
-        **segment_kwargs
-      )
-    )
+    motion_segment = self._motion_segment(**segment_kwargs)
 
     skill_action = self._move_robot([motion_segment])
     return bt.Task(action=skill_action, name=task_name)

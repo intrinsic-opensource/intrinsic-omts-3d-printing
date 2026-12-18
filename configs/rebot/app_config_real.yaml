@@ -30,6 +30,10 @@ robot:
   # The real arm's velocity feedback keeps ICON's is_settled check from passing
   # inside move_robot's 2 s after a move (REAL_ARM_HANDOFF.md, step 6a).
   ignore_is_settled: true
+  # Every move at a quarter of the arm's application velocity and
+  # acceleration limits, for the first door pulls (REAL_ARM_DOOR.md decision
+  # 3); open_door_bt --speed_scale overrides it per run.
+  speed_scale: 0.25
 
 gripper:
   type: "icon_jaws"
