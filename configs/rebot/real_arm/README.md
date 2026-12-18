@@ -24,7 +24,7 @@ does not read them.
 | `named_configurations.updates.pbtxt` | The real build's `home` and `park_left` with joint2 at 0.05 instead of 0, off the shoulder's stop (about +0.021 after the offset): at 0 the motor pressed into it with about 4.6 N·m, at 0.05 it holds with about 0.8 N·m (2026-12-15) | written here |
 | `realsense_mount.updates.pbtxt` | The wrist D415's colour lens on the flange, from the mount's STL (tape-checked on the real arm, 2026-12-16); used with `--//:camera=realsense --//:realsense_driver` | the mount's STL, see its header |
 | `view.updates.pbtxt` | The real D415 build's `view`: the lens 0.6 m from B's part, 40 deg down, the base straight, from `research/tools/view_scan --straight` (step 7d) | computed, see its header |
-| `printer.updates.pbtxt` | The real printer's pose, over the shared `configs/rebot/printer.updates.pbtxt`: its front face 490 mm from the base (tape), origin at (0.6965, −0.0019), yaw 90 deg; checked with the D415 (2026-12-18) | measured, see its header |
+| `printer.updates.pbtxt` | The real printer's pose, over the shared `configs/rebot/printer.updates.pbtxt`: its front face 378 mm from the base (D415 from `view`; 385 by tape), origin at (0.5843, −0.0013), yaw 90 deg (2026-12-18) | measured, see its header |
 | `wall.updates.pbtxt` | The wall 0.40 m to the right of the base (`models/cell_wall`, 2 m long, 1 m tall; length and height assumed) | measured distance |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
 

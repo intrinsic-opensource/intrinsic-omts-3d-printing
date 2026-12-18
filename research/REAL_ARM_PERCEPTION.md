@@ -456,6 +456,51 @@ on the bed.*
   90 deg when published as mesh markers; `~/omts-tools/rviz_ghost/` converts
   them to STL for ghost poses.
 
+*The printer where it stands, an overload trip, and a full cycle on the bed
+(2026-12-18).* The real build's printer pose is now its own
+(`configs/rebot/real_arm/printer.updates.pbtxt`, over the shared layout the
+sim cell keeps).
+
+* **Finding the printer with the camera:** a D415 capture with the encoders
+  synced, deprojected into root. The table comes out at z 0, level within
+  0.5 deg, which checks the camera's pose. The printer stood 105 mm further
+  than the model: the bed's front edge, the front panel and the table's edge
+  all agreed, and so did a tape (front face 490 mm from the base centre). From
+  the rest pose, a printer this close puts the front of the bed under the
+  D415's minimum range; capture from `view`.
+* **A grasp near the bed's centre trips the shoulder:** the cube at 674 mm,
+  tilt 55, planned with 1.9 cm clearance. The shoulder held about -12.5 N·m at
+  the pre-grasp and -14.5 at the grasp; the jaws closed on the cube (40.0 mm).
+  After about 40 s above 11 N·m, 27 s of it at -14.5, joint2 faulted (0x12,
+  its overload protection) and ICON disabled motion. The lift's "planning
+  failed" came 0.7 s after the trip, so it was not a collision. Figure:
+  `~/omts-tools/figures/grasp_fail_1218.png`.
+* **Shoulder load against reach** (model, best tilt, cube 40 mm on the bed):
+  about 0.33 N·m more per cm, 8 N·m at 500 mm, 10 at 555, 14 at 680. Keep
+  grasps within about 500 mm of the base. The back half of the bed is out of
+  reach for a hold, whatever the printer's distance.
+* **Recovery:** the arm had been powered down and put home by hand, so the
+  motors did not answer on the bus (clear-faults: "no reply ... send failed")
+  until it was powered again. Then `inctl icon clear-faults` twice and
+  `inctl icon enable`.
+* **The printer moved closer:** front face 385 mm by tape; the D415 from
+  `view`, its points aligned to the first placement's capture (median 2.9 mm),
+  says 378 mm, 0.4 mm sideways, no yaw. The camera's numbers are used (origin
+  0.5843, -0.0013), as the grasp is aimed with the same camera from the same
+  pose; the two captures' tables differ by 4.8 mm in height, a measure of the
+  camera's pose error between rest and view.
+* **Bed height:** from `view` the bed is at 98.6 mm and the cube's bottom at
+  98.4, matching the mockup model's 99.6. From rest, at the first placement,
+  the bed read 92 mm: the same few-mm pose error, not the bed.
+* **The full cycle, done:** the cube 67 mm behind the bed's front edge,
+  estimated at (501, 6, 118) mm; tilt 55 (offline: at least 2.7 cm clearance,
+  shoulder -6.4 N·m at the pre-grasp, -8.4 at the grasp). Open, pre-grasp, in,
+  close, lift (holding, 39.4 mm), set down, open, out, home: about 2 min, no
+  faults, about 21 s at the grasp (the close command alone takes about 10 s).
+  The script lifts straight after the close and reads the width once lifted.
+  `move_to_frame` exits 0 when a move fails: check its output for "[✓]",
+  for the move home too.
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
