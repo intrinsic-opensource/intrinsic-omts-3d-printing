@@ -501,6 +501,41 @@ sim cell keeps).
   `move_to_frame` exits 0 when a move fails: check its output for "[✓]",
   for the move home too.
 
+*The printer to the left, and a view square to it (2026-12-18, later).*
+
+* **The printer moved 21 cm to the robot's left** (front face 390 mm, by
+  tape). The D415 from the new view, its points aligned to the first
+  placement's capture (median 2.0 mm, 78 % within 5 mm), puts it at origin
+  (0.5917, 0.2113), yaw 91.0 deg, front face 385 mm
+  (`configs/rebot/real_arm/printer.updates.pbtxt`).
+* **A view posed by hand:** with the solution stopped, the arm was posed
+  with the motors off while `~/omts-tools/rviz_ghost/live_view.py` read the
+  encoders (`chain_cli probe`, about 0.4 s a read, torque off) twice a second
+  and drew the arm and the camera's view in RViz. The held pose (yaw +4.5 deg
+  off square, roll -2.1) was solved with `kin.py` to the nearest exactly
+  square one: the optical axis along +x, 42.5 deg down, the lens on the
+  printer's centreline, the bed's centre 0.51 m away at the image's centre,
+  all four corners in view, 0.49 rad from the limits, the shoulder holding
+  about -1.9 N·m (`configs/rebot/real_arm/view.updates.pbtxt`). The arm
+  reaches it within 0.0014 rad. Joint1 alone (the base turned 20 deg) gave a
+  view of the bed at an angle; joint5 turns the camera back square.
+* **The sideways move costs reach:** the bed's centre is now 0.61 m from the
+  base's axis (shoulder about 12.7 N·m at a grasp). The gripper (184 mm
+  across the jaws) must stay within about 2 to 4 cm of the printer's
+  centreline to clear its sides, so the grasp spot is the bed's front edge on
+  the centreline: about 0.50 m out, shoulder 9.2 to 9.6 N·m at the grasp,
+  7.5 to 7.9 at the pre-grasp (tilt 55, 1.8 cm clearance; offline).
+* **Bed height from this view:** the depth puts the bed at 90.5 mm and the
+  cube's bottom at 90.1, 9 mm under the mockup model; the earlier, straight
+  view read 98.4 on the same bed. The camera's pose error differs between
+  views by about that much.
+* **Motor temperatures:** the 0x12 trip is the firmware's winding-temperature
+  model (stall overload, 145 °C winding limit) with over-current, not the
+  thermistor's over-temperature bit. The arm module does not report the
+  motors' temperatures; with the solution stopped, `chain_cli monitor` shows
+  them. RS06 stall times: 8 N·m indefinitely, 11 N·m 200 s, 17 N·m 15 s
+  (actuator_chain `docs/reference/robstride_overload_ratings.md`).
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
