@@ -252,11 +252,11 @@ class OpenDoorTreeTest(absltest.TestCase):
         # before the arm moves.
         "Door: open the gripper",
         "Door: look at the marker and locate the printer",
-        "Door: generate the arc frames (130 deg, 52 waypoints)",
+        "Door: generate the arc frames (90 deg, 36 waypoints)",
         "Door: move to the pre-grasp (ANY)",
         "Door: move to the grasp (LINEAR)",
         "Door: close on the handle",
-        "Door: swing to 130 deg if it can be planned",
+        "Door: swing to 90 deg if it can be planned",
         "Door: release the handle",
         "Door: retreat 6.0 cm (-Z tool)",
       ],
@@ -340,8 +340,8 @@ class OpenDoorTreeTest(absltest.TestCase):
       kwargs["radial_origin_frame"], create_transform_node_ref("root")
     )
     # Opening by theta is -theta about the hinge's +z.
-    self.assertEqual(kwargs["total_angle_deg"], -130.0)
-    self.assertEqual(kwargs["num_waypoints"], 52)
+    self.assertEqual(kwargs["total_angle_deg"], -90.0)
+    self.assertEqual(kwargs["num_waypoints"], 36)
     self.assertEqual(kwargs["grip_depth_m"], 0.015)
     self.assertEqual(kwargs["approach_offset_m"], 0.06)
     self.assertEqual(kwargs["frame_prefix"], "door_arc")
@@ -392,13 +392,12 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertEqual(
       [branch.name for branch in branches],
       [
-        f"Door: swing to {angle} deg if it can be planned"
-        for angle in (130, 115, 90, 60)
+        f"Door: swing to {angle} deg if it can be planned" for angle in (90, 60)
       ],
     )
     self.assertEqual(give_up.name, "Door: no swing plannable")
     blended = self.robot.build_move_blended_cartesian_task.call_args_list
-    self.assertEqual([len(c.args[0]) for c in blended], [52, 46, 36, 24])
+    self.assertEqual([len(c.args[0]) for c in blended], [36, 24])
     for call in blended:
       frames = call.args[0]
       self.assertEqual(frames[0], ("root", "door_arc_wp_00"))
@@ -429,13 +428,13 @@ class OpenDoorTreeTest(absltest.TestCase):
         c.kwargs["update"], object_world_updates_pb2.ObjectWorldUpdate
       )
     ]
-    self.assertLen(updates, 4)
-    for update, angle in zip(updates, (130.0, 115.0, 90.0, 60.0), strict=True):
+    self.assertLen(updates, 2)
+    for update, angle in zip(updates, (90.0, 60.0), strict=True):
       joint = update.update_object_joint
       self.assertEqual(joint.object.by_name.object_name, "printer")
       self.assertEqual(joint.joint_name, "door_hinge")
       self.assertAlmostEqual(
-        joint.joint_position, 3.14159 - math.radians(angle), places=9
+        joint.joint_position, 1.5708 - math.radians(angle), places=9
       )
 
   def test_each_swing_runs_only_if_a_preplan_of_it_succeeds(self):
@@ -449,7 +448,7 @@ class OpenDoorTreeTest(absltest.TestCase):
       for c in self.robot.build_move_blended_cartesian_task.call_args_list
     ]
     preplans = self.robot.build_preplan_task.call_args_list
-    self.assertLen(preplans, 4)
+    self.assertLen(preplans, 2)
     for branch, preplan, swing_name in zip(
       branches, preplans, swings, strict=True
     ):
@@ -464,7 +463,7 @@ class OpenDoorTreeTest(absltest.TestCase):
   def test_a_swing_failing_while_executing_releases_backs_off_and_fails(self):
     root = self._build()
     branches, _ = self._swing_branches(root)
-    for branch, angle in zip(branches, (130, 115, 90, 60), strict=True):
+    for branch, angle in zip(branches, (90, 60), strict=True):
       give_up = branch.then_child.tries[1].node
       why = f"swing to {angle} deg failed"
       self.assertEqual(
@@ -493,7 +492,7 @@ class OpenDoorTreeTest(absltest.TestCase):
     self._build()
     retreats = self.robot.build_move_relative_cartesian_task.call_args_list
     # one per failed swing, the no-swing branch and the main path
-    self.assertLen(retreats, 6)
+    self.assertLen(retreats, 4)
     for call in retreats:
       self.assertEqual(call.kwargs["translation"], (0.0, 0.0, -0.06))
       self.assertEqual(call.kwargs["motion_type"], "LINEAR")
@@ -503,7 +502,7 @@ class OpenDoorTreeTest(absltest.TestCase):
       ["Door: open the gripper"]
       + [
         f"Door: release the handle (swing to {angle} deg failed)"
-        for angle in (130, 115, 90, 60)
+        for angle in (90, 60)
       ]
       + [
         "Door: release the handle (no swing plannable)",
@@ -520,8 +519,6 @@ class OpenDoorTreeTest(absltest.TestCase):
         "ai.omts.detect_aruco_markers",
         "ai.intrinsic.update_world",
         "ai.omts.generate_arc_frames",
-        "ai.intrinsic.update_world",
-        "ai.intrinsic.update_world",
         "ai.intrinsic.update_world",
         "ai.intrinsic.update_world",
       ],
@@ -547,7 +544,7 @@ class LookPosesTest(absltest.TestCase):
     self.assertEqual(root.children[0].name, "Door: open the gripper")
     self.assertEqual(
       root.children[2].name,
-      "Door: generate the arc frames (130 deg, 52 waypoints)",
+      "Door: generate the arc frames (90 deg, 36 waypoints)",
     )
     look = root.children[1]
     self.assertIsInstance(look, bt.Fallback)
@@ -650,30 +647,32 @@ class SwingAlternativesTest(absltest.TestCase):
 
   def test_fallbacks_snap_to_the_full_arcs_waypoints(self):
     self.assertEqual(
-      self._alternatives(),
-      [(52, 130.0), (46, 115.0), (36, 90.0), (24, 60.0)],
+      self._alternatives(fallback_deg=(75.0, 60.0, 45.0)),
+      [(36, 90.0), (30, 75.0), (24, 60.0), (18, 45.0)],
     )
 
   def test_a_lower_target_skips_fallbacks_at_or_beyond_it(self):
     self.assertEqual(
-      self._alternatives(target_deg=90.0, num_waypoints=36),
-      [(36, 90.0), (24, 60.0)],
+      self._alternatives(
+        target_deg=60.0, num_waypoints=24, fallback_deg=(75.0, 60.0, 45.0)
+      ),
+      [(24, 60.0), (18, 45.0)],
     )
 
   def test_repeats_are_dropped_and_the_first_waypoint_is_the_minimum(self):
     self.assertEqual(
-      self._alternatives(fallback_deg=(129.9, 1.0, 60.0, 60.5)),
-      [(52, 130.0), (24, 60.0), (1, 2.5)],
+      self._alternatives(fallback_deg=(89.9, 1.0, 60.0, 60.5)),
+      [(36, 90.0), (24, 60.0), (1, 2.5)],
     )
 
   def test_hinge_position_from_angle(self):
+    self.assertAlmostEqual(open_door.hinge_position(self.door_cfg, 0.0), 1.5708)
     self.assertAlmostEqual(
-      open_door.hinge_position(self.door_cfg, 0.0), 3.14159
+      open_door.hinge_position(self.door_cfg, 45.0), 1.5708 - math.pi / 4
     )
     self.assertAlmostEqual(
-      open_door.hinge_position(self.door_cfg, 90.0), 3.14159 - math.pi / 2
+      open_door.hinge_position(self.door_cfg, 90.0), 0.0, places=5
     )
-    self.assertEqual(open_door.hinge_position(self.door_cfg, 180.0), 0.0)
 
   def test_frame_names_match_the_skill_contract(self):
     self.assertEqual(open_door.pregrasp_frame_name("arc"), "arc_pregrasp")
@@ -714,9 +713,9 @@ class DoorConfigTest(absltest.TestCase):
     self.assertEqual(
       cfg.look_joints, (-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708)
     )
-    self.assertEqual(cfg.target_deg, 130.0)
-    self.assertEqual(cfg.fallback_deg, (115.0, 90.0, 60.0))
-    self.assertEqual(cfg.num_waypoints, 52)
+    self.assertEqual(cfg.target_deg, 90.0)
+    self.assertEqual(cfg.fallback_deg, (60.0,))
+    self.assertEqual(cfg.num_waypoints, 36)
     self.assertTrue(cfg.detect)
     self.assertEqual(cfg.orientation_mode, "RADIAL")
     self.assertEqual(cfg.handle_entity_name, "crank_handle")
@@ -805,11 +804,11 @@ class DoorConfigTest(absltest.TestCase):
       {"markers": ()},
       {"markers": cfg.markers * 2},
       {"look_joints": ()},
-      # The opened door joint would go below 0 (180 deg written as q=0).
-      {"hinge_closed_q": 1.5708},
-      # Arc steps above DOOR_MAX_STEP_DEG (10 deg): 130 / 12 = 10.8.
-      {"num_waypoints": 12},
-      {"target_deg": 180.0, "num_waypoints": 17},
+      # The opened door joint would go below 0 (90 deg written as q=0).
+      {"hinge_closed_q": 1.0},
+      # Arc steps above DOOR_MAX_STEP_DEG (10 deg): 90 / 8 = 11.25.
+      {"num_waypoints": 8},
+      {"target_deg": 90.0, "num_waypoints": 8},
       # Types YAML lets through.
       {"look_joints": 0.5},
       {"look_joints": ("a",) * 6},
@@ -851,10 +850,12 @@ class DoorConfigTest(absltest.TestCase):
     # Without detection, no marker is needed.
     dataclasses.replace(cfg, detect=False, markers=())
     dataclasses.replace(cfg, look_joints_fallbacks=(_LOOK_B, _LOOK_C))
-    # The limits themselves are valid: a 10 deg step, a 180 deg door with
-    # the SDF's rounded pi.
-    dataclasses.replace(cfg, target_deg=130.0, num_waypoints=13)
-    dataclasses.replace(cfg, target_deg=180.0, num_waypoints=18)
+    # The limits themselves are valid: a 10 deg step, a 90 deg door with
+    # the SDF's rounded pi/2.
+    dataclasses.replace(cfg, target_deg=90.0, num_waypoints=9)
+    dataclasses.replace(
+      cfg, hinge_closed_q=3.14159, target_deg=180.0, num_waypoints=18
+    )
     self.assertEqual(config_lib.DOOR_MAX_STEP_DEG, 10.0)
     self.assertLessEqual(
       cfg.target_deg / cfg.num_waypoints, config_lib.DOOR_MAX_STEP_DEG
@@ -866,7 +867,7 @@ class DoorConfigTest(absltest.TestCase):
       ("detect", "false"),
       ("look_joints", 0.5),
       ("look_joints", [0.1, "x", 0.0, 0.0, 0.0, 0.0]),
-      ("hinge_closed_q", 1.5708),
+      ("hinge_closed_q", "1.5708"),
       ("hinge_closed_q", math.nan),
       ("approach_offset_m", math.inf),
       ("look_joints_fallbacks", [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]),
@@ -906,20 +907,20 @@ class _FakePrinter:
   joint_entity_names = ["door_hinge", "crank_pivot"]
 
   def __init__(self, angle_deg: float) -> None:
-    self.joint_positions = [3.14159 - math.radians(angle_deg), 0.3]
+    self.joint_positions = [1.5708 - math.radians(angle_deg), 0.3]
 
 
 class OpenDoorRunnerTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
     self.solution = _fake_solution()
-    # Closed before the run (the runner checks it), 114 deg after it.
+    # Closed before the run (the runner checks it), 60 deg after it.
     printer = _FakePrinter(0.0)
     self.solution.world.get_kinematic_object.return_value = printer
 
     def run(tree):
       del tree
-      printer.joint_positions = _FakePrinter(114.0).joint_positions
+      printer.joint_positions = _FakePrinter(60.0).joint_positions
 
     self.solution.executive.run.side_effect = run
     patcher = mock.patch.object(
@@ -932,7 +933,7 @@ class OpenDoorRunnerTest(absltest.TestCase):
       open_door_bt.sync_door,
       "gazebo_door_deg",
       side_effect=lambda *args, **kwargs: math.degrees(
-        3.14159 - printer.joint_positions[0]
+        1.5708 - printer.joint_positions[0]
       ),
     )
     gazebo.start()
@@ -1005,24 +1006,24 @@ class OpenDoorRunnerTest(absltest.TestCase):
     code, out = self._main("--no_run")
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_not_called()
-    self.assertIn("Door: swing to 130 deg if it can be planned [branch]", out)
+    self.assertIn("Door: swing to 90 deg if it can be planned [branch]", out)
     self.assertIn("[task ai.omts.generate_arc_frames]", out)
 
   def test_run_executes_one_tree_and_reports_the_belief_door(self):
-    code, out = self._main("--target_deg", "114")
+    code, out = self._main("--target_deg", "60")
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_called_once()
     (tree,) = self.solution.executive.run.call_args.args
     self.assertIsInstance(tree, bt.BehaviorTree)
     arc = self.solution.skills.ai.omts.generate_arc_frames.call_args.kwargs
-    self.assertEqual(arc["total_angle_deg"], -114.0)
+    self.assertEqual(arc["total_angle_deg"], -60.0)
     self.solution.world.get_kinematic_object.assert_called_with("printer")
-    self.assertIn("Belief door angle: 114.0 deg (target 114)", out)
+    self.assertIn("Belief door angle: 60.0 deg (target 60)", out)
 
   def test_a_shorter_arc_exits_below_target(self):
-    code, out = self._main("--target_deg", "120")
+    code, out = self._main("--target_deg", "80")
     self.assertEqual(code, open_door_bt.EXIT_BELOW_TARGET)
-    self.assertIn("Belief door angle: 114.0 deg (target 120)", out)
+    self.assertIn("Belief door angle: 60.0 deg (target 80)", out)
 
   def test_a_failed_run_still_reports_the_door_and_exits_non_zero(self):
     self.solution.executive.run.side_effect = execution.ExecutionFailedError(
@@ -1238,9 +1239,9 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     for move in (look, pregrasp):
       for segment in move.motion_segments:
         self.assertFalse(segment.HasField("collision_settings"))
-    # grasp, 4 x (swing, back-off after a failed swing), the no-swing
+    # grasp, 2 x (swing, back-off after a failed swing), the no-swing
     # back-off, the retreat
-    self.assertLen(touching, 11)
+    self.assertLen(touching, 7)
     for move in touching:
       self._assert_only_the_handle_contact_is_excluded(move)
 
@@ -1252,7 +1253,7 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertEqual(params.camera.name, "orbbec_camera")
     self.assertEmpty(detect.resources)
     self.assertEqual(list(params.marker_ids), [1])
-    self.assertAlmostEqual(params.printer_t_marker[0].position.z, 0.47969)
+    self.assertAlmostEqual(params.printer_t_marker[0].position.z, 0.476)
     self.assertEqual(write.skill_id, "ai.intrinsic.update_world")
     update = self._params(write).update.update_transform
     self.assertEqual(update.node_b.by_name.object.object_name, "printer")
@@ -1271,18 +1272,18 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertEqual(
       params.radial_origin_frame.by_name.object.object_name, "root"
     )
-    self.assertEqual(params.total_angle_deg, -130.0)
-    self.assertEqual(params.num_waypoints, 52)
+    self.assertEqual(params.total_angle_deg, -90.0)
+    self.assertEqual(params.num_waypoints, 36)
     self.assertEqual(params.orientation.mode, 0)  # RADIAL
     self.assertEqual(params.frame_prefix, "door_arc")
 
   def test_swings_and_belief_door_updates(self):
     moves = self._moves()
-    # look, pre-grasp, grasp, 4 x (swing, back-off after a failed swing),
+    # look, pre-grasp, grasp, 2 x (swing, back-off after a failed swing),
     # the no-swing back-off, the retreat.
-    self.assertLen(moves, 13)
-    swings = moves[3:11:2]
-    self.assertEqual([len(p.motion_segments) for p in swings], [52, 46, 36, 24])
+    self.assertLen(moves, 9)
+    swings = moves[3:7:2]
+    self.assertEqual([len(p.motion_segments) for p in swings], [36, 24])
     for swing in swings:
       # JOINT, not LINEAR: a LINEAR swing stalls at about 48-63 deg.
       for i, segment in enumerate(swing.motion_segments):
@@ -1295,7 +1296,7 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
         swing.curve_parameters.joint_blending.desired_tightness_rad, 0.0
       )
       self._assert_only_the_handle_contact_is_excluded(swing)
-    for back_off in moves[4:12:2]:
+    for back_off in moves[4:8:2]:
       (segment,) = back_off.motion_segments
       self.assertAlmostEqual(
         segment.relative_cartesian_pose.relative_pose.position.z, -0.06
@@ -1306,10 +1307,10 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
       if c.skill_id == "ai.intrinsic.update_world"
       and self._params(c).update.HasField("update_object_joint")
     ]
-    self.assertEqual([j.joint_name for j in joints], ["door_hinge"] * 4)
-    for joint, angle in zip(joints, (130, 115, 90, 60), strict=True):
+    self.assertEqual([j.joint_name for j in joints], ["door_hinge"] * 2)
+    for joint, angle in zip(joints, (90, 60), strict=True):
       self.assertAlmostEqual(
-        joint.joint_position, 3.14159 - math.radians(angle), places=9
+        joint.joint_position, 1.5708 - math.radians(angle), places=9
       )
 
   def test_each_swing_is_preplanned_with_its_exact_parameters(self):
@@ -1319,7 +1320,7 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
       for i, c in enumerate(self.calls)
       if c.skill_id == "ai.intrinsic.preplan_motion"
     ]
-    self.assertLen(preplans, 4)
+    self.assertLen(preplans, 2)
     for i in preplans:
       (step,) = self._params(self.calls[i]).skills
       swing = self.calls[i + 1]
@@ -1333,7 +1334,7 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     while node.HasField("branch"):
       branches.append(node)
       node = getattr(node.branch, "else")
-    self.assertLen(branches, 4)
+    self.assertLen(branches, 2)
     for branch in branches:
       condition = getattr(branch.branch, "if")
       self.assertEqual(

@@ -290,9 +290,10 @@ class LookPoseTest(absltest.TestCase):
     # 10 deg above the 10 deg minimum (the old pane marker: 15.7 deg).
     self.assertBetween(m.incidence_deg, 18.5, 21.0)
     got = printer_pose(result)
-    # The printer's origin is 0.55 m from the marker (2.4 mm off); what
-    # matters is the handle, 0.18 m from it.
-    self.assertLess(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]), 0.003)
+    # The printer's origin is 0.55 m from the marker (3.5 mm off with the
+    # measured door, 2.4 mm before); what matters is the handle, 0.18 m from
+    # it.
+    self.assertLess(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]), 0.004)
     self.assertLess(handle_error_m(got, LOOK_PRINTER), 0.002)
 
   def test_error_at_the_handle_with_corner_noise(self):
@@ -311,7 +312,7 @@ class LookPoseTest(absltest.TestCase):
         )
       origin.append(np.linalg.norm(got[:3, 3] - LOOK_PRINTER[:3, 3]))
       grip.append(handle_error_m(got, LOOK_PRINTER))
-    self.assertLess(np.percentile(origin, 95), 0.008)
+    self.assertLess(np.percentile(origin, 95), 0.009)
     self.assertBetween(np.percentile(grip, 95), 0.002, 0.005)
 
 

@@ -153,10 +153,10 @@ def _door_test_printer_pose():
 class DoorModelTest(absltest.TestCase):
   def test_angle_convention(self):
     self.assertAlmostEqual(door.theta_to_q(0), door.Q_UPPER, places=4)
-    self.assertAlmostEqual(door.theta_to_q(180), 0.0)
-    self.assertAlmostEqual(door.q_to_theta(math.pi / 2), 90.0)
+    self.assertAlmostEqual(door.theta_to_q(90), 0.0, places=4)
+    self.assertAlmostEqual(door.q_to_theta(math.pi / 4), 45.0, places=3)
     with self.assertRaises(ValueError):
-      door.theta_to_q(190)
+      door.theta_to_q(95)
     with self.assertRaises(ValueError):
       door.theta_to_q(-5)
 
@@ -221,13 +221,13 @@ class SdfHingeTest(absltest.TestCase):
     upper = float(joint.find("axis/limit/upper").text)
     self.assertEqual(lower, door.Q_LOWER)
     self.assertEqual(upper, door.Q_UPPER)
-    self.assertAlmostEqual(door.q_to_theta(lower), 180.0, places=9)
+    self.assertAlmostEqual(door.q_to_theta(lower), 90.0, places=3)
     self.assertAlmostEqual(door.q_to_theta(upper), 0.0, places=3)
 
   def test_door_py_matches_the_sdf_kinematics(self):
     # Pins door_link's pose, the axis and its sign against point_in_printer.
     pts = [(-0.354, 0.005, 0.0), (0.0, 0.0, 0.0), door.KNOB_POS]
-    for theta in (0.0, 30.0, 90.0, 135.0, 180.0):
+    for theta in (0.0, 30.0, 60.0, 90.0):
       f = _door_to_printer(door.theta_to_q(theta))
       for p in pts:
         for a, b in zip(f(p), door.point_in_printer(p, theta), strict=True):
@@ -261,14 +261,16 @@ class SdfHingeTest(absltest.TestCase):
     self.assertGreater(outer[1], inner[1])
 
   def test_free_edge_swings_out_front_then_right(self):
-    # The hinge axis sign: halfway the free edge is in front of the printer
-    # (+y); at the lower limit (fully open) it points along +x.
+    # The hinge axis sign: closed, the free edge points along -x; halfway
+    # (45 deg) it is in front of the printer (+y) and still at -x; at the
+    # lower limit (open 90 deg) it points straight out of the front (+y).
     joint = _by_name(_model(), "joint", "door_hinge")
     lower = float(joint.find("axis/limit/lower").text)
     upper = float(joint.find("axis/limit/upper").text)
     c, h = self._pane()
     edge = (c[0] - h[0], 0.0, 0.0)
-    for q, want in (((lower + upper) / 2, (0.0, 1.0)), (lower, (1.0, 0.0))):
+    half = math.sqrt(0.5)
+    for q, want in (((lower + upper) / 2, (-half, half)), (lower, (0.0, 1.0))):
       f = _door_to_printer(q)
       hinge, tip = f((0.0, 0.0, 0.0)), f(edge)
       d = (tip[0] - hinge[0], tip[1] - hinge[1])
@@ -354,8 +356,15 @@ class SdfHandleTest(absltest.TestCase):
       door.OUTER_FACE_Y - door.E_DESIGN_PANE_FACE_Y,
       places=12,
     )
-    self.assertAlmostEqual(door.E_SIM_OFFSET_Y, self.face_y - 0.005)
-    want = (-0.454, 0.030 + door.E_SIM_OFFSET_Y, 0.166445)
+    self.assertAlmostEqual(
+      door.E_SIM_OFFSET_Y, self.face_y - door.E_DESIGN_PANE_FACE_Y
+    )
+    # and, with everything on the door, moved to the measured hinge
+    want = (
+      -0.454 + door.DOOR_SHIFT[0],
+      0.030 + door.E_SIM_OFFSET_Y + door.DOOR_SHIFT[1],
+      0.166445,
+    )
     # design G: the bar's grasp point from the marker's centre, the CAD
     # offset (G CAD)
     for a, b in zip(
@@ -495,8 +504,14 @@ class SdfHandleTest(absltest.TestCase):
 
   def _mesh_bounds(self, name):
     vis = self._geom("visual", name)
-    self.assertEqual(_pose(vis), [0.0] * 6)  # meshes in door_link's frame
-    return _obj_bounds(_MODELS / vis.find("geometry/mesh/uri").text)
+    # meshes in the door frame of the mesh's hinge, moved to the measured one
+    shift = [door.DOOR_SHIFT[0], door.DOOR_SHIFT[1], 0.0]
+    self.assertEqual(_pose(vis), shift + [0.0] * 3)
+    lo, hi = _obj_bounds(_MODELS / vis.find("geometry/mesh/uri").text)
+    return (
+      [v + d for v, d in zip(lo, shift, strict=True)],
+      [v + d for v, d in zip(hi, shift, strict=True)],
+    )
 
   def test_handle_meshes_lie_on_their_collision_boxes(self):
     # The visuals are G's CAD; the collisions its boxes,
@@ -694,7 +709,7 @@ class SdfMarkerTest(absltest.TestCase):
     self.assertEqual([rot[i][1] for i in range(3)], [0.0, 0.0, -1.0])
     half = door.MARKER_SIZE_M / 2
     corner0 = (self.frame[0] + half, self.frame[2] + half)
-    self.assertAlmostEqual(corner0[0], -0.23995, places=5)
+    self.assertAlmostEqual(corner0[0], -0.246, places=5)
     self.assertAlmostEqual(corner0[1], 0.23769, places=5)
 
 

@@ -80,10 +80,10 @@ def joints_from_poses(msg: dict) -> tuple[float, float] | None:
     return None
   if not (math.isfinite(door_yaw) and math.isfinite(crank_yaw)):
     return None
-  # Wrap to [-90, 270) and clamp: a door resting at either hinge limit can
-  # read a hair outside [0, 180] (closed: just below 0; open: just above 180).
-  theta = (-math.degrees(door_yaw) + 90.0) % 360.0 - 90.0
-  q = door.theta_to_q(min(max(theta, 0.0), 180.0))
+  # Wrap to [-135, 225) and clamp: a door resting at either hinge limit can
+  # read a hair outside [0, 90] (closed: just below 0; open: just above 90).
+  theta = (-math.degrees(door_yaw) + 135.0) % 360.0 - 135.0
+  q = door.theta_to_q(min(max(theta, 0.0), door.THETA_MAX_DEG))
   pivot = math.atan2(
     math.sin(crank_yaw - door_yaw), math.cos(crank_yaw - door_yaw)
   )

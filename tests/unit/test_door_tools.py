@@ -148,9 +148,9 @@ class OpenDoorRefusalTest(absltest.TestCase):
 class OpenDoorReportTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
-    self.door_cfg = load_app_config(_REBOT_CONFIG).door  # target 130
+    self.door_cfg = load_app_config(_REBOT_CONFIG).door  # target 90
     patcher = mock.patch.object(
-      open_door_bt.sync_door, "gazebo_door_deg", return_value=129.0
+      open_door_bt.sync_door, "gazebo_door_deg", return_value=89.0
     )
     self.gazebo = patcher.start()
     self.addCleanup(patcher.stop)
@@ -159,37 +159,37 @@ class OpenDoorReportTest(absltest.TestCase):
     return _quiet(open_door_bt.report, solution, self.door_cfg, ok, 2.0)
 
   def test_target_reached_within_the_tolerance(self):
-    code, out = self._report(_solution(True, 129.5))
+    code, out = self._report(_solution(True, 89.5))
     self.assertEqual(code, 0)
-    self.assertIn("Belief door angle: 129.5 deg (target 130)", out)
-    self.assertIn("Gazebo door angle (simulation oracle): 129.0 deg", out)
+    self.assertIn("Belief door angle: 89.5 deg (target 90)", out)
+    self.assertIn("Gazebo door angle (simulation oracle): 89.0 deg", out)
     self.assertIn("Result from Gazebo (measured)", out)
     self.assertNotIn("Belief not updated", out)
 
   def test_a_fallback_arc_exits_below_target(self):
-    self.gazebo.return_value = 114.0
-    code, out = self._report(_solution(True, 114.0))
+    self.gazebo.return_value = 60.0
+    code, out = self._report(_solution(True, 60.0))
     self.assertEqual(code, open_door_bt.EXIT_BELOW_TARGET)
     self.assertIn("below the target", out)
 
   def test_simulation_exits_on_gazebo_not_on_the_belief(self):
     # The tree's belief write failed: the belief stays closed, the door
     # opened.
-    self.gazebo.return_value = 134.0
+    self.gazebo.return_value = 90.0
     code, out = self._report(_solution(True, 0.0))
     self.assertEqual(code, 0)
     self.assertIn("Belief not updated", out)
     self.assertNotIn("below the target", out)
     # The belief says the planned angle, the door stopped short.
-    self.gazebo.return_value = 100.0
-    code, out = self._report(_solution(True, 135.0))
+    self.gazebo.return_value = 50.0
+    code, out = self._report(_solution(True, 90.0))
     self.assertEqual(code, open_door_bt.EXIT_BELOW_TARGET)
     self.assertIn("Belief not updated", out)
-    self.assertIn("stopped at 100.0 deg", out)
+    self.assertIn("stopped at 50.0 deg", out)
 
   def test_unreadable_gazebo_falls_back_to_the_belief(self):
     self.gazebo.return_value = None
-    code, out = self._report(_solution(True, 114.0))
+    code, out = self._report(_solution(True, 60.0))
     self.assertEqual(code, open_door_bt.EXIT_BELOW_TARGET)
     self.assertIn("Result from the belief (Gazebo unreadable)", out)
 
@@ -292,7 +292,7 @@ class ControlDoorTest(absltest.TestCase):
     self.assertEqual(self._target("--action=open"), door.Q_LOWER)
     self.assertEqual(self._target("--action=close"), door.Q_UPPER)
     self.assertAlmostEqual(
-      self._target("--action=set", "--theta_deg=90"), math.pi / 2
+      self._target("--action=set", "--theta_deg=45"), math.pi / 4, places=4
     )
     self.assertEqual(self._target("--action=set", "--angle=1.0"), 1.0)
 
@@ -312,10 +312,10 @@ class ControlDoorTest(absltest.TestCase):
   def test_nan_and_out_of_range_angles_are_rejected(self):
     for argv in (
       ("--action=set", "--angle=nan"),
-      ("--action=set", "--angle=7.5"),
+      ("--action=set", "--angle=1.6"),
       ("--action=set", "--angle=-0.1"),
       ("--action=set", "--theta_deg=nan"),
-      ("--action=set", "--theta_deg=200"),
+      ("--action=set", "--theta_deg=95"),
     ):
       with self.subTest(argv=argv):
         with self.assertRaises(ValueError):

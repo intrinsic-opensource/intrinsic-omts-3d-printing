@@ -8,7 +8,7 @@
 updates {
   update_object_joints {
     object { by_name { object_name: "printer" } }
-    joint_positions: 3.14159
+    joint_positions: 1.5708
     joint_positions: 1.0999
   }
 }

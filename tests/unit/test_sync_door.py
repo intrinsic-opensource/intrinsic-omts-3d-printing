@@ -53,8 +53,8 @@ class SyncDoorTest(absltest.TestCase):
     self.assertAlmostEqual(q, door.Q_UPPER, places=4)
 
   def test_fully_open_door_past_the_limit_is_still_open(self):
-    q, _ = sync_door.joints_from_poses(_msg(-math.pi - 1e-3, 0.0))
-    self.assertAlmostEqual(door.q_to_theta(q), 180.0, places=4)
+    q, _ = sync_door.joints_from_poses(_msg(-math.pi / 2 - 1e-3, 0.0))
+    self.assertAlmostEqual(door.q_to_theta(q), 90.0, places=3)
 
   def test_crank_angle_is_relative_to_the_door(self):
     _, pivot = sync_door.joints_from_poses(
@@ -66,8 +66,8 @@ class SyncDoorTest(absltest.TestCase):
     self.assertIsNone(sync_door.joints_from_poses({"pose": []}))
 
   def test_slightly_past_either_limit_clamps_to_the_limit(self):
-    # theta is minus the door's yaw; the wrap is at -90 and 270 deg.
-    cases = ((-1.0, 0.0), (-5.0, 0.0), (181.0, 180.0), (185.0, 180.0))
+    # theta is minus the door's yaw; the wrap is at -135 and 225 deg.
+    cases = ((-1.0, 0.0), (-5.0, 0.0), (91.0, 90.0), (185.0, 90.0))
     for theta, want in cases:
       with self.subTest(theta=theta):
         q, _ = sync_door.joints_from_poses(_msg(math.radians(-theta), 0.0))
@@ -151,7 +151,7 @@ class DoorSyncTest(absltest.TestCase):
     sync.step(gazebo)
     # The tree's update_world sets the angle it planned for; the door slipped
     # and Gazebo still shows it closed.
-    world.positions[0] = door.theta_to_q(135.0)
+    world.positions[0] = door.theta_to_q(85.0)
     self.assertTrue(sync.step(gazebo))
     self.assertAlmostEqual(world.positions[0], door.Q_UPPER)
 

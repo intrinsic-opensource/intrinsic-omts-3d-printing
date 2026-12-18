@@ -77,7 +77,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     type=float,
     default=None,
     help=(
-      "With --action=set: the door angle in degrees (0 closed, 180 open),"
+      "With --action=set: the door angle in degrees (0 closed, 90 open),"
       " instead of --angle. Also prints the belief marker frames against"
       " the door model."
     ),

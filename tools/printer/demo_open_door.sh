@@ -23,7 +23,7 @@
 # towards the printer and never lifts it). sync_door streams Gazebo's door angle into the belief
 # world meanwhile.
 #
-#   tools/printer/demo_open_door.sh [target_deg]     (default 130, in (0, 180])
+#   tools/printer/demo_open_door.sh [target_deg]     (default 90, in (0, 90])
 #
 # The arm's reach ends near 145 deg; the tree falls back to shorter arcs (115,
 # 90, 60 deg) when the target cannot be planned. Needs the gz CLI and kubectl.
@@ -44,13 +44,13 @@
 # Gazebo and how far the printer base moved.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-TARGET=${1:-130}
+TARGET=${1:-90}
 TOL_DEG=${TOL_DEG:-2}
 # Checked before the slow deploy.
 if ! awk -v t="$TARGET" -v d="$TOL_DEG" 'BEGIN {
-    ok = t ~ /^[0-9]+(\.[0-9]+)?$/ && t > 0 && t <= 180
+    ok = t ~ /^[0-9]+(\.[0-9]+)?$/ && t > 0 && t <= 90
     exit !(ok && d ~ /^[0-9]+(\.[0-9]+)?$/ && d <= 20) }'; then
-  echo "target_deg must be a number in (0, 180] and TOL_DEG in [0, 20];" \
+  echo "target_deg must be a number in (0, 90] and TOL_DEG in [0, 20];" \
     "got '$TARGET', '$TOL_DEG'." >&2
   exit 2
 fi

@@ -145,11 +145,11 @@ door:
   grip_frame_name: "handle_grip"
   # The tool points from the root origin (the robot's base) at the grip point.
   radial_origin_object_name: "root"
-  # The SDF door joint: q = 3.14159 closed (its upper limit), 0 fully open.
+  # The SDF door joint: q = 1.5708 closed (its upper limit), 0 open 90 deg.
   # The tree writes it after the swing, so later planning sees the open door;
   # crank_pivot (the bar's turn) is left as it is.
   hinge_joint_name: "door_hinge"
-  hinge_closed_q: 3.14159
+  hinge_closed_q: 1.5708
   # The wrist camera sees the marker from here (rad). The marker is on the
   # handle's plate (design G; src/core/door.py MARKERS): from this pose it is
   # 0.40 m away at about 20 deg incidence (13.6..28 deg with the printer
@@ -185,10 +185,11 @@ door:
   marker_size_m: 0.074
   markers:
     - id: 1
-      position: [-0.10295, 0.2457, 0.47969]
+      position: [-0.10295, 0.2457, 0.476]
       quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
-  # 130 deg: the handle's clearance at the open door (5 mm to the collision
-  # boxes, 10 mm in its CAD).
+  # 90 deg: the door's stop (the hinge's upper limit since the door was
+  # measured, 2026-12-18; it was 130 deg, the handle's clearance at the open
+  # door, before).
   # The arm only ever PULLS the bar to open the door, never pushes it towards
   # the printer and never lifts it (src/core/door.py; keep pitch_deg 0, so
   # the grasp and the back-offs stay level). The arm's reach ends near 145
@@ -197,9 +198,9 @@ door:
   # fallbacks are waypoints. The shorter swings are tried longest first, each
   # only when no longer swing can be planned; a swing that starts and then
   # fails releases the handle and fails the tree instead.
-  target_deg: 130.0
-  fallback_deg: [115.0, 90.0, 60.0]
-  num_waypoints: 52
+  target_deg: 90.0
+  fallback_deg: [60.0]
+  num_waypoints: 36
   # src/core/door.py GRIP_DEPTH_M: the bar sits on the fingers' flat pads.
   grip_depth_m: 0.015
   approach_offset_m: 0.06
