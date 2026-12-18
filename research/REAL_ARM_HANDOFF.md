@@ -583,10 +583,19 @@ Split into sub-steps (2026-12-15), each with its own demo:
   closes the gap too fast); its cube cycle opens the jaws outside the tree.
   Expect the same here.
 
+### Step 7: The cube found by the wrist D415 (in progress)
+
+Plan and log: `research/REAL_ARM_PERCEPTION.md`.
+
+### Step 8: The real arm opens the printer door (planned 2026-12-18)
+
+The door behavior of PR #15 on the real arm and the printer mockup, from the
+model and the marker (8a, 8b) to a full swing and then the part (8f, 8g).
+Plan: `research/REAL_ARM_DOOR.md`.
+
 ### Later, not planned now
 
-* Perception on the real cell: needs the AssetArtifacts deploy fixed and the
-  Orbbec camera mounted.
+* Perception with the Orbbec camera (the D415 is step 7).
 * Force sensing through the `ft` part (`move_to_contact`).
 * The Jetson (ARM64) target.
 
