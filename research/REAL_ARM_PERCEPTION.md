@@ -430,25 +430,25 @@ on the bed.*
 * **The grasp pose sits above the 8 N·m stall rating:** shoulder about -10 N·m
   at the grasp on the low bed (-9 on the high one), inside the RS06's
   11 N·m / 200 s band. Don't linger there.
-* **The printer's collision boxes against its visual mesh** (all 13 base
-  boxes, filled 1 cm cells as a share of the box):
-  * Loose: the internal towers (left 4 %, right 7 %: a post at the back, root
-    x ~760-788, a band at z 340-380, a few thin parts between; the right also
-    a block at x 531-641, z 141-213), the base (9 %, a hollow shell, harmless),
-    the side walls (9-11 %, 20 mm slabs over thinner panels), the top front
-    header (12 %). The rest fit at 18-51 %.
-  * Where the gripper passes (z 180-340), the towers' real inner edge is at
-    y +132 / -131 against box faces at +121 / -126: 5-11 mm conservative. On
-    the real mesh the grasp above clears the left tower by ~13 mm.
-  * Mesh no box covers: the old bed platform; the upper front corners (root x
-    407-443, |y| 154-189, z 371-442); the gantry ends past `col_x_axis_rail`
-    (x 478-579, |y| 153-189, z 385-430); the front skirt by the dial (x
-    382-392, z 20-66); the back interior and outside (x 677-875). The grasp
-    path's nearest is 27 mm (the gripper to (410, 149, 163), low on the
-    front-left frame).
-  * Next: refit the two tower boxes to the parts there (back post, top band,
-    thin inner parts, the right's low block), then measure the real gripper's
-    width across the jaws against its 184 mm collision mesh.
+* **The printer's collision boxes against its visual mesh (2026-12-18).**
+  `frame.obj` has long triangles (26,072 over 20 mm, up to 496 mm), so it must
+  be sampled densely (at most 4 mm apart) before any fit; sampling each
+  triangle on a fixed grid called the towers "4 % full" (the note before this
+  one said so, wrongly) and a refit from it dropped 61 % of the front mid
+  rail. Densely sampled, the left tower's mesh fills its box at 1 cm, so the
+  planner's refusal at y +121 is backed by the mesh. Refits of the boxes to
+  the mesh (split boxes, the side walls as a panel plus frame strips, boxes
+  for the Z shafts and corner posts) were tried and reverted; the detailed
+  model keeps its 13 boxes.
+* **The safe box instead:** `--//models/printer:collision=safe_box` replaces
+  the base link's boxes (all but the front dial's) with the enclosure around
+  a box drawn in RViz: below, above, the two sides and behind, front open.
+  The box (root, mm): x 383..717, y -130..+131, z 100..381
+  (`models/printer/safe_box.json`; `~/omts-tools/rviz_ghost/run_safe_box.sh`
+  edits it, `bazel run //research/tools:safe_box_collision` writes
+  `safe_box_collision.xml` from it). It combines with `bed=mockup`.
+  * Next: measure the real gripper's width across the jaws against its
+    184 mm collision mesh.
 * **After a redeploy:** the ICON pod may stay on the old arm module (sync fails
   with `BeginCycle: rebot: Timeout after 500 ms`, the module log says
   "waiting for ICON"): delete `rs-icon-0`. Restart `rs-flowstate-ros-bridge-0`

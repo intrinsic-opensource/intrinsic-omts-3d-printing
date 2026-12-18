@@ -323,3 +323,8 @@ py_binary(
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
+
+py_binary(
+    name = "safe_box_collision",
+    srcs = ["safe_box_collision.py"],
+)

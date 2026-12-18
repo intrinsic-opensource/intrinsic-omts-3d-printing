@@ -128,9 +128,52 @@ alias(
     }),
 )
 
+# The base link's collision. detailed: the boxes in 3d_printer.sdf, fitted to
+# the Core One's mesh. safe_box: the enclosure around a safe box drawn in RViz
+# (safe_box.json, ~/omts-tools/rviz_ghost/safe_box_editor.py), as the five
+# boxes in safe_box_collision.xml (research/tools:safe_box_collision writes
+# it), front open; the front dial's boxes stay. Applied after :bed.
+string_flag(
+    name = "collision",
+    build_setting_default = "detailed",
+    values = [
+        "detailed",
+        "safe_box",
+    ],
+)
+
+config_setting(
+    name = "collision_safe_box",
+    flag_values = {":collision": "safe_box"},
+)
+
+genrule(
+    name = "printer_safe_box_sdf",
+    srcs = [
+        ":printer_base_sdf",
+        "safe_box_collision.xml",
+        "replace_base_collisions.awk",
+    ],
+    outs = ["3d_printer_safe_box.sdf"],
+    cmd = " ".join([
+        "awk -v snippet=$(execpath safe_box_collision.xml)",
+        "-f $(execpath replace_base_collisions.awk)",
+        "$(execpath :printer_base_sdf) > $@",
+        "&& test $$(grep -c 'col_safe_' $@) -ge 1",
+    ]),
+)
+
+alias(
+    name = "printer_collision_sdf",
+    actual = select({
+        ":collision_safe_box": ":3d_printer_safe_box.sdf",
+        "//conditions:default": ":printer_base_sdf",
+    }),
+)
+
 genrule(
     name = "printer_passive_sdf",
-    srcs = [":printer_base_sdf"],
+    srcs = [":printer_collision_sdf"],
     outs = ["3d_printer_passive.sdf"],
     cmd = "sed 's|</model>|<plugin filename=\"gz-sim-joint-state-publisher-system\" name=\"gz::sim::systems::JointStatePublisher\"><joint_name>door_hinge</joint_name></plugin></model>|' $< > $@",
 )
@@ -139,7 +182,7 @@ sdf_scene_object(
     name = "printer_scene_object",
     src = select({
         ":hinge_passive": ":3d_printer_passive.sdf",
-        "//conditions:default": ":printer_base_sdf",
+        "//conditions:default": ":printer_collision_sdf",
     }),
     sdf_assets = [
         "frame.obj",
