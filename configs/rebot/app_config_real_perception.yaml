@@ -82,6 +82,11 @@ grasp:
   # against the printer's collision boxes), with the arm already at the
   # pre-grasp.
   preplan: true
+  # A failure from the pre-grasp to the lift (a move, or the hold check)
+  # opens the jaws, backs off along the approach, goes to the view and fails
+  # the pick (step 4). In 7e this was done by hand, and home straight from the
+  # bed failed to plan.
+  back_out_on_failure: true
 
 cycle:
   workpiece_id: "test_cuboid_40x40x40"

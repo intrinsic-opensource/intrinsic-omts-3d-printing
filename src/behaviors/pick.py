@@ -18,6 +18,7 @@ from intrinsic.solutions import behavior_tree as bt
 
 from src.behaviors.motions import (
   create_move_to_frame_task,
+  create_relative_retract_task,
   create_seated_approach_tasks,
 )
 from src.core.config import AppConfig
@@ -27,6 +28,66 @@ from src.hardware.gripper import GripperInterface
 from src.hardware.machine import CncMachineInterface
 from src.hardware.robot import Robot
 from src.hardware.vision import VisionInterface
+
+
+def _build_back_out(
+  robot: Robot,
+  gripper: GripperInterface,
+  config: AppConfig,
+  workpiece_object_name: str,
+  collision_pairs: list[tuple[str, str]],
+) -> bt.Node:
+  """After a failure anywhere from the pre-grasp to the lift: release, back
+  off, go to the view, and fail the pick (step 4 of
+  research/REAL_ARM_CLUSTER_PICK.md).
+
+  The arm can be anywhere from the view to the grasp, so the back-off is along
+  the tool's -Z, the way it came in, by the approach distance, rather than to
+  a frame. The view, not home: in step 7e home from the bed failed to plan,
+  and home from the view ran.
+  """
+  view = config.frames.view_frame
+  parent = config.frames.parent_object
+  return bt.Sequence(
+    name="Back Out to the View",
+    children=[
+      gripper.build_open_task(name="Back Out: Open Gripper"),
+      # The part may have been attached before the failure (the lift).
+      bt.Fallback(
+        name=f"Back Out: Detach {workpiece_object_name} (best effort)",
+        children=[
+          robot.build_detach_object_task(
+            object_name=workpiece_object_name,
+            name=f"Back Out: Detach {workpiece_object_name}",
+          ),
+          bt.Sequence(name="Back Out: Nothing Attached", children=[]),
+        ],
+      ),
+      create_relative_retract_task(
+        robot,
+        config.cycle.approach_offset_z,
+        excluded_collision_pairs=collision_pairs,
+        task_name=(
+          "Back Out: Linear Retract"
+          f" ({config.cycle.approach_offset_z * 100:.1f} cm, -Z Tool)"
+        ),
+      ),
+      create_move_to_frame_task(
+        robot=robot,
+        frame_name=view,
+        parent_object=parent,
+        motion_type="ANY",
+        task_name=f"Back Out: Move to View ({parent}/{view})",
+      ),
+      bt.Fail(
+        failure_message=(
+          "The pick failed between the pre-grasp and the lift; the arm backed "
+          "out to the view with the jaws open"
+        ),
+        name="Pick Failed",
+      ),
+    ],
+  )
 
 
 def build_pick_from_infeed_subtree(
@@ -94,11 +155,12 @@ def build_pick_from_infeed_subtree(
   is_localized_infeed = is_perception_infeed or (
     infeed_strategy.mode == InfeedMode.KNOWN_POSE
   )
-  if config.grasp.preplan and config.robot.force_sensing:
-    raise ValueError(
-      "grasp.preplan needs robot.force_sensing: false; a compliant touchdown "
-      "(move_to_contact) cannot be preplanned."
-    )
+  for name in ("preplan", "back_out_on_failure"):
+    if getattr(config.grasp, name) and config.robot.force_sensing:
+      raise ValueError(
+        f"grasp.{name} needs robot.force_sensing: false; it does not handle "
+        "a compliant touchdown (move_to_contact)."
+      )
   if grasp_planner is not None and not is_localized_infeed:
     raise ValueError(
       f"Grasp planning requires infeed mode "
@@ -236,20 +298,37 @@ def build_pick_from_infeed_subtree(
       )
     )
 
-  tasks.extend(
-    [
-      pregrasp_task,
-      *approach_tasks,
-      gripper.build_close_task(name="Close Gripper (Grasp Part)"),
-    ]
-  )
+  arm_in = [
+    pregrasp_task,
+    *approach_tasks,
+    gripper.build_close_task(name="Close Gripper (Grasp Part)"),
+  ]
   # The jaws stopped on the part, not on nothing (step 3 of
   # research/REAL_ARM_CLUSTER_PICK.md); only grippers that can tell.
   check_hold = gripper.build_check_hold_task(
     name="Check the Gripper Holds the Part"
   )
   if check_hold is not None:
-    tasks.append(check_hold)
-  tasks.extend([attach_task, retract_task])
+    arm_in.append(check_hold)
+  arm_in.extend([attach_task, retract_task])
+
+  if config.grasp.back_out_on_failure:
+    tasks.append(
+      bt.Fallback(
+        name="Pick, or Back Out to the View",
+        children=[
+          bt.Sequence(name="Pick the Part", children=arm_in),
+          _build_back_out(
+            robot,
+            gripper,
+            config,
+            workpiece_object_name,
+            post_attach_collision_pairs,
+          ),
+        ],
+      )
+    )
+  else:
+    tasks.extend(arm_in)
 
   return bt.Sequence(name="1. Infeed Pick Subtree", children=tasks)

@@ -760,14 +760,39 @@ class BehaviorsTest(absltest.TestCase):
       pick.index("Perception & Dynamic Grasp Frame Update Pipeline"),
       pick.index("Open Gripper"),
     )
-    # The whole pick is planned with the jaws open, before the arm moves on.
+    # The whole pick is planned with the jaws open, before the arm moves on;
+    # then the arm goes in, and backs out to the view if anything fails.
     self.assertEqual(
-      pick[pick.index("Open Gripper") + 1 :][:2],
+      pick[pick.index("Open Gripper") + 1 :],
       [
         "Plan the Pick (Pre-Grasp, Approach, Lift)",
-        "Move to Dynamic Pre-Grasp (root/pre_grasp)",
+        "Pick, or Back Out to the View",
       ],
     )
+    picked, back_out = [t.node for t in cycle.children[0].children[-1].tries]
+    self.assertEqual(
+      [child.name for child in picked.children][0],
+      "Move to Dynamic Pre-Grasp (root/pre_grasp)",
+    )
+    self.assertEqual(
+      [child.name for child in back_out.children],
+      [
+        "Back Out: Open Gripper",
+        f"Back Out: Detach {cube} (best effort)",
+        "Back Out: Linear Retract (6.0 cm, -Z Tool)",
+        "Back Out: Move to View (root/view)",
+        "Pick Failed",
+      ],
+    )
+    self.assertIsInstance(back_out.children[-1], bt.Fail)
+    # The back-off may touch the cube, and the cube the printer.
+    retract = next(
+      call.kwargs
+      for call in self.robot.build_move_relative_cartesian_task.call_args_list
+      if call.kwargs["name"].startswith("Back Out")
+    )
+    self.assertIn(("gripper", cube), retract["excluded_collision_pairs"])
+    self.assertEqual(retract["translation"], (0.0, 0.0, -0.06))
     # The hold is checked after the close, before the cube is attached.
     self.gripper.build_check_hold_task.assert_called()
     (planned,) = self.robot.build_preplan_task.call_args.args
@@ -809,7 +834,8 @@ class BehaviorsTest(absltest.TestCase):
       ),
       config=config,
     )
-    names = [child.name for child in pick.children]
+    picked = pick.children[-1].tries[0].node
+    names = [child.name for child in picked.children]
     close = names.index("Close Gripper (Grasp Part)")
     self.assertEqual(
       names[close : close + 3],
@@ -825,7 +851,7 @@ class BehaviorsTest(absltest.TestCase):
     forced = dataclasses.replace(
       config, robot=dataclasses.replace(config.robot, force_sensing=True)
     )
-    with self.assertRaisesRegex(ValueError, "force_sensing"):
+    with self.assertRaisesRegex(ValueError, "grasp.preplan needs"):
       build_pick_from_infeed_subtree(
         robot=self.robot,
         gripper=self.gripper,
@@ -843,6 +869,20 @@ class BehaviorsTest(absltest.TestCase):
       "configs/rebot/app_config_real.yaml",
     ):
       self.assertFalse(load_app_config(path).grasp.preplan, path)
+      self.assertFalse(load_app_config(path).grasp.back_out_on_failure, path)
+    without_preplan = dataclasses.replace(
+      forced, grasp=dataclasses.replace(forced.grasp, preplan=False)
+    )
+    with self.assertRaisesRegex(ValueError, "back_out_on_failure needs"):
+      build_pick_from_infeed_subtree(
+        robot=self.robot,
+        gripper=self.gripper,
+        vision=self.vision,
+        infeed_strategy=PerceptionInfeedStrategy(
+          config=config.vision, view_frame_name="view"
+        ),
+        config=without_preplan,
+      )
 
   def test_rebot_cell_releases_on_the_outfeed_line(self):
     """With an outfeed, a cycle is a pick and a release at the first spot."""

@@ -489,6 +489,11 @@ class GraspConfig:
         moves, so a grasp that cannot be planned fails at `view` rather than
         partway in. Needs `robot.force_sensing: false` (a compliant touchdown
         cannot be preplanned).
+      back_out_on_failure: When any step from the move to the pre-grasp to
+        the lift fails, open the jaws, back off along the tool's -Z by
+        `cycle.approach_offset_z`, move to `frames.view_frame`, and fail the
+        pick, instead of leaving the arm where it stopped. Needs
+        `robot.force_sensing: false`.
   """
 
   planner: str = GraspPlannerType.CUBOID_CENTER.value
@@ -503,12 +508,14 @@ class GraspConfig:
   moveit_timeout_ms: float = 15000.0
   moveit_settle_seconds: float = 0.3
   preplan: bool = False
+  back_out_on_failure: bool = False
 
   def __post_init__(self) -> None:
-    if not isinstance(self.preplan, bool):
-      raise ValueError(
-        f"grasp.preplan must be true or false, got {self.preplan!r}."
-      )
+    for name in ("preplan", "back_out_on_failure"):
+      if not isinstance(getattr(self, name), bool):
+        raise ValueError(
+          f"grasp.{name} must be true or false, got {getattr(self, name)!r}."
+        )
     valid = sorted(member.value for member in GraspPlannerType)
     if self.planner not in valid:
       raise ValueError(

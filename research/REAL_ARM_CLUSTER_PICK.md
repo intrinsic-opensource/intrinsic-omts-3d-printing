@@ -251,6 +251,32 @@ Clearing faults, enabling and the E-stop stay with a person, by design.
 correctly without the host tool. The jaws blocked partway (a second object
 beside the cube): the arm backs out through `view` to home.
 
+*Way out done in code (2026-12-21), not run:* `grasp.back_out_on_failure`
+wraps everything from the move to the pre-grasp to the lift (including the
+hold check) in a `Fallback`. If any of it fails, the arm:
+
+1. opens the jaws;
+2. detaches the part, best effort, since it may have been attached;
+3. backs off LINEAR along the tool's −Z by `approach_offset_z`, with the
+   gripper and the printer excluded against the part;
+4. moves to `view`;
+5. fails the pick (`bt.Fail`), so the cycle doesn't count as done.
+
+Two changes from the plan:
+
+* **The back-off is along the tool axis, not to `pre_grasp`.** The failure
+  can come anywhere from `view` to the grasp, and the way the tool came in is
+  the one direction that's safe from all of them.
+* **It ends at `view`, not `home`.** In 7e, home from the bed failed to plan
+  and home from `view` worked, and `view` is where the next run starts. The
+  cycle's own end (the release at A) is unchanged.
+
+A failure of the back-out itself (say, the back-off refused) leaves the arm
+where it stopped and fails the tree; then a person steps in. The pre-plan
+(step 2) runs before the `Fallback`, so a refused plan fails at `view` without
+backing out. Needs `robot.force_sensing: false`; on only in the real
+perception config.
+
 ### Step 5: Perception that doesn't hang the cycle
 
 * A timeout on the estimate, so a hung request fails into the `Retry`. Use the
