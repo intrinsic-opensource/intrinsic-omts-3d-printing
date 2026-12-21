@@ -49,7 +49,9 @@ def build_pick_from_infeed_subtree(
      is provided, update the cuboid-center `pre_grasp`/`grasp` frames too).
   3. If `grasp_planner` is provided, run it to plan the grasp on the localized
      workpiece and publish `pre_grasp`/`grasp` from the planned poses.
-  4. Open gripper fingers.
+  4. Open gripper fingers. With `config.grasp.preplan`, plan steps 5 to 8
+     (`ai.intrinsic.preplan_motion`, moving nothing) so the pick fails here,
+     at the view, if any of its moves cannot be planned.
   5. Move tool to dynamic `pre_grasp` frame (`ANY`).
   6. Approach `grasp` standoff (`LINEAR`), perform compliant touchdown along
      tool +Z (`config.pick_touchdown`), and execute relative linear retract
@@ -73,9 +75,10 @@ def build_pick_from_infeed_subtree(
       Behavior tree sequence executing the infeed pick pipeline.
 
   Raises:
-      ValueError: If a grasp planner is supplied without perception infeed. A
-        planner localizes the grasp *on* a workpiece whose pose is already
-        known, so it cannot substitute for locating the part.
+      ValueError: If a grasp planner is supplied without perception infeed
+        (a planner localizes the grasp *on* a workpiece whose pose is
+        already known, so it cannot substitute for locating the part), or
+        `grasp.preplan` is set with force sensing.
   """
   parent_object = config.frames.parent_object
   view_frame_name = config.frames.view_frame
@@ -90,6 +93,11 @@ def build_pick_from_infeed_subtree(
   is_localized_infeed = is_perception_infeed or (
     infeed_strategy.mode == InfeedMode.KNOWN_POSE
   )
+  if config.grasp.preplan and config.robot.force_sensing:
+    raise ValueError(
+      "grasp.preplan needs robot.force_sensing: false; a compliant touchdown "
+      "(move_to_contact) cannot be preplanned."
+    )
   if grasp_planner is not None and not is_localized_infeed:
     raise ValueError(
       f"Grasp planning requires infeed mode "
@@ -182,49 +190,58 @@ def build_pick_from_infeed_subtree(
     approach_collision_pairs.append((support, workpiece_object_name))
     post_attach_collision_pairs.append((support, workpiece_object_name))
 
-  tasks.append(
-    create_move_to_frame_task(
-      robot=robot,
-      frame_name=pregrasp_frame_name,
-      parent_object=parent_object,
-      motion_type="ANY",
-      excluded_collision_pairs=approach_collision_pairs,
-      task_name=(
-        f"Move to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
-      ),
-    )
+  pregrasp_task = create_move_to_frame_task(
+    robot=robot,
+    frame_name=pregrasp_frame_name,
+    parent_object=parent_object,
+    motion_type="ANY",
+    excluded_collision_pairs=approach_collision_pairs,
+    task_name=(
+      f"Move to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
+    ),
+  )
+  approach_tasks = create_seated_approach_tasks(
+    robot=robot,
+    frame_name=grasp_frame_name,
+    parent_object=parent_object,
+    touchdown=config.pick_touchdown,
+    config=config,
+    label="Infeed Pick",
+    excluded_collision_pairs=approach_collision_pairs,
+  )
+  attach_task = robot.build_attach_object_task(
+    object_name=workpiece_object_name,
+    name=f"Attach {workpiece_object_name} to Gripper",
+  )
+  retract_task = create_move_to_frame_task(
+    robot=robot,
+    frame_name=pregrasp_frame_name,
+    parent_object=parent_object,
+    motion_type="LINEAR",
+    excluded_collision_pairs=post_attach_collision_pairs,
+    task_name=(
+      f"Retract to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
+    ),
   )
 
-  tasks.extend(
-    create_seated_approach_tasks(
-      robot=robot,
-      frame_name=grasp_frame_name,
-      parent_object=parent_object,
-      touchdown=config.pick_touchdown,
-      config=config,
-      label="Infeed Pick",
-      excluded_collision_pairs=approach_collision_pairs,
+  if config.grasp.preplan:
+    # The whole pick, planned in order with the jaws open, before the arm
+    # leaves the view: a grasp the planner refuses fails here, not with the
+    # arm partway in (research/REAL_ARM_CLUSTER_PICK.md, step 2).
+    tasks.append(
+      robot.build_preplan_task(
+        [pregrasp_task, *approach_tasks, attach_task, retract_task],
+        name="Plan the Pick (Pre-Grasp, Approach, Lift)",
+      )
     )
-  )
 
   tasks.extend(
     [
+      pregrasp_task,
+      *approach_tasks,
       gripper.build_close_task(name="Close Gripper (Grasp Part)"),
-      robot.build_attach_object_task(
-        object_name=workpiece_object_name,
-        name=f"Attach {workpiece_object_name} to Gripper",
-      ),
-      create_move_to_frame_task(
-        robot=robot,
-        frame_name=pregrasp_frame_name,
-        parent_object=parent_object,
-        motion_type="LINEAR",
-        excluded_collision_pairs=post_attach_collision_pairs,
-        task_name=(
-          "Retract to Dynamic Pre-Grasp"
-          f" ({parent_object}/{pregrasp_frame_name})"
-        ),
-      ),
+      attach_task,
+      retract_task,
     ]
   )
 

@@ -459,6 +459,11 @@ class GraspConfig:
       moveit_timeout_ms: Grasp planning timeout in milliseconds.
       moveit_settle_seconds: Dwell before planning, letting the MoveIt planning
         scene catch up with the workpiece pose perception just published.
+      preplan: Plan the whole pick (pre-grasp, approach, attach, lift) with
+        `ai.intrinsic.preplan_motion` once the jaws are open and before the arm
+        moves, so a grasp that cannot be planned fails at `view` rather than
+        partway in. Needs `robot.force_sensing: false` (a compliant touchdown
+        cannot be preplanned).
   """
 
   planner: str = GraspPlannerType.CUBOID_CENTER.value
@@ -472,8 +477,13 @@ class GraspConfig:
   moveit_retract_dist_m: float = 0.05
   moveit_timeout_ms: float = 15000.0
   moveit_settle_seconds: float = 0.3
+  preplan: bool = False
 
   def __post_init__(self) -> None:
+    if not isinstance(self.preplan, bool):
+      raise ValueError(
+        f"grasp.preplan must be true or false, got {self.preplan!r}."
+      )
     valid = sorted(member.value for member in GraspPlannerType)
     if self.planner not in valid:
       raise ValueError(

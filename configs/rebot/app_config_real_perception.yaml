@@ -69,6 +69,11 @@ grasp:
   # near the front rail): the shoulder held 8.8 N.m at the pre-grasp and 10.4
   # at the grasp for the cube 0.535 m from the base's axis.
   approach_tilt_degrees: 55.0
+  # Plan the whole pick before the arm leaves the view, with the jaws open
+  # (step 2). In 7e the planner refused grasps partway in (the LINEAR move in
+  # against the printer's collision boxes), with the arm already at the
+  # pre-grasp.
+  preplan: true
 
 cycle:
   workpiece_id: "test_cuboid_40x40x40"

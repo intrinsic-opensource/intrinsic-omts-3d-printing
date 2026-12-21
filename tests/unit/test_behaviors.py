@@ -120,6 +120,9 @@ class BehaviorsTest(absltest.TestCase):
     self.robot.build_detach_object_task.side_effect = _make_mock_node_builder(
       "Detach Object"
     )
+    self.robot.build_preplan_task.side_effect = _make_mock_node_builder(
+      "Preplan"
+    )
 
     self.gripper = mock.MagicMock(spec=GripperInterface)
     self.gripper.build_open_task.side_effect = _make_mock_node_builder(
@@ -754,6 +757,25 @@ class BehaviorsTest(absltest.TestCase):
       pick.index("Perception & Dynamic Grasp Frame Update Pipeline"),
       pick.index("Open Gripper"),
     )
+    # The whole pick is planned with the jaws open, before the arm moves on.
+    self.assertEqual(
+      pick[pick.index("Open Gripper") + 1 :][:2],
+      [
+        "Plan the Pick (Pre-Grasp, Approach, Lift)",
+        "Move to Dynamic Pre-Grasp (root/pre_grasp)",
+      ],
+    )
+    (planned,) = self.robot.build_preplan_task.call_args.args
+    self.assertEqual(
+      [task.name for task in planned],
+      [
+        "Move to Dynamic Pre-Grasp (root/pre_grasp)",
+        "Infeed Pick: Linear Approach to Standoff (root/grasp)",
+        "Infeed Pick: Linear Seat (root/grasp)",
+        f"Attach {cube} to Gripper",
+        "Retract to Dynamic Pre-Grasp (root/pre_grasp)",
+      ],
+    )
     perception = self.vision.build_perception_and_spawn_task.call_args.kwargs
     self.assertEqual(perception["approach_tilt_degrees"], 55.0)
     self.assertEqual(perception["approach_offset_z"], 0.06)
@@ -767,6 +789,30 @@ class BehaviorsTest(absltest.TestCase):
     )
     self.assertIn(("gripper", cube), pregrasp["excluded_collision_pairs"])
     self.assertIn(("printer", cube), pregrasp["excluded_collision_pairs"])
+
+  def test_preplan_needs_no_force_sensing_and_is_off_by_default(self):
+    config = load_app_config("configs/rebot/app_config_real_perception.yaml")
+    forced = dataclasses.replace(
+      config, robot=dataclasses.replace(config.robot, force_sensing=True)
+    )
+    with self.assertRaisesRegex(ValueError, "force_sensing"):
+      build_pick_from_infeed_subtree(
+        robot=self.robot,
+        gripper=self.gripper,
+        vision=self.vision,
+        infeed_strategy=PerceptionInfeedStrategy(
+          config=config.vision, view_frame_name="view"
+        ),
+        config=forced,
+      )
+    # The other cells keep their pick as it was.
+    self._build_master_tree(num_cycles=1)
+    self.robot.build_preplan_task.assert_not_called()
+    for path in (
+      "configs/rebot/app_config.yaml",
+      "configs/rebot/app_config_real.yaml",
+    ):
+      self.assertFalse(load_app_config(path).grasp.preplan, path)
 
   def test_rebot_cell_releases_on_the_outfeed_line(self):
     """With an outfeed, a cycle is a pick and a release at the first spot."""

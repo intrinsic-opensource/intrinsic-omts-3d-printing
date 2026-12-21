@@ -504,9 +504,9 @@ class Robot:
     return bt.Task(action=skill_action, name=task_name)
 
   def build_preplan_task(
-    self, move_task: bt.Node, name: str | None = None
+    self, move_task: bt.Node | Sequence[bt.Node], name: str | None = None
   ) -> bt.Node:
-    """Builds an `ai.intrinsic.preplan_motion` task for a move_robot task.
+    """Builds an `ai.intrinsic.preplan_motion` task for move_robot tasks.
 
     It plans `move_task`'s motion with the same parameters and moves
     nothing. move_robot itself plans and executes in one call, so its
@@ -518,32 +518,54 @@ class Robot:
     of the preplan (an unreachable planner, a failed world copy) counts as
     "cannot be planned", not only a motion without a plan.
 
+    Given a sequence, it plans the tasks in order, each from where the one
+    before it ends, as they would run: a pick's approach, the attach of the
+    part, and the lift with the part in the gripper. Besides moves, a
+    sequence may hold `attach_object_to_robot` tasks.
+
     Args:
-        move_task: A task built by this adapter's move builders.
+        move_task: A task built by this adapter's move builders, or a
+          sequence of them and of its attach tasks.
         name: Task name.
 
     Raises:
-        ValueError: `move_task` is not a move_robot call with plain
-          parameters (blackboard assignments would be lost).
+        ValueError: A task that is neither a move_robot nor an
+          attach_object_to_robot call with plain parameters (blackboard
+          assignments would be lost).
     """
-    call = move_task.proto.task.call_behavior
-    if call.skill_id != "ai.intrinsic.move_robot" or call.assignments:
-      raise ValueError(
-        "build_preplan_task needs a move_robot task without blackboard "
-        f"assignments, got '{call.skill_id}'."
-      )
+    tasks = [move_task] if isinstance(move_task, bt.Node) else list(move_task)
+    if not tasks:
+      raise ValueError("build_preplan_task needs at least one task.")
     preplan = self._solution.skills.ai.intrinsic.preplan_motion
     skills_ns = preplan.intrinsic_proto.skills
-    # The SBL wrapper's proto class, as in preplan_motion's descriptors.
-    params = skills_ns.MoveRobotParams.wrapped_type()
-    if not call.parameters.Unpack(params):
-      raise ValueError(
-        f"Cannot read move_robot parameters of type {call.parameters.TypeName()}."
-      )
-    action = preplan(
-      skills=[skills_ns.PreplanMotionSkillCall(move_robot=params)]
-    )
-    return bt.Task(action=action, name=name or f"Plan {move_task.name}")
+    # The oneof field of PreplanMotionSkillCall for each skill, and its
+    # parameters' SBL wrapper class, as in preplan_motion's descriptors.
+    fields = {
+      "ai.intrinsic.move_robot": ("move_robot", skills_ns.MoveRobotParams),
+      "ai.intrinsic.attach_object_to_robot": (
+        "attach_object_to_robot",
+        skills_ns.AttachObjectToRobotParams,
+      ),
+    }
+    calls = []
+    for task in tasks:
+      call = task.proto.task.call_behavior
+      if call.skill_id not in fields or call.assignments:
+        raise ValueError(
+          "build_preplan_task needs a move_robot task (or an "
+          "attach_object_to_robot task in a sequence) without blackboard "
+          f"assignments, got '{call.skill_id}' ({task.name})."
+        )
+      field, wrapper = fields[call.skill_id]
+      params = wrapper.wrapped_type()
+      if not call.parameters.Unpack(params):
+        raise ValueError(
+          f"Cannot read {call.skill_id} parameters of type "
+          f"{call.parameters.TypeName()}."
+        )
+      calls.append(skills_ns.PreplanMotionSkillCall(**{field: params}))
+    action = preplan(skills=calls)
+    return bt.Task(action=action, name=name or f"Plan {tasks[0].name}")
 
   def build_move_relative_cartesian_task(
     self,

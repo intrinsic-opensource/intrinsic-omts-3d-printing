@@ -165,6 +165,23 @@ it. The real perception config's values:
 `plan_cuboid_grasp` is a field of its parameter message. That stands in for
 the manifest contract test, which covers only `omts_solution`.
 
+*Pre-plan done in code (2026-12-21), not run:* `grasp.preplan: true` adds one
+`ai.intrinsic.preplan_motion` task right after the jaws open at `view`. It
+plans the whole pick in order: pre-grasp, the LINEAR move in, the seat, the
+attach, and the lift with the cube in the gripper. The planner simulates the
+calls one after another (`PreplanMotionParams.skills`: "the order here is
+important") and accepts `attach_object_to_robot`, so the lift is checked
+with the part held. `Robot.build_preplan_task` now takes a sequence. It runs
+after the open, not before, so the approach is checked with the jaws as wide
+as they will be. It needs `robot.force_sensing: false`, because a
+`move_to_contact` touchdown can't be pre-planned; the pick builder refuses
+the combination. It's off in every other config.
+
+What it doesn't do: a refused pre-plan fails the pick at `view`, and nothing
+yet picks another grasp (a different tilt) or re-estimates. That's for step
+4's way out, or a later Fallback over tilts, as the door tree does over its
+swings.
+
 ### Step 3: Jaws that report what they did
 
 * `ai.omts.open_icon_jaws`: instead of a fixed 0.5 s settle, poll the sensed

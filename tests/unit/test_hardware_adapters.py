@@ -1435,6 +1435,54 @@ class HardwareAdaptersTest(absltest.TestCase):
     robot.build_preplan_task(bt.Task(action=action, name="move"))
     preplan.assert_called_once()
 
+  def test_preplan_plans_a_sequence_in_order_with_its_attach(self):
+    robot, _ = self._door_robot("crank_handle")
+    preplan = robot._solution.skills.ai.intrinsic.preplan_motion
+    skills_ns = preplan.intrinsic_proto.skills
+    skills_ns.MoveRobotParams.wrapped_type = struct_pb2.Struct
+    skills_ns.AttachObjectToRobotParams.wrapped_type = struct_pb2.Struct
+    preplan.return_value = bt.PythonScript(function_body="pass")
+
+    def task(skill_id: str, name: str) -> bt.Task:
+      call = behavior_call_pb2.BehaviorCall(skill_id=skill_id)
+      params = struct_pb2.Struct()
+      params.update({"name": name})
+      call.parameters.Pack(params)
+      action = mock.MagicMock(spec=bt.ActionBase)
+      action.proto = call
+      return bt.Task(action=action, name=name)
+
+    node = robot.build_preplan_task(
+      [
+        task("ai.intrinsic.move_robot", "in"),
+        task("ai.intrinsic.attach_object_to_robot", "attach"),
+        task("ai.intrinsic.move_robot", "lift"),
+      ],
+      name="Plan the pick",
+    )
+    self.assertEqual(node.name, "Plan the pick")
+    calls = skills_ns.PreplanMotionSkillCall.call_args_list
+    self.assertEqual(
+      [
+        (field, params["name"])
+        for call in calls
+        for field, params in call.kwargs.items()
+      ],
+      [
+        ("move_robot", "in"),
+        ("attach_object_to_robot", "attach"),
+        ("move_robot", "lift"),
+      ],
+    )
+    self.assertLen(preplan.call_args.kwargs["skills"], 3)
+    # Anything else in the sequence is refused, naming the task.
+    with self.assertRaisesRegex(
+      ValueError, "'ai.omts.open_icon_jaws' \\(open\\)"
+    ):
+      robot.build_preplan_task([task("ai.omts.open_icon_jaws", "open")])
+    with self.assertRaisesRegex(ValueError, "at least one"):
+      robot.build_preplan_task([])
+
   def test_ur_robot_rotation_cone_and_blended_validation(self):
     mock_solution = mock.MagicMock()
     mock_move_robot = mock.MagicMock()
