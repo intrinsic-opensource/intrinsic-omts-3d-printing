@@ -77,7 +77,11 @@ from intrinsic.executive.proto import behavior_tree_pb2
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments, execution
 
-from src.behaviors.open_door import STOP_POINTS, build_open_door_tree
+from src.behaviors.open_door import (
+  STOP_POINTS,
+  BeliefOpenWidthGripper,
+  build_open_door_tree,
+)
 from src.core.config import AppConfig, DoorConfig, load_app_config
 from src.hardware.gripper import GripperInterface, build_gripper
 from src.hardware.robot import Robot
@@ -202,29 +206,58 @@ def door_config(config: AppConfig, target_deg: float | None) -> DoorConfig:
   return dataclasses.replace(config.door, target_deg=target_deg)
 
 
+# The sim reBot gripper's finger joints (models/rebot_b601_rs_gripper), each
+# at width / 2.
+PINCH_FINGER_JOINTS = ("joint_left", "joint_right")
+
+
 def build_door_gripper(
   solution: Any, config: AppConfig, door_cfg: DoorConfig
 ) -> GripperInterface:
   """The cell's gripper adapter (src/hardware/gripper.build_gripper, as
-  omts_app's), for the handle: the door's close width, and the fingers'
-  contact with the handle's bar excluded when they close on it.
+  omts_app's), for the handle: the door's widths, and the fingers' contact
+  with the handle's bar excluded when they close on it.
+
+  `door.close_width_m` and `door.open_width_m` replace the `icon_jaws`
+  gripper's widths. With the sim's `pinch` gripper, `door.open_width_m` is
+  written to the belief fingers after each open (`BeliefOpenWidthGripper`).
 
   Raises:
       ValueError: `door.close_width_m` is set for a gripper that is not
-        `icon_jaws` (no other adapter closes to a width).
+        `icon_jaws` (no other adapter closes to a width), or
+        `door.open_width_m` for one that is neither `icon_jaws` nor `pinch`.
   """
   gripper_cfg = config.gripper
+  widths: dict[str, float] = {}
   if door_cfg.close_width_m is not None:
     if gripper_cfg.type != "icon_jaws":
       raise ValueError(
         "door.close_width_m needs an 'icon_jaws' gripper, got"
         f" '{gripper_cfg.type}'."
       )
-    gripper_cfg = dataclasses.replace(
-      gripper_cfg, close_width_m=door_cfg.close_width_m
-    )
+    widths["close_width_m"] = door_cfg.close_width_m
+  open_width = door_cfg.open_width_m
+  if open_width is not None:
+    if gripper_cfg.type not in ("icon_jaws", "pinch"):
+      raise ValueError(
+        "door.open_width_m needs an 'icon_jaws' or 'pinch' gripper, got"
+        f" '{gripper_cfg.type}'."
+      )
+    if gripper_cfg.type == "icon_jaws":
+      widths["open_width_m"] = open_width
+  if widths:
+    gripper_cfg = dataclasses.replace(gripper_cfg, **widths)
   handle = f"{door_cfg.printer_object_name}/{door_cfg.handle_entity_name}"
-  return build_gripper(solution, gripper_cfg, excluded_objects=(handle,))
+  gripper = build_gripper(solution, gripper_cfg, excluded_objects=(handle,))
+  if open_width is not None and gripper_cfg.type == "pinch":
+    return BeliefOpenWidthGripper(
+      solution,
+      gripper,
+      object_name=config.robot.tool_object_name,
+      joint_names=PINCH_FINGER_JOINTS,
+      width_m=open_width,
+    )
+  return gripper
 
 
 def build_tree(

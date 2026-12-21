@@ -175,5 +175,10 @@ door:
   # and grip with the module's effort limit; gripper.close_width_m is the
   # part's.
   close_width_m: 0.010
+  # The jaws open 50 mm at the door (gripper.open_width_m, 70 mm, is the
+  # part's): 17 mm a side around the bar, and at 90 deg about 19 mm short of
+  # the stock handle's rail, which the jaws open towards (from about 88 mm
+  # they reach it; REAL_ARM_DOOR.md, Gazebo pass).
+  open_width_m: 0.050
   # The real arm's home, turned left (real_arm/named_configurations).
   home_joint_configuration: "home"

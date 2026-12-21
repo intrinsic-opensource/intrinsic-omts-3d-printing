@@ -455,6 +455,75 @@ def build_set_belief_door_task(
   )
 
 
+class BeliefOpenWidthGripper(GripperInterface):
+  """A gripper whose opens are followed by setting the belief fingers to a
+  narrower width (`door.open_width_m` with the sim's pinch gripper).
+
+  The pinch gripper only grasps or releases: a release opens its fingers to
+  their limit, in Gazebo and in the belief world. At 90 deg a full opening
+  reaches the handle's rail, and every plan after the release starts in
+  collision. This wrapper writes the narrower width into the belief world
+  after each open, so the plans see the fingers as the real jaws would be;
+  Gazebo's fingers still open to their limit (the sim does not model their
+  contact with the rail).
+  """
+
+  def __init__(
+    self,
+    solution: Any,
+    gripper: GripperInterface,
+    *,
+    object_name: str,
+    joint_names: Sequence[str],
+    width_m: float,
+  ) -> None:
+    """Wraps `gripper`.
+
+    Args:
+        solution: Connected SBL solution (its `update_world` skill).
+        gripper: The adapter that opens and closes the fingers.
+        object_name: The gripper's world object.
+        joint_names: Its finger joints, each set to `width_m / 2` (0 closed,
+          as the sim reBot gripper's).
+        width_m: The width between the fingers after an open, meters.
+    """
+    self._solution = solution
+    self._gripper = gripper
+    self._object_name = object_name
+    self._joint_names = tuple(joint_names)
+    self._width_m = width_m
+
+  def build_belief_width_task(self) -> bt.Node:
+    """Sets the belief fingers (only them) to the width."""
+    update = object_world_updates_pb2.ObjectWorldUpdate(
+      update_object_joints=object_world_updates_pb2.UpdateObjectJointsRequest(
+        object=object_world_refs_pb2.ObjectReference(
+          by_name=object_world_refs_pb2.ObjectReferenceByName(
+            object_name=self._object_name
+          )
+        ),
+        joint_names=list(self._joint_names),
+        joint_positions=[self._width_m / 2.0] * len(self._joint_names),
+      )
+    )
+    return bt.Task(
+      action=self._solution.skills.ai.intrinsic.update_world(update=update),
+      name=f"Belief fingers at {self._width_m * 1000:.0f} mm",
+    )
+
+  def build_open_task(self, name: str | None = None) -> bt.Node:
+    """The wrapped open, then the belief fingers at the width."""
+    open_task = self._gripper.build_open_task(name=name)
+    return bt.Sequence(
+      name=open_task.name,
+      children=[open_task, self.build_belief_width_task()],
+    )
+
+  def build_close_task(self, name: str | None = None) -> bt.Node:
+    """The wrapped close."""
+    return self._gripper.build_close_task(name=name)
+
+
 def build_go_home_task(
   robot: Robot, door_cfg: DoorConfig, why: str | None = None
 ) -> list[bt.Node]:

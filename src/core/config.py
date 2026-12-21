@@ -581,6 +581,15 @@ class DoorConfig:
         handle's bar, instead of `gripper.close_width_m` (the part's). Inside
         the bar's thickness, so the jaws stall on it and grip with the
         module's effort limit. None keeps the gripper's own.
+      open_width_m: The width between the fingers at the door: before the
+        approach and at every release of the handle. At 90 deg the jaws open
+        along the door, towards the rail on the stock handle, so a full
+        opening reaches it (research/REAL_ARM_DOOR.md, Gazebo pass).
+        `icon_jaws`: the jaws open to it, instead of `gripper.open_width_m`
+        (the part's). `pinch` (the sim): the gripper still opens to its
+        limit, in Gazebo too, and the tree then sets the belief fingers to
+        it, so only the plans see the narrower jaws. None keeps the
+        gripper's own.
       home_joint_configuration: Named joint configuration of the arm the tree
         ends at, after its last back-off, on success and on every failure
         that releases the handle. None ends where the back-off does.
@@ -611,6 +620,7 @@ class DoorConfig:
   joint_tightness_rad: float = 0.05
   frame_prefix: str = "arc"
   close_width_m: float | None = None
+  open_width_m: float | None = None
   home_joint_configuration: str | None = None
 
   def __post_init__(self) -> None:
@@ -778,6 +788,22 @@ class DoorConfig:
     ):
       raise ValueError(
         f"door.close_width_m must be a finite width >= 0, got {width!r}."
+      )
+    width = self.open_width_m
+    if width is not None and (
+      not _is_number(width) or not 0.0 < width < math.inf
+    ):
+      raise ValueError(
+        f"door.open_width_m must be a finite width > 0, got {width!r}."
+      )
+    if (
+      self.close_width_m is not None
+      and self.open_width_m is not None
+      and not self.close_width_m < self.open_width_m
+    ):
+      raise ValueError(
+        "door.close_width_m must be below door.open_width_m, got "
+        f"{self.close_width_m} and {self.open_width_m}."
       )
     home = self.home_joint_configuration
     if home is not None and (not isinstance(home, str) or not home):

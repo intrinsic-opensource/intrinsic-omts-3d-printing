@@ -889,34 +889,81 @@ class DoorGripperTest(absltest.TestCase):
     self.jaws_config = dataclasses.replace(self.config, gripper=jaws)
     self.solution = mock.MagicMock()
 
-  def test_icon_jaws_close_to_the_door_width_on_the_bar(self):
-    door_cfg = dataclasses.replace(self.config.door, close_width_m=0.010)
+  def test_icon_jaws_take_the_door_widths(self):
+    door_cfg = dataclasses.replace(
+      self.config.door, close_width_m=0.010, open_width_m=0.050
+    )
     gripper = open_door_bt.build_door_gripper(
       self.solution, self.jaws_config, door_cfg
     )
     self.assertIsInstance(gripper, IconJawsGripper)
     self.assertEqual(gripper._close_width, 0.010)
-    self.assertEqual(gripper._open_width, self.jaws_config.gripper.open_width_m)
+    self.assertEqual(gripper._open_width, 0.050)
     self.assertEqual(gripper._excluded_objects, ("printer/crank_handle",))
 
-  def test_without_a_door_width_the_gripper_keeps_its_own(self):
+  def test_without_door_widths_the_gripper_keeps_its_own(self):
+    door_cfg = dataclasses.replace(self.config.door, open_width_m=None)
     gripper = open_door_bt.build_door_gripper(
-      self.solution, self.jaws_config, self.config.door
+      self.solution, self.jaws_config, door_cfg
     )
+    self.assertIsInstance(gripper, IconJawsGripper)
     self.assertEqual(
       gripper._close_width, self.jaws_config.gripper.close_width_m
     )
+    self.assertEqual(gripper._open_width, self.jaws_config.gripper.open_width_m)
 
-  def test_a_door_width_needs_icon_jaws(self):
+  def test_a_door_close_width_needs_icon_jaws(self):
     door_cfg = dataclasses.replace(self.config.door, close_width_m=0.010)
     with self.assertRaisesRegex(ValueError, "icon_jaws"):
       open_door_bt.build_door_gripper(self.solution, self.config, door_cfg)
 
+  def test_a_door_open_width_needs_jaws_or_pinch(self):
+    dio = dataclasses.replace(
+      self.config,
+      gripper=config_lib.GripperConfig(
+        type="dio",
+        dio_open_pin=0,
+        dio_close_pin=1,
+        dio_output_block_name="out",
+      ),
+    )
+    with self.assertRaisesRegex(ValueError, "'icon_jaws' or 'pinch'"):
+      open_door_bt.build_door_gripper(self.solution, dio, self.config.door)
+
   def test_the_sim_cell_gets_its_pinch_gripper(self):
+    door_cfg = dataclasses.replace(self.config.door, open_width_m=None)
+    gripper = open_door_bt.build_door_gripper(
+      self.solution, self.config, door_cfg
+    )
+    self.assertIsInstance(gripper, PinchGripper)
+
+  def test_the_pinch_gripper_opens_then_sets_the_belief_width(self):
     gripper = open_door_bt.build_door_gripper(
       self.solution, self.config, self.config.door
     )
-    self.assertIsInstance(gripper, PinchGripper)
+    self.assertIsInstance(gripper, open_door.BeliefOpenWidthGripper)
+    self.solution.skills.ai.intrinsic.control_pinch_gripper.return_value = (
+      bt.PythonScript(function_body="pass")
+    )
+    self.solution.skills.ai.intrinsic.update_world.return_value = (
+      bt.PythonScript(function_body="pass")
+    )
+    node = gripper.build_open_task(name="Door: release the handle")
+    self.assertIsInstance(node, bt.Sequence)
+    self.assertEqual(node.name, "Door: release the handle")
+    pinch, belief = node.children
+    self.assertEqual(pinch.name, "Door: release the handle")
+    self.assertEqual(belief.name, "Belief fingers at 50 mm")
+    update = self.solution.skills.ai.intrinsic.update_world.call_args.kwargs[
+      "update"
+    ].update_object_joints
+    self.assertEqual(update.object.by_name.object_name, "gripper")
+    self.assertEqual(list(update.joint_names), ["joint_left", "joint_right"])
+    self.assertEqual(list(update.joint_positions), [0.025, 0.025])
+    # A close is the pinch gripper's own.
+    self.assertEqual(
+      gripper.build_close_task(name="Door: close").name, "Door: close"
+    )
 
 
 class DoorConfigTest(absltest.TestCase):
@@ -955,6 +1002,8 @@ class DoorConfigTest(absltest.TestCase):
     # name park_left; no close width for the pinch gripper.
     self.assertEqual(cfg.home_joint_configuration, "park_left")
     self.assertIsNone(cfg.close_width_m)
+    # 50 mm at the door, short of the stock handle's rail at 90 deg.
+    self.assertEqual(cfg.open_width_m, 0.050)
 
   def test_real_door_section_differs_from_the_sim_only_where_it_should(self):
     sim = load_app_config(_REBOT_CONFIG).door
@@ -977,6 +1026,7 @@ class DoorConfigTest(absltest.TestCase):
     self.assertEqual(real.fallback_deg, ())
     self.assertEqual(real.close_width_m, 0.010)
     self.assertEqual(real.home_joint_configuration, "home")
+    self.assertEqual(real.open_width_m, sim.open_width_m)
 
   def test_cells_without_a_door_section_have_none(self):
     for cell in ("omts", "lab_bb_01"):
@@ -1054,6 +1104,10 @@ class DoorConfigTest(absltest.TestCase):
       {"close_width_m": -0.001},
       {"close_width_m": math.inf},
       {"close_width_m": "0.01"},
+      {"open_width_m": 0.0},
+      {"open_width_m": math.inf},
+      {"open_width_m": "0.05"},
+      {"close_width_m": 0.050, "open_width_m": 0.050},
       {"home_joint_configuration": ""},
       {"home_joint_configuration": 3},
       {"num_waypoints": 0},
@@ -1114,6 +1168,7 @@ class DoorConfigTest(absltest.TestCase):
           dataclasses.replace(cfg, **changes)
     # The door's own close width and home are optional.
     dataclasses.replace(cfg, close_width_m=0.010, home_joint_configuration="h")
+    dataclasses.replace(cfg, open_width_m=None)
     self.assertIsNone(cfg.close_width_m)
     self.assertIsNone(cfg.home_joint_configuration)
     # Without detection, no marker is needed.
@@ -1245,9 +1300,11 @@ class OpenDoorRunnerTest(absltest.TestCase):
     self.solution.executive.run.assert_not_called()
     self.assertEqual(tree.name, "Open the printer door")
     ids = _skill_ids(tree.root)
-    # The gripper opens before the first move.
+    # The gripper opens before the first move, and the belief fingers are
+    # set to the door's open width.
     self.assertEqual(ids[0], "ai.intrinsic.control_pinch_gripper")
-    self.assertEqual(ids[1], "ai.intrinsic.move_robot")
+    self.assertEqual(ids[1], "ai.intrinsic.update_world")
+    self.assertEqual(ids[2], "ai.intrinsic.move_robot")
     self.assertEqual(
       set(ids),
       {

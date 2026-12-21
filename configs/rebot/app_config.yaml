@@ -215,6 +215,12 @@ door:
   pitch_deg: 0.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
+  # The fingers open 50 mm at the door, 17 mm a side around the 16 mm bar. At
+  # 90 deg the jaws open along the door, towards the stock handle's rail: from
+  # about 88 mm they reach it (REAL_ARM_DOOR.md, Gazebo pass). The sim's pinch
+  # gripper still opens fully (~102 mm), in Gazebo too; the tree then sets
+  # the belief fingers to this width, so only the plans see it.
+  open_width_m: 0.050
   # Where the tree ends, opened or not (after releasing the bar, and before
   # failing). park_left is the real arm's `home` (joint1 -1.5708), which the
   # real_cell layout also names `home`; the sim's own `home` (every joint 0)
