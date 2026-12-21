@@ -365,10 +365,23 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertEqual(kwargs["approach_offset_m"], 0.06)
     self.assertEqual(kwargs["frame_prefix"], "door_arc")
     orientation_cls = arc_skill.omts.motion.ToolOrientation
+    # The grip's turn on the bar capped, so the gripper ends square to the
+    # door (its body clear of the stock handle's rail).
+    orientation_cls.assert_called_once_with(
+      mode=orientation_cls.Mode.RADIAL,
+      azimuth_deg=0.0,
+      pitch_deg=0.0,
+      max_grip_turn_deg=162.0,
+    )
+    self.assertIs(kwargs["orientation"], orientation_cls.return_value)
+
+  def test_without_a_cap_the_orientation_has_none(self):
+    self.door_cfg = dataclasses.replace(self.door_cfg, max_grip_turn_deg=None)
+    self._build()
+    orientation_cls = self.solution.skills.ai.omts.generate_arc_frames.omts.motion.ToolOrientation
     orientation_cls.assert_called_once_with(
       mode=orientation_cls.Mode.RADIAL, azimuth_deg=0.0, pitch_deg=0.0
     )
-    self.assertIs(kwargs["orientation"], orientation_cls.return_value)
 
   def test_grasp_approaches_the_generated_frames(self):
     self._build()
@@ -1004,6 +1017,8 @@ class DoorConfigTest(absltest.TestCase):
     self.assertIsNone(cfg.close_width_m)
     # 50 mm at the door, short of the stock handle's rail at 90 deg.
     self.assertEqual(cfg.open_width_m, 0.050)
+    # Square to the door at 90 deg (the grasp is 17.7 deg off square).
+    self.assertEqual(cfg.max_grip_turn_deg, 162.0)
 
   def test_real_door_section_differs_from_the_sim_only_where_it_should(self):
     sim = load_app_config(_REBOT_CONFIG).door
@@ -1104,6 +1119,10 @@ class DoorConfigTest(absltest.TestCase):
       {"close_width_m": -0.001},
       {"close_width_m": math.inf},
       {"close_width_m": "0.01"},
+      {"max_grip_turn_deg": 0.0},
+      {"max_grip_turn_deg": math.inf},
+      {"max_grip_turn_deg": "162"},
+      {"orientation_mode": "FIXED_AZIMUTH"},  # with the cap
       {"open_width_m": 0.0},
       {"open_width_m": math.inf},
       {"open_width_m": "0.05"},
@@ -1641,6 +1660,8 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertEqual(params.total_angle_deg, -90.0)
     self.assertEqual(params.num_waypoints, 36)
     self.assertEqual(params.orientation.mode, 0)  # RADIAL
+    self.assertTrue(params.orientation.HasField("max_grip_turn_deg"))
+    self.assertEqual(params.orientation.max_grip_turn_deg, 162.0)
     self.assertEqual(params.frame_prefix, "door_arc")
 
   def test_swings_and_belief_door_updates(self):

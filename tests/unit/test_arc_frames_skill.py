@@ -205,6 +205,9 @@ class _SkillTestBase(absltest.TestCase):
       approach_offset_m=params.approach_offset_m,
       radial_origin=np.array(origin),
       prefix=params.frame_prefix or "arc",
+      max_grip_turn_deg=(
+        o.max_grip_turn_deg if o.HasField("max_grip_turn_deg") else None
+      ),
     )
 
   def assert_frames_written(self, params, origin=(0.0, 0.0, 0.0)):
@@ -318,6 +321,30 @@ class ArcFramesSkillTest(_SkillTestBase):
       math.atan2(z[1], z[0]), math.atan2(0.3, 0.5), places=9
     )
 
+  def test_radial_with_a_grip_turn_cap(self):
+    # The grip turns 100 deg on the part over the swing (the tool's azimuth
+    # from 21.8 to 32 deg while the radius turns -90); capped at 60, the last
+    # frames turn with the part.
+    params = self.params(orientation=pb.ToolOrientation(max_grip_turn_deg=60.0))
+    self.execute(params)
+    self.assert_frames_written(params)
+    uncapped = arc_math.arc_frames(
+      self.stub.frames[("printer", "hinge")],
+      self.stub.frames[("printer", "grip")][:3, 3],
+      -90.0,
+      9,
+      grip_depth_m=0.015,
+      approach_offset_m=0.06,
+    )
+    z = self.stub.frames[("root", "arc_wp_08")][:3, 2]
+    self.assertFalse(np.allclose(z, uncapped[-2].root_t_tool[:3, 2]))
+    # Its azimuth relative to the radius (90 deg at the end) is the start's
+    # (21.8 - 180) plus the capped turn, 60.
+    start = math.degrees(math.atan2(0.2, 0.5)) - 180.0
+    self.assertAlmostEqual(
+      math.degrees(math.atan2(z[1], z[0])) - 90.0, start + 60.0, places=6
+    )
+
   def test_fixed_azimuth_with_pitch(self):
     orientation = pb.ToolOrientation(
       mode=pb.ToolOrientation.FIXED_AZIMUTH, azimuth_deg=-30.0, pitch_deg=10.0
@@ -391,6 +418,14 @@ class ArcFramesSkillErrorTest(_SkillTestBase):
       {"orientation": pb.ToolOrientation(pitch_deg=90.0)},
       {"orientation": pb.ToolOrientation(pitch_deg=-95.0)},
       {"orientation": pb.ToolOrientation(mode=7)},
+      {"orientation": pb.ToolOrientation(max_grip_turn_deg=0.0)},
+      {"orientation": pb.ToolOrientation(max_grip_turn_deg=-5.0)},
+      {"orientation": pb.ToolOrientation(max_grip_turn_deg=math.nan)},
+      {
+        "orientation": pb.ToolOrientation(
+          mode=pb.ToolOrientation.FIXED_AZIMUTH, max_grip_turn_deg=30.0
+        )
+      },
       {"frame_prefix": "1arc"},
       {"frame_prefix": "door arc"},
       {"frame_prefix": "door.arc"},

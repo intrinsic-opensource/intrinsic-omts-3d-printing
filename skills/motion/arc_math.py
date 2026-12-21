@@ -29,7 +29,8 @@ with the pivot and has no roll about the approach axis (the tool's y axis stays
 horizontal). Relative to the swinging part the grip therefore turns through the
 swing (by -total in FIXED_AZIMUTH; in RADIAL, by the azimuth change minus the
 total), so the grip must be free to turn on the part, like a free-spinning bar,
-knob or crank. A rigid handle cannot be held through the swing.
+knob or crank. A rigid handle cannot be held through the swing. In RADIAL,
+max_grip_turn_deg caps that turn: past it the tool turns with the part.
 """
 
 import dataclasses
@@ -170,6 +171,46 @@ def tool_pose(
   return m
 
 
+def _wrap_deg(angle: float) -> float:
+  """The angle wrapped into [-180, 180)."""
+  return (angle + 180.0) % 360.0 - 180.0
+
+
+def capped_grip_turn(
+  tool_azimuths: list[float],
+  radius_azimuths: list[float],
+  max_grip_turn_deg: float,
+) -> list[float]:
+  """RADIAL with a cap: the tool azimuths (degrees) along the arc, the grip's
+  turn on the part kept within +-max_grip_turn_deg.
+
+  The turn at frame i is the tool's azimuth change since frame 0 minus the
+  part's (its radius at the grip), each step wrapped into [-180, 180) and
+  summed, so the turn is followed through the frames rather than wrapped.
+  Past the cap the tool keeps the capped azimuth relative to the radius: it
+  turns with the part.
+  """
+  out = [tool_azimuths[0]]
+  turn = 0.0
+  for i in range(1, len(tool_azimuths)):
+    turn += _wrap_deg(
+      (tool_azimuths[i] - tool_azimuths[i - 1])
+      - (radius_azimuths[i] - radius_azimuths[i - 1])
+    )
+    capped = max(-max_grip_turn_deg, min(max_grip_turn_deg, turn))
+    if capped == turn:
+      out.append(tool_azimuths[i])
+    else:
+      # The tool's azimuth relative to the radius, as at the start plus the
+      # capped turn.
+      out.append(
+        _wrap_deg(
+          radius_azimuths[i] + (tool_azimuths[0] - radius_azimuths[0]) + capped
+        )
+      )
+  return out
+
+
 def waypoint_angles(total_angle_deg: float, num_waypoints: int) -> list[float]:
   """Waypoint i (0-based) is at total * (i + 1) / N."""
   n = num_waypoints
@@ -198,16 +239,20 @@ def arc_frames(
   approach_offset_m: float = 0.0,
   radial_origin: np.ndarray | None = None,
   prefix: str = "arc",
+  max_grip_turn_deg: float | None = None,
 ) -> list[ArcFrame]:
   """All frames of the arc, in the order of frame_names().
 
   The tool does not turn with the pivot (see the module docstring): the grip
-  must be free to turn on the swinging part.
+  must be free to turn on the swinging part. RADIAL only: max_grip_turn_deg
+  (> 0, or None for no cap) caps the grip's turn on the part
+  (capped_grip_turn).
 
   Raises:
     ValueError: num_waypoints is outside 1..MAX_WAYPOINTS, the step
       |total_angle_deg| / num_waypoints exceeds MAX_STEP_DEG, a value or pose
-      is not finite, or the pitch is not in (-90, 90).
+      is not finite, the pitch is not in (-90, 90), or max_grip_turn_deg is
+      set with FIXED_AZIMUTH or is not > 0.
     GripOnAxisError: the grip point lies on the pivot axis.
     UndefinedAzimuthError: RADIAL, and a grip point is straight above or below
       radial_origin, or the tool azimuth changes by more than
@@ -224,6 +269,13 @@ def arc_frames(
   )
   if not all(math.isfinite(v) for v in values):
     raise ValueError("angles and distances must be finite")
+  if max_grip_turn_deg is not None:
+    if mode != Mode.RADIAL:
+      raise ValueError("max_grip_turn_deg is for RADIAL mode only")
+    if not (math.isfinite(max_grip_turn_deg) and max_grip_turn_deg > 0.0):
+      raise ValueError(
+        f"max_grip_turn_deg is {max_grip_turn_deg}; it must be finite and > 0"
+      )
   step = abs(total_angle_deg) / num_waypoints
   if step > MAX_STEP_DEG:
     raise ValueError(
@@ -248,23 +300,25 @@ def arc_frames(
   if arc_radius(root_t_pivot, grip_start) < EPS_M:
     raise GripOnAxisError("the grip point lies on the pivot axis")
 
-  def pose(angle: float, back: float) -> np.ndarray:
-    g = grip_point(root_t_pivot, grip_start, angle)
-    return tool_pose(
-      g, mode, azimuth_deg, pitch_deg, grip_depth_m, back, origin
-    )
-
   angles = (
     [0.0, 0.0]
     + waypoint_angles(total_angle_deg, num_waypoints)
     + [total_angle_deg]
   )
   backs = [approach_offset_m, 0.0] + [0.0] * num_waypoints + [approach_offset_m]
+  azimuths = [azimuth_deg] * len(angles)
   if mode == Mode.RADIAL:
     azimuths = [
       radial_azimuth(grip_point(root_t_pivot, grip_start, a), origin)
       for a in angles
     ]
+    if max_grip_turn_deg is not None:
+      pivot = root_t_pivot[:3, 3]
+      radius_azimuths = [
+        radial_azimuth(grip_point(root_t_pivot, grip_start, a), pivot)
+        for a in angles
+      ]
+      azimuths = capped_grip_turn(azimuths, radius_azimuths, max_grip_turn_deg)
     for i in range(1, len(azimuths)):
       # The % 360 wraps the azimuth difference into -180..180: a grip point
       # passing behind the origin (azimuth crossing +-180) is a small step, not
@@ -278,6 +332,18 @@ def arc_frames(
         )
   names = frame_names(prefix, num_waypoints)
   return [
-    ArcFrame(name=n, angle_deg=a, root_t_tool=pose(a, b))
-    for n, a, b in zip(names, angles, backs, strict=True)
+    ArcFrame(
+      name=n,
+      angle_deg=a,
+      root_t_tool=tool_pose(
+        grip_point(root_t_pivot, grip_start, a),
+        Mode.FIXED_AZIMUTH,
+        az,
+        pitch_deg,
+        grip_depth_m,
+        b,
+        origin,
+      ),
+    )
+    for n, a, b, az in zip(names, angles, backs, azimuths, strict=True)
   ]

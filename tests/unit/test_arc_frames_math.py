@@ -250,6 +250,74 @@ class ArcMathTest(absltest.TestCase):
     with self.assertRaises(ValueError):
       arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, math.nan, 3)
 
+  def test_grip_turn_cap_turns_the_tool_with_the_part(self):
+    # A radial origin 1 km away: the uncapped tool azimuth stays ~0 while the
+    # part's radius turns by the swing angle, so the grip turns by -angle.
+    far = np.array([-1000.0, 0.0, 0.0])
+    grip = np.array([1.0, 0.0, 0.5])
+
+    def azimuths(total, cap):
+      frames = arc_math.arc_frames(
+        np.eye(4), grip, total, 9, radial_origin=far, max_grip_turn_deg=cap
+      )
+      return [
+        math.degrees(math.atan2(f.root_t_tool[1, 2], f.root_t_tool[0, 2]))
+        for f in frames
+      ]
+
+    uncapped = azimuths(90.0, None)
+    self.assertLess(max(abs(a) for a in uncapped), 0.1)
+    # Capped at 30: unchanged up to 30 deg of swing, then the tool turns with
+    # the part (its azimuth is the swing angle minus 30).
+    capped = azimuths(90.0, 30.0)
+    for frame, want in zip(
+      capped,
+      [None, None, None, None, None]
+      + [a - 30.0 for a in (40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 90.0)],
+      strict=True,
+    ):
+      if want is not None:
+        self.assertAlmostEqual(frame, want, places=6)
+    np.testing.assert_allclose(capped[:5], uncapped[:5], atol=1e-9)
+    # The other way round: a cap is the same either way.
+    back = azimuths(-90.0, 30.0)
+    self.assertAlmostEqual(back[-2], -60.0, places=6)
+    # A cap the swing never reaches changes nothing.
+    np.testing.assert_allclose(azimuths(90.0, 120.0), uncapped, atol=1e-9)
+    # Positions are the uncapped ones' grip points: only the azimuth changes.
+    frames = arc_math.arc_frames(
+      np.eye(4), grip, 90.0, 9, radial_origin=far, max_grip_turn_deg=30.0
+    )
+    np.testing.assert_allclose(
+      frames[-2].root_t_tool[:3, 3], [0.0, 1.0, 0.5], atol=ATOL
+    )
+
+  def test_grip_turn_cap_is_followed_through_the_wrap(self):
+    # The tool's azimuth crosses +-180 while the grip keeps turning one way:
+    # the turn is summed step by step, not wrapped.
+    tool = [170.0, 179.0, -172.0, -163.0]
+    radius = [0.0, 0.0, 0.0, 0.0]
+    self.assertEqual(
+      arc_math.capped_grip_turn(tool, radius, 20.0),
+      [170.0, 179.0, -172.0, -170.0],
+    )
+
+  def test_grip_turn_cap_errors(self):
+    for cap in (0.0, -10.0, math.nan, math.inf):
+      with self.subTest(cap=cap), self.assertRaises(ValueError):
+        arc_math.arc_frames(
+          ROOT_T_PIVOT, GRIP_START, 90, 9, max_grip_turn_deg=cap
+        )
+    with self.assertRaisesRegex(ValueError, "RADIAL"):
+      arc_math.arc_frames(
+        ROOT_T_PIVOT,
+        GRIP_START,
+        90,
+        9,
+        mode=arc_math.Mode.FIXED_AZIMUTH,
+        max_grip_turn_deg=30.0,
+      )
+
   def test_waypoint_count_and_step_limits(self):
     n = arc_math.MAX_WAYPOINTS
     self.assertEqual(n, 100)

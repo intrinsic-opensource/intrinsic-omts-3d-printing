@@ -22,12 +22,13 @@ import "intrinsic/world/proto/object_world_refs.proto";
 // approach direction, its y axis is always horizontal (z x up, normalised) and
 // x = y x z. The approach is level unless pitch_deg is set; in the root frame
 //   z = (cos(pitch) cos(az), cos(pitch) sin(az), -sin(pitch)).
-// The orientation does not turn with the pivot and has no roll about the
-// approach axis, in either mode. Relative to the swinging part the grip turns
-// through the swing (by -total_angle_deg in FIXED_AZIMUTH; in RADIAL, by the
-// azimuth change minus total_angle_deg), so the grip must be FREE TO TURN on
-// the part: a free-spinning bar, knob or crank. A rigid handle cannot be held
-// through the swing.
+// The orientation does not turn with the pivot (except past
+// max_grip_turn_deg) and has no roll about the approach axis, in either mode.
+// Relative to the swinging part the grip turns through the swing (by
+// -total_angle_deg in FIXED_AZIMUTH; in RADIAL, by the azimuth change minus
+// total_angle_deg, at most max_grip_turn_deg), so the grip must be FREE TO
+// TURN on the part: a free-spinning bar, knob or crank. A rigid handle cannot
+// be held through the swing.
 message ToolOrientation {
   enum Mode {
     // The approach points away from radial_origin_frame: az is the azimuth of
@@ -47,6 +48,17 @@ message ToolOrientation {
   // Both modes: degrees below the horizontal; positive points the tool down.
   // Must lie in (-90, 90).
   double pitch_deg = 3;
+  // Optional, RADIAL only (set with FIXED_AZIMUTH it fails with 2101): the
+  // most the grip turns on the swinging part, either way, degrees, > 0.
+  // The turn at a frame is how far the tool's azimuth has turned relative to
+  // the part since the start of the arc: the tool's azimuth change minus that
+  // of the part's radius at the grip (the horizontal direction from the pivot
+  // to the grip point), followed through the frames. Where the RADIAL rule
+  // would turn it further, the tool turns with the part instead, keeping the
+  // limit. Unset: no limit. For example a door handle held square to the door
+  // at the end of a swing, where RADIAL alone would turn the gripper past
+  // square into the handle.
+  optional double max_grip_turn_deg = 4;
 }
 
 // Generates the tool frames that swing a grip point along a circular arc about
