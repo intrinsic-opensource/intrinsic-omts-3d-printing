@@ -20,8 +20,11 @@ filegroup(
 # the printer 21 cm further from the robot (d 0.80), for the door tests.
 # layout=cube40: the printer behind the robot and the real 40 mm cube
 # (ai.intrinsic.test_cuboid_40x40x40) as the target
-# (configs/rebot/cube40.updates.pbtxt, run with app_config_cube40.yaml). The
-# layouts are values of one flag, so they cannot be combined: each places the
+# (configs/rebot/cube40.updates.pbtxt, run with app_config_cube40.yaml).
+# layout=real_cell: the printer where it stands on the real cell, with the real
+# arm's named configurations (configs/rebot/printer_real_cell.updates.pbtxt;
+# deploy with bed=mockup), for rehearsing the real arm's door opening in
+# Gazebo. The layouts are values of one flag, so they cannot be combined: each places the
 # printer, and a second layout file would silently override the first.
 # layout and door only select world updates of //:rebot_solution; they have no
 # effect in //:omts_solution.
@@ -32,6 +35,7 @@ string_flag(
         "default",
         "door_test",
         "cube40",
+        "real_cell",
     ],
 )
 
@@ -43,6 +47,11 @@ config_setting(
 config_setting(
     name = "layout_cube40",
     flag_values = {":layout": "cube40"},
+)
+
+config_setting(
+    name = "layout_real_cell",
+    flag_values = {":layout": "real_cell"},
 )
 
 string_flag(

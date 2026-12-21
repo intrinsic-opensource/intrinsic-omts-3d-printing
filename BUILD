@@ -522,6 +522,12 @@ intrinsic_solution(
         "//models/printer:door_closed": ["//configs:rebot/printer_door_closed.updates.pbtxt"],
     }) + select({
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
+        # The real cell's printer placement in the simulated cell, and the
+        # real arm's home turned left (REAL_ARM_DOOR.md).
+        "//models/printer:layout_real_cell": [
+            "//configs:rebot/printer_real_cell.updates.pbtxt",
+            "//configs:rebot/real_arm/named_configurations.updates.pbtxt",
+        ],
         "//conditions:default": [],
     }) + select({
         # The real cell's printer where it was measured (2026-12-18), over

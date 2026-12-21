@@ -14,30 +14,36 @@
 # limitations under the License.
 
 # Simulation demo (real-printer behavior is unverified): deploy the reBot cell
-# with a passive door hinge and the printer 21 cm further from the robot
-# (d 0.80, in line with the arm), then run the door-opening behavior tree
-# (tools/printer/open_door_bt: installed skills, parameters in the door
-# section of configs/rebot/app_config.yaml): look at the marker, find the
-# printer, grab the turning bar of the blue-green handle (design E rev 3) and
-# pull the door open along its arc (pull only: the arm never pushes the bar
-# towards the printer and never lifts it). sync_door streams Gazebo's door angle into the belief
-# world meanwhile.
+# laid out as the real one (--//models/printer:layout=real_cell: the printer
+# beside the arm where the real one stands, its mockup bed, the safe-box
+# collisions and the real arm's home turned left) with a passive door hinge,
+# then run the door-opening behavior tree (tools/printer/open_door_bt:
+# installed skills, parameters in the door section of
+# configs/rebot/app_config.yaml, whose look poses are for this layout): look
+# at the marker, find the printer, grab the turning bar of the blue-green
+# handle (design G) and pull the door open along its arc to its 90 deg stop
+# (pull only: the arm never pushes the bar towards the printer and never lifts
+# it), let go and go home. sync_door streams Gazebo's door angle into the
+# belief world meanwhile. This is the rehearsal of the real arm's door opening
+# (research/REAL_ARM_DOOR.md).
 #
 #   tools/printer/demo_open_door.sh [target_deg]     (default 90, in (0, 90])
 #
-# The arm's reach ends near 145 deg; the tree falls back to shorter arcs (115,
-# 90, 60 deg) when the target cannot be planned. Needs the gz CLI and kubectl.
+# The tree falls back to a 60 deg swing when the target cannot be planned.
+# Needs the gz CLI and kubectl.
 # Env: ADDRESS (default localhost:17080), GZ_PARTITION (intrinsic_sim), GZ_IP
 # (10.42.0.1), TOL_DEG (2, in [0, 20]: how far below the target still counts
 # as reached; open_door_bt's --reach_tol_deg, and this script's own Gazebo
-# check), NO_GUI=1 (do not start a Gazebo GUI).
+# check), STOP_AFTER (swing; or locate, approach: open_door_bt's --stop_after,
+# the tree stops there and goes home, and the door's angle is only reported),
+# NO_GUI=1 (do not start a Gazebo GUI).
 #
-# Exit code: 2 when the target or TOL_DEG is invalid (checked before the
-# deploy); open_door_bt's when it fails (1 tree failed, 3 door below the
-# target, 4 refused: the door was not closed or Gazebo unreadable, 6 its setup
-# failed before anything moved); 1 when the deploy, build or simulation reset
-# fails; 5 when Gazebo's last door angle is below the target minus TOL_DEG (or
-# was not recorded); else 0.
+# Exit code: 2 when the target, TOL_DEG or STOP_AFTER is invalid (checked
+# before the deploy); open_door_bt's when it fails (1 tree failed, 3 door
+# below the target, 4 refused: the door was not closed or Gazebo unreadable, 6
+# its setup failed before anything moved); 1 when the deploy, build or
+# simulation reset fails; 5 when Gazebo's last door angle is below the target
+# minus TOL_DEG (or was not recorded) after a full swing; else 0.
 #
 # Watch it in the Gazebo GUI (research/REBOT_OMTS_APP.md, "Look through the
 # camera"). The last lines are the belief door angle, the door angle read from
@@ -46,6 +52,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 TARGET=${1:-90}
 TOL_DEG=${TOL_DEG:-2}
+STOP_AFTER=${STOP_AFTER:-swing}
+case "$STOP_AFTER" in
+  locate | approach | swing) ;;
+  *)
+    echo "STOP_AFTER must be locate, approach or swing; got '$STOP_AFTER'." >&2
+    exit 2
+    ;;
+esac
 # Checked before the slow deploy.
 if ! awk -v t="$TARGET" -v d="$TOL_DEG" 'BEGIN {
     ok = t ~ /^[0-9]+(\.[0-9]+)?$/ && t > 0 && t <= 90
@@ -61,12 +75,13 @@ SYNC=""
 REC=""
 trap 'kill ${SYNC:+"$SYNC"} ${REC:+"$REC"} 2>/dev/null || true' EXIT
 
-# The deploy puts the printer at the test layout with the door closed in the
-# belief world; Gazebo keeps its previous state until it is reset, so the reset
-# below syncs it.
+# The deploy puts the printer at the real cell's layout with the door closed
+# in the belief world; Gazebo keeps its previous state until it is reset, so
+# the reset below syncs it.
 bazel run //:rebot_solution -c opt --//models/printer:door=closed \
-  --//models/printer:hinge=passive \
-  --//models/printer:layout=door_test -- "$A" >"$TMP/deploy.log" 2>&1 \
+  --//models/printer:hinge=passive --//models/printer:layout=real_cell \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box \
+  -- "$A" >"$TMP/deploy.log" 2>&1 \
   || { tail -20 "$TMP/deploy.log"; exit 1; }
 bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
   //tools/printer:control_door //research/tools:door_angle \
@@ -75,7 +90,8 @@ bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
 # apply_scene_updates exits 0 even when the reset fails, so look for its
 # success line.
 bazel-bin/tools/world/apply_scene_updates "$A" --reset_sim \
-  --files configs/rebot/printer_door_test.updates.pbtxt \
+  --files configs/rebot/printer_real_cell.updates.pbtxt \
+  configs/rebot/real_arm/named_configurations.updates.pbtxt \
   configs/rebot/printer_door_closed.updates.pbtxt 2>&1 | tee "$TMP/reset.log"
 if ! grep -q "Simulation reset successfully executed" "$TMP/reset.log"; then
   echo "[!] The simulation reset failed (see above); stopping." >&2
@@ -120,7 +136,7 @@ bazel-bin/tools/printer/sync_door "$A" >"$TMP/sync.log" 2>&1 &
 SYNC=$!
 rc=0
 bazel-bin/tools/printer/open_door_bt "$A" --target_deg="$TARGET" \
-  --reach_tol_deg="$TOL_DEG" || rc=$?
+  --reach_tol_deg="$TOL_DEG" --stop_after="$STOP_AFTER" || rc=$?
 sleep 3
 kill "$SYNC" 2>/dev/null || true
 sleep 1
@@ -134,7 +150,7 @@ echo "Gazebo, from the start of the pull to its end:"
 bazel-bin/research/tools/door_angle "$TMP/poses.jsonl" --every 100000 \
   | tee "$TMP/door_angle.txt" | tail -2 || true
 LAST=$(sed -n 's/.*last theta \([0-9.-]*\) deg.*/\1/p' "$TMP/door_angle.txt")
-if [ "$rc" -eq 0 ]; then
+if [ "$rc" -eq 0 ] && [ "$STOP_AFTER" = swing ]; then
   if [ -z "$LAST" ]; then
     echo "[!] No Gazebo door angle recorded." >&2
     rc=5

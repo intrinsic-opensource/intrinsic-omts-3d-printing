@@ -44,13 +44,15 @@ Real-printer behavior is unverified. Make sure the door is closed when
 starting: the tree plans from the closed door. To run everything directly:
 
 ```bash
-tools/printer/demo_open_door.sh [target_deg]     # default 130, in (0, 180]
+tools/printer/demo_open_door.sh [target_deg]     # default 90, in (0, 90]
 ```
 
 Environment: `ADDRESS` (default `localhost:17080`), `GZ_PARTITION`
 (`intrinsic_sim`), `GZ_IP` (`10.42.0.1`), `TOL_DEG` (2, in [0, 20]: how far
 below the target still counts as reached; passed to `open_door_bt` as
-`--reach_tol_deg`) and `NO_GUI=1` (do not start a Gazebo GUI; the script
+`--reach_tol_deg`), `STOP_AFTER` (`swing`, or `locate` or `approach`:
+`open_door_bt`'s `--stop_after`, after which the door's angle is only
+reported) and `NO_GUI=1` (do not start a Gazebo GUI; the script
 closes only the GUI it started on an earlier run, if that pid still runs
 `gz sim -g` and leads its process group, and warns about any other one). It
 needs the `gz` CLI and `kubectl`. Its exit codes:
@@ -59,9 +61,9 @@ needs the `gz` CLI and `kubectl`. Its exit codes:
 | :--- | :--- |
 | 0 | `open_door_bt` exited 0 and Gazebo's last door angle is within `TOL_DEG` of the target |
 | 1 | the deploy, build or simulation reset failed, or `open_door_bt`'s tree failed |
-| 2 | the target or `TOL_DEG` is invalid (checked before anything else) |
+| 2 | the target, `TOL_DEG` or `STOP_AFTER` is invalid (checked before anything else) |
 | 3, 4, 6 | `open_door_bt`'s (below) |
-| 5 | Gazebo's last door angle is below the target minus `TOL_DEG`, or was not recorded |
+| 5 | after a full swing, Gazebo's last door angle is below the target minus `TOL_DEG`, or was not recorded |
 
 The arm reads the ArUco marker on the door handle's plate and grips the
 handle's turning bar (design G, `models/printer/doorHandle/`;
@@ -78,8 +80,13 @@ preplanned first; when the target cannot be planned the tree falls back to a
 shorter arc (115, then 90 and 60 deg; with the D handle, asked for 170 deg,
 it opened to 112.9 deg and exited 3). The arm's reach ends near 145 deg. A straight Cartesian
 (`LINEAR`) swing would stop near 60 deg, where the gripper passes over the
-arm's base axis (`research/HANDOFF.md` 5f.8). The printer is anchored to
-`rebot_ground` and stands in line with the arm at d 0.80.
+arm's base axis (`research/HANDOFF.md` 5f.8). The demo deploys the real cell's layout
+(`--//models/printer:layout=real_cell`, with `bed=mockup` and
+`collision=safe_box`, as the real build): the printer anchored to
+`rebot_ground` beside the arm where the real one stands, and the real arm's
+`home` turned left. Since the door was measured (2026-12-18) the target is the
+door's 90 deg stop, with a 60 deg fallback (`research/REAL_ARM_DOOR.md`); the
+door-test layout (d 0.80) has no look poses any more.
 
 ### The behavior is built from skills
 
@@ -95,7 +102,7 @@ the tool frames for swinging a grip point about a pivot into the world.
 | Step | Skill |
 | :--- | :--- |
 | Open the gripper | `ai.intrinsic.control_pinch_gripper` (before any move) |
-| Look and find the printer | A Fallback over the look poses (`door.look_joints`, then the 3 `door.look_joints_fallbacks`, tuned for d 0.80): `ai.intrinsic.move_robot` (joint target, fully collision checked), `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard). A failed try writes nothing and falls to the next pose; none locating the printer fails the tree before any approach |
+| Look and find the printer | A Fallback over the look poses (`door.look_joints`, then the 2 `door.look_joints_fallbacks`, solved for the real cell's layout): `ai.intrinsic.move_robot` (joint target, fully collision checked), `ai.omts.detect_aruco_markers`, then `ai.intrinsic.update_world` (printer pose from the blackboard). A failed try writes nothing and falls to the next pose; none locating the printer fails the tree before any approach |
 | Arc frames | `ai.omts.generate_arc_frames` (pivot `door_hinge_axis`, grip `handle_grip`, radial from the robot, -130 deg, 52 waypoints) |
 | Pre-grasp, grasp, close | `ai.intrinsic.move_robot` (pre-grasp fully checked; grasp with gripper vs `printer/crank_handle` excluded), `control_pinch_gripper` |
 | Swing | A chain of Branches, longest first (90, 60 deg in `configs/rebot/app_config.yaml`): `ai.intrinsic.preplan_motion` plans the swing (moves nothing); if the preplan passes (a close proxy for `move_robot`'s own plan; any preplan error counts as "cannot be planned"), `move_robot` (blended JOINT through the arc frames), then `update_world` sets the belief door joint (best effort); if that `move_robot` fails, release, back off and fail; if the preplan fails, try the next shorter one; none plans: release, back off and fail |
@@ -206,16 +213,15 @@ dark 4.1, low contrast 4.0, over-exposed x2.5 8.6, distortion not removed 6.9;
 with glare on the marker it is not found. Averaging 5 frames gains only 0.2 to
 0.6 mm. Sub-pixel corner refinement is already on.
 
-**Look poses.** For the marker on the handle's plate (design G) the primary
-pose is unchanged: it sees the marker 0.40 m away at 19.7 deg incidence (the
-detector needs 10..60), 13.6 to 28 deg with the printer 3 cm and 3 deg off,
-unobstructed by the arms, bar and gripper. Its three fallback look poses
-(`look_joints_fallbacks`) were re-tuned offline for the door-test layout
-(printer at d 0.80; the old ones lost the new marker off the image): the
-camera 0.34 m from the marker at the old poses' viewpoints, 25 to 30 deg
-incidence, 16 to 42 deg with the printer 3 cm and 3 deg off, joints 0.30 rad
-from their limits. They do not suit other printer distances. What Gazebo
-showed: `research/HANDOFF.md` 5f.13.
+**Look poses.** Solved offline for the real cell's layout (2026-12-18,
+`research/REAL_ARM_DOOR.md` 8b), for the sim's Orbbec and the real arm's D415
+at the same joints: from the primary pose the Orbbec is 0.27 m from the marker
+at 25 deg incidence (the detector needs 10..60), 13 to 39 deg with the printer
+3 cm and 3 deg off, the whole marker in the image at every such offset, the arm
+17 cm from the printer's and door's boxes. The two fallbacks see the whole
+marker at the nominal pose. The door-test layout's poses (d 0.80) were below
+joint2's limit once the arm model's joint2 turned positive, and were dropped.
+What Gazebo showed with the earlier poses: `research/HANDOFF.md` 5f.13.
 
 ### Door: step by step
 
@@ -229,9 +235,11 @@ that shell.
 # 0. Once per shell
 A=--address=localhost:17080
 
-# 1. Deploy: door closed in the belief world, passive hinge, printer at d 0.80
+# 1. Deploy: door closed in the belief world, passive hinge, the real cell's
+#    layout
 bazel run //:rebot_solution -c opt --//models/printer:door=closed \
-  --//models/printer:hinge=passive --//models/printer:layout=door_test -- $A
+  --//models/printer:hinge=passive --//models/printer:layout=real_cell \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box -- $A
 
 # 2. Build the tools
 bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
@@ -243,7 +251,8 @@ bazel build //tools/printer:open_door_bt //tools/printer:sync_door \
 #    0 even when the reset fails), then point the gz CLI at Gazebo. The
 #    exports come after the deploy, which may restart the Gazebo pod.
 bazel-bin/tools/world/apply_scene_updates $A --reset_sim \
-  --files configs/rebot/printer_door_test.updates.pbtxt \
+  --files configs/rebot/printer_real_cell.updates.pbtxt \
+          configs/rebot/real_arm/named_configurations.updates.pbtxt \
           configs/rebot/printer_door_closed.updates.pbtxt
 export GZ_PARTITION=intrinsic_sim GZ_IP=10.42.0.1
 export GZ_RELAY=$(kubectl get pod -n app-resources rs-gazebo-simulator-0 -o jsonpath='{.status.podIP}')

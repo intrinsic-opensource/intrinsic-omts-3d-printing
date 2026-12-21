@@ -228,10 +228,13 @@ def _skill_ids(node: behavior_tree_pb2.BehaviorTree.Node) -> list[str]:
 class OpenDoorTreeTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
-    # One look pose: these tests are about the swing, grasp and release; the
-    # look-pose fallbacks of the committed config have their own tests.
+    # One look pose and no home: these tests are about the swing, grasp and
+    # release; the look-pose fallbacks and the home of the committed config
+    # have their own tests.
     self.door_cfg = dataclasses.replace(
-      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+      load_app_config(_REBOT_CONFIG).door,
+      look_joints_fallbacks=(),
+      home_joint_configuration=None,
     )
     self.solution = _fake_solution()
     self.robot = _mock_robot()
@@ -274,7 +277,7 @@ class OpenDoorTreeTest(absltest.TestCase):
     target = call.args[0]
     self.assertIsInstance(target, joint_space_pb2.JointVec)
     self.assertSequenceAlmostEqual(
-      list(target.joints), [-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708]
+      list(target.joints), [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
     )
     # Fully collision checked: an arm left touching the handle fails here.
     self.assertIsNone(call.kwargs.get("excluded_collision_pairs"))
@@ -534,7 +537,11 @@ class LookPosesTest(absltest.TestCase):
 
   def setUp(self):
     super().setUp()
-    self.door_cfg = load_app_config(_REBOT_CONFIG).door
+    # No home: _look_targets reads every joint move (StopPointsAndHomeTest
+    # covers the home).
+    self.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, home_joint_configuration=None
+    )
     self.solution = _fake_solution()
     self.robot = _mock_robot()
     self.gripper = _mock_gripper()
@@ -644,7 +651,9 @@ class StopPointsAndHomeTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
     self.door_cfg = dataclasses.replace(
-      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+      load_app_config(_REBOT_CONFIG).door,
+      look_joints_fallbacks=(),
+      home_joint_configuration=None,
     )
     self.home_cfg = dataclasses.replace(
       self.door_cfg, home_joint_configuration="home"
@@ -856,14 +865,42 @@ class DoorConfigTest(absltest.TestCase):
     self.assertEqual(cfg.radial_origin_object_name, "root")
     self.assertEqual(cfg.hinge_joint_name, "door_hinge")
     self.assertEqual(
-      cfg.look_joints, (-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708)
+      cfg.look_joints, (0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725)
     )
+    self.assertLen(cfg.look_joints_fallbacks, 2)
     self.assertEqual(cfg.target_deg, 90.0)
     self.assertEqual(cfg.fallback_deg, (60.0,))
     self.assertEqual(cfg.num_waypoints, 36)
     self.assertTrue(cfg.detect)
     self.assertEqual(cfg.orientation_mode, "RADIAL")
     self.assertEqual(cfg.handle_entity_name, "crank_handle")
+    self.assertEqual(cfg.camera_name, "orbbec_camera")
+    # The real arm's home, which the sim model and the real_cell layout both
+    # name park_left; no close width for the pinch gripper.
+    self.assertEqual(cfg.home_joint_configuration, "park_left")
+    self.assertIsNone(cfg.close_width_m)
+
+  def test_real_door_section_differs_from_the_sim_only_where_it_should(self):
+    sim = load_app_config(_REBOT_CONFIG).door
+    real = load_app_config("configs/rebot/app_config_real.yaml").door
+    differing = {
+      f.name
+      for f in dataclasses.fields(DoorConfig)
+      if getattr(sim, f.name) != getattr(real, f.name)
+    }
+    self.assertEqual(
+      differing,
+      {
+        "camera_name",
+        "fallback_deg",
+        "close_width_m",
+        "home_joint_configuration",
+      },
+    )
+    self.assertEqual(real.camera_name, "realsense_camera")
+    self.assertEqual(real.fallback_deg, ())
+    self.assertEqual(real.close_width_m, 0.010)
+    self.assertEqual(real.home_joint_configuration, "home")
 
   def test_cells_without_a_door_section_have_none(self):
     for cell in ("omts", "lab_bb_01"):
@@ -934,7 +971,9 @@ class DoorConfigTest(absltest.TestCase):
     self.assertIsNone(self._load(self.raw).door)
 
   def test_invalid_values_are_rejected(self):
-    cfg = load_app_config(_REBOT_CONFIG).door
+    cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, home_joint_configuration=None
+    )
     for changes in (
       {"close_width_m": -0.001},
       {"close_width_m": math.inf},
@@ -1328,8 +1367,11 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
   def setUpClass(cls):
     super().setUpClass()
     cls.solution = _RealSkillSolution(_asset_infos())
+    # No home: the fake world has no named joint configurations.
     cls.door_cfg = dataclasses.replace(
-      load_app_config(_REBOT_CONFIG).door, look_joints_fallbacks=()
+      load_app_config(_REBOT_CONFIG).door,
+      look_joints_fallbacks=(),
+      home_joint_configuration=None,
     )
     robot = Robot(
       solution=cls.solution,

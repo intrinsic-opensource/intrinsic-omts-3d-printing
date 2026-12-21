@@ -6,6 +6,8 @@
 # - each move ends with its trajectory (`robot.ignore_is_settled`);
 # - no camera yet: the part's pose is read from the belief world
 #   (`vision.infeed_mode: known_pose`);
+# - the door section is for the real D415, the jaws and the real door
+#   (research/REAL_ARM_DOOR.md), run with //tools/printer:open_door_bt;
 # - the cycle is pick at B and release at A, in the air, ending above A
 #   (`machine_approach`) with the jaws open: no return to the bed
 #   (`cycle.stop_after: "load"`) and no press at A
@@ -116,3 +118,62 @@ cycle:
   # The cycle ends after the release at A: no way back to the bed, so no
   # return_shift either. omts_app --stop_after overrides it.
   stop_after: "load"
+
+# Opening the real printer's door by its handle (design G, the 74 mm marker id 1
+# on its plate; research/REAL_ARM_DOOR.md), with //tools/printer:open_door_bt;
+# omts_app does not use this section. The same as app_config.yaml's door section
+# (the sim rehearsal in the real_cell layout) except for the camera, the jaws'
+# width on the bar, no shorter swings and the home it ends at.
+door:
+  printer_object_name: "printer"
+  hinge_frame_name: "door_hinge_axis"
+  grip_frame_name: "handle_grip"
+  radial_origin_object_name: "root"
+  # q = 1.5708 closed (the hinge's upper limit), 0 open 90 deg: the door's
+  # stop, where the real hinge holds it (measured 2026-12-18, REAL_ARM_DOOR.md
+  # 8a).
+  hinge_joint_name: "door_hinge"
+  hinge_closed_q: 1.5708
+  # Solved offline for the real cell (the printer at its tape pose,
+  # real_arm/printer.updates.pbtxt) and both cameras at the same joints
+  # (2026-12-18, REAL_ARM_DOOR.md 8b): the D415 0.30 m from the marker at
+  # 25 deg incidence (15..38 deg with the printer 3 cm and 3 deg off, the whole
+  # marker at least 190 px a side and 43 px inside the image at every such
+  # offset), the arm 17 cm from the printer's and door's boxes, joints 0.18
+  # rad from their limits. Unchecked on the arm; 8b moves to them first.
+  look_joints: [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
+  # F1: joint1 near home, the D415 0.21 m from the marker at 33 deg; F2: the
+  # camera below the marker looking up, 0.30 m at 24 deg. Each sees the whole
+  # marker at the tape pose but loses a corner at some 3 cm offsets.
+  look_joints_fallbacks:
+    - [-1.8515, 0.7789, 1.2134, -0.5350, -1.3447, -0.2298]
+    - [0.2708, 0.1000, 1.1211, -0.6646, 0.9554, 1.4200]
+  detect: true
+  # The D415 (--//:camera=realsense --//:realsense_driver); its colour image
+  # is sensor 1, "rgb" (services/realsense_driver/README.md). The detector
+  # names the camera's sensors if this is wrong.
+  camera_name: "realsense_camera"
+  rgb_sensor: "rgb"
+  marker_size_m: 0.074
+  markers:
+    - id: 1
+      position: [-0.10295, 0.2457, 0.476]
+      quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
+  # To the stop in one swing (decision 1): no shorter swings, so a swing that
+  # cannot be planned fails the tree before the arm closes on the bar.
+  target_deg: 90.0
+  fallback_deg: []
+  num_waypoints: 36
+  grip_depth_m: 0.015
+  approach_offset_m: 0.06
+  handle_entity_name: "crank_handle"
+  orientation_mode: "RADIAL"
+  pitch_deg: 0.0
+  joint_tightness_rad: 0.05
+  frame_prefix: "door_arc"
+  # The jaws close to 10 mm on the 16 mm bar (decision 4), so they stall on it
+  # and grip with the module's effort limit; gripper.close_width_m is the
+  # part's.
+  close_width_m: 0.010
+  # The real arm's home, turned left (real_arm/named_configurations).
+  home_joint_configuration: "home"

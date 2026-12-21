@@ -755,6 +755,15 @@ class LayoutWarningsTest(absltest.TestCase):
     self.assertLen(warnings, 1)
     self.assertIn("override each other", warnings[0])
 
+  def test_the_real_cell_layout_is_a_layout(self):
+    files = [
+      "configs/rebot/printer_door_test.updates.pbtxt",
+      "configs/rebot/printer_real_cell.updates.pbtxt",
+    ]
+    warnings = layout_warnings(files, discovered=False)
+    self.assertLen(warnings, 1)
+    self.assertIn("Only the last, printer_real_cell.updates.pbtxt", warnings[0])
+
   def test_other_setups_do_not_warn(self):
     self.assertEmpty(
       layout_warnings(discover_setup_update_files("lab_bb_01"), discovered=True)

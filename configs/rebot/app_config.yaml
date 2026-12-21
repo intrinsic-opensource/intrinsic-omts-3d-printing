@@ -133,9 +133,13 @@ cycle:
 # Opening the printer's door by its handle (design G, src/core/door.py;
 # src/behaviors/open_door.py, run with //tools/printer:open_door_bt): one
 # behavior tree of installed skills.
-# The values are the door test's (tools/printer/demo_open_door.sh, deployed
-# with --//models/printer:layout=door_test --//models/printer:door=closed
-# --//models/printer:hinge=passive); omts_app does not use this section.
+# The look poses are for the real cell's layout in Gazebo
+# (tools/printer/demo_open_door.sh, deployed with
+# --//models/printer:layout=real_cell --//models/printer:bed=mockup
+# --//models/printer:collision=safe_box --//models/printer:door=closed
+# --//models/printer:hinge=passive), the rehearsal of the real arm's door
+# opening (research/REAL_ARM_DOOR.md); app_config_real.yaml has the same
+# section for the real arm. omts_app does not use this section.
 door:
   printer_object_name: "printer"
   # Frames of the printer object (models/printer/3d_printer.sdf): the hinge
@@ -151,27 +155,29 @@ door:
   hinge_joint_name: "door_hinge"
   hinge_closed_q: 1.5708
   # The wrist camera sees the marker from here (rad). The marker is on the
-  # handle's plate (design G; src/core/door.py MARKERS): from this pose it is
-  # 0.40 m away at about 20 deg incidence (13.6..28 deg with the printer
-  # 3 cm and 3 deg off), unobstructed by the arms, bar and gripper (offline;
-  # research/HANDOFF.md 5f.13).
-  look_joints: [-0.8678, -0.5884, -0.8892, 0.3008, -0.8676, -1.5708]
+  # handle's plate (design G; src/core/door.py MARKERS). Solved offline for
+  # the real cell's layout (2026-12-18, research/REAL_ARM_DOOR.md 8b) for both
+  # the sim's Orbbec and the real arm's D415 at the same joints: the Orbbec
+  # 0.27 m from the marker at 25 deg incidence (13..39 deg with the printer
+  # 3 cm and 3 deg off, the whole marker in the image at every such offset),
+  # the arm 17 cm from the printer's and door's boxes, joints 0.18 rad from
+  # their limits, and the closest of the three to the grasp (0.97 rad).
+  # The door-test layout's poses (printer at d 0.80) were below joint2's
+  # limit (-0.05) since the arm model's joint2 turned positive; they were
+  # dropped.
+  look_joints: [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
   # More look poses (rad, 6 joints each, all different), tried in order when
   # the marker is not located from the previous pose (not found, ambiguous, or
   # seen at too shallow an incidence for the detector, as a misplaced printer
   # can be). When none locates it, the tree fails before the arm approaches
-  # the door. Unused when detect is false. Re-tuned offline for the plate
-  # marker in the door-test layout (printer at d 0.80): the camera 0.34 m
-  # from the marker at the old poses' viewpoints, incidence 25-30 deg at the
-  # nominal printer pose, 16-42 deg with the printer 3 cm and 3 deg off,
-  # joints 0.30 rad from their limits, the arm 28 cm or more from the
-  # printer's and door's boxes. They do NOT suit other printer distances. F1:
-  # camera below and left of the marker; F2: to the side, toward the handle;
-  # F3: above.
+  # the door. Unused when detect is false. Solved with look_joints, for the
+  # real cell's layout only. F1: joint1 near home, the camera nearer (Orbbec
+  # 0.18 m, 30 deg; the arm 7 cm from the bar); F2: the camera below the
+  # marker looking up (0.27 m, 26 deg; 13 cm). Each sees the whole marker at
+  # the nominal printer pose but loses a corner at some 3 cm offsets.
   look_joints_fallbacks:
-    - [-0.9610, -1.1839, -0.5188, -1.4902, -1.1377, 2.8402]
-    - [-1.0994, -1.4789, -1.0665, -1.4913, -1.2713, -2.6530]
-    - [-1.1207, -1.8422, -2.4727, 1.3909, -1.2709, -0.3873]
+    - [-1.8515, 0.7789, 1.2134, -0.5350, -1.3447, -0.2298]
+    - [0.2708, 0.1000, 1.1211, -0.6646, 0.9554, 1.4200]
   # Measure the printer's pose from its marker before opening; false keeps
   # the configured pose. When true and no marker is found, the tree fails
   # before the arm approaches the door.
@@ -209,3 +215,8 @@ door:
   pitch_deg: 0.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
+  # Where the tree ends, opened or not (after releasing the bar, and before
+  # failing). park_left is the real arm's `home` (joint1 -1.5708), which the
+  # real_cell layout also names `home`; the sim's own `home` (every joint 0)
+  # reaches into the printer's side there.
+  home_joint_configuration: "park_left"
