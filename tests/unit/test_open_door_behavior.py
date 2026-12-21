@@ -17,6 +17,7 @@
 import contextlib
 import dataclasses
 import io
+import itertools
 import math
 import os
 import pathlib
@@ -193,6 +194,15 @@ def _mock_robot() -> mock.MagicMock:
   return robot
 
 
+def _swing_calls(robot: mock.MagicMock) -> list[Any]:
+  """The robot's blended-move calls that are door swings."""
+  return [
+    c
+    for c in robot.build_move_blended_cartesian_task.call_args_list
+    if c.kwargs["name"].startswith("Door: swing to")
+  ]
+
+
 def _mock_gripper() -> mock.MagicMock:
   gripper = mock.MagicMock(spec=GripperInterface)
   gripper.build_open_task.side_effect = _named_node
@@ -261,7 +271,7 @@ class OpenDoorTreeTest(absltest.TestCase):
         "Door: look at the marker and locate the printer",
         "Door: generate the arc frames (90 deg, 36 waypoints)",
         "Door: move to the pre-grasp (ANY)",
-        "Door: move to the grasp (LINEAR)",
+        "Door: move to the grasp (4 points, JOINT)",
         "Door: close on the handle",
         "Door: swing to 90 deg if it can be planned",
         "Door: release the handle",
@@ -279,6 +289,8 @@ class OpenDoorTreeTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(
       list(target.joints), [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
     )
+    # free to route around the printer from wherever the arm starts
+    self.assertEqual(call.kwargs["motion_type"], "ANY")
     # Fully collision checked: an arm left touching the handle fails here.
     self.assertIsNone(call.kwargs.get("excluded_collision_pairs"))
 
@@ -371,12 +383,24 @@ class OpenDoorTreeTest(absltest.TestCase):
         )
         for c in calls
       ],
-      [
-        # The pre-grasp does not touch the handle: fully checked.
-        ("door_arc_pregrasp", "root", "ANY", None),
-        ("door_arc_grasp", "root", "LINEAR", _CONTACT),
-      ],
+      # The pre-grasp does not touch the handle: fully checked.
+      [("door_arc_pregrasp", "root", "ANY", None)],
     )
+    # Then the grasp: one JOINT move through the grasp frame backed off along
+    # its Z (the tool's approach axis) 45, 30 and 15 mm, then the grasp
+    # itself; not LINEAR, which fails at the reBot's singular grasp.
+    approach = self.robot.build_move_blended_cartesian_task.call_args_list[0]
+    self.assertEqual(approach.args[0], [("root", "door_arc_grasp")] * 4)
+    self.assertEqual(approach.kwargs["motion_type"], "JOINT")
+    self.assertEqual(approach.kwargs["excluded_collision_pairs"], _CONTACT)
+    self.assertEqual(approach.kwargs["joint_tightness_rad"], 0.05)
+    offsets = approach.kwargs["target_frame_offsets"]
+    self.assertIsNone(offsets[-1])
+    for offset, back in zip(offsets[:-1], (0.045, 0.03, 0.015), strict=True):
+      (x, y, z), quaternion = offset
+      self.assertEqual((x, y), (0.0, 0.0))
+      self.assertAlmostEqual(z, -back)
+      self.assertEqual(quaternion, (0.0, 0.0, 0.0, 1.0))
     self.assertEqual(
       [c.kwargs["name"] for c in self.gripper.build_close_task.call_args_list],
       ["Door: close on the handle"],
@@ -403,7 +427,7 @@ class OpenDoorTreeTest(absltest.TestCase):
       ],
     )
     self.assertEqual(give_up.name, "Door: no swing plannable")
-    blended = self.robot.build_move_blended_cartesian_task.call_args_list
+    blended = _swing_calls(self.robot)
     self.assertEqual([len(c.args[0]) for c in blended], [36, 24])
     for call in blended:
       frames = call.args[0]
@@ -450,10 +474,7 @@ class OpenDoorTreeTest(absltest.TestCase):
     # stopped half way, restarting at wp_00 with the door partly open.
     root = self._build()
     branches, _ = self._swing_branches(root)
-    swings = [
-      c.kwargs["name"]
-      for c in self.robot.build_move_blended_cartesian_task.call_args_list
-    ]
+    swings = [c.kwargs["name"] for c in _swing_calls(self.robot)]
     preplans = self.robot.build_preplan_task.call_args_list
     self.assertLen(preplans, 2)
     for branch, preplan, swing_name in zip(
@@ -494,12 +515,27 @@ class OpenDoorTreeTest(absltest.TestCase):
       ],
     )
     self.assertIsInstance(give_up.children[2], bt.Fail)
+    # At the grasp: back through the approach's points (JOINT), to the
+    # pre-grasp.
+    (back_off,) = [
+      c
+      for c in self.robot.build_move_blended_cartesian_task.call_args_list
+      if c.kwargs["name"] == "Door: back off the handle (no swing plannable)"
+    ]
+    self.assertEqual(back_off.kwargs["motion_type"], "JOINT")
+    self.assertEqual(back_off.kwargs["excluded_collision_pairs"], _CONTACT)
+    self.assertEqual(
+      [o[0][2] for o in back_off.kwargs["target_frame_offsets"]],
+      [-0.015, -0.03, -0.045, -0.06],
+    )
 
   def test_retreats_back_along_the_tool_after_release(self):
     self._build()
     retreats = self.robot.build_move_relative_cartesian_task.call_args_list
-    # one per failed swing, the no-swing branch and the main path
-    self.assertLen(retreats, 4)
+    # one per failed swing (the arm anywhere on the arc) and the main path;
+    # the no-swing branch backs off from the grasp through the approach's
+    # points instead
+    self.assertLen(retreats, 3)
     for call in retreats:
       self.assertEqual(call.kwargs["translation"], (0.0, 0.0, -0.06))
       self.assertEqual(call.kwargs["motion_type"], "LINEAR")
@@ -645,6 +681,34 @@ class LookPosesTest(absltest.TestCase):
       self.assertTrue(attempt.node.HasField("sequence"))
 
 
+class ApproachDistancesTest(absltest.TestCase):
+  """The approach's points: equal steps of at most APPROACH_STEP_M."""
+
+  def _distances(self, offset: float) -> list[float]:
+    cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, approach_offset_m=offset
+    )
+    return open_door.approach_distances(cfg)
+
+  def test_the_configured_approach(self):
+    for got, want in zip(
+      self._distances(0.06), (0.045, 0.03, 0.015, 0.0), strict=True
+    ):
+      self.assertAlmostEqual(got, want)
+
+  def test_steps_never_exceed_the_step_and_end_at_the_grasp(self):
+    for offset in (0.01, 0.015, 0.016, 0.05, 0.1):
+      with self.subTest(offset=offset):
+        distances = self._distances(offset)
+        self.assertEqual(distances[-1], 0.0)
+        steps = [offset - distances[0]] + [
+          a - b for a, b in itertools.pairwise(distances)
+        ]
+        for step in steps:
+          self.assertLessEqual(step, open_door.APPROACH_STEP_M + 1e-12)
+          self.assertAlmostEqual(step, steps[0])
+
+
 class StopPointsAndHomeTest(absltest.TestCase):
   """The tree cut short (`stop_after`) and ending at home."""
 
@@ -689,17 +753,26 @@ class StopPointsAndHomeTest(absltest.TestCase):
       self._names(self.home_cfg, "approach")[3:],
       [
         "Door: move to the pre-grasp (ANY)",
-        "Door: move to the grasp (LINEAR)",
+        "Door: move to the grasp (4 points, JOINT)",
         "Door: back off the handle (stop after approach)",
         "Door: go home (stop after approach)",
       ],
     )
     # the jaws stay open: no close, no swing
     self.gripper.build_close_task.assert_not_called()
-    self.robot.build_move_blended_cartesian_task.assert_not_called()
-    # the back-off may touch the bar, like every back-off
-    (retract,) = self.robot.build_move_relative_cartesian_task.call_args_list
-    self.assertEqual(retract.kwargs["excluded_collision_pairs"], _CONTACT)
+    self.assertEmpty(_swing_calls(self.robot))
+    # the back-off may touch the bar, like every back-off, and goes back
+    # through the approach's points to the pre-grasp
+    self.robot.build_move_relative_cartesian_task.assert_not_called()
+    approach, back_off = (
+      self.robot.build_move_blended_cartesian_task.call_args_list
+    )
+    self.assertEqual(back_off.kwargs["excluded_collision_pairs"], _CONTACT)
+    self.assertEqual(back_off.kwargs["motion_type"], "JOINT")
+    there = [o and o[0][2] for o in approach.kwargs["target_frame_offsets"]]
+    back = [o[0][2] for o in back_off.kwargs["target_frame_offsets"]]
+    self.assertEqual(back[:-1], there[-2::-1])
+    self.assertAlmostEqual(back[-1], -0.06)
 
   def test_without_a_home_the_stops_end_at_their_last_move(self):
     self.assertEqual(
@@ -721,10 +794,13 @@ class StopPointsAndHomeTest(absltest.TestCase):
         "Door: go home",
       ],
     )
-    # fully checked: a plain joint move to the named configuration
+    # fully checked: a move to the named configuration, free to route
+    # around the printer (ANY: a straight joint path from the pre-grasp
+    # runs into it)
     home = self.robot.build_move_joint_task.call_args_list[-1]
     self.assertEqual(home.args, ("home",))
     self.assertNotIn("excluded_collision_pairs", home.kwargs)
+    self.assertEqual(home.kwargs["motion_type"], "ANY")
 
   def test_every_give_up_goes_home_before_failing(self):
     root = open_door.build_open_door_tree(
@@ -1456,13 +1532,14 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     )
     self.assertEqual(self.calls[0].skill_id, "ai.intrinsic.move_robot")
 
-  def test_look_is_a_joint_move_to_the_configured_joints(self):
+  def test_look_is_a_move_to_the_configured_joints(self):
     look = self._params(self.calls[0])
     (segment,) = look.motion_segments
     self.assertSequenceAlmostEqual(
       list(segment.joint_position.joints), list(self.door_cfg.look_joints)
     )
-    self.assertEqual(segment.motion_type, segment.JOINT)
+    # ANY: free to route around the printer from wherever the arm starts.
+    self.assertEqual(segment.motion_type, segment.ANY)
     # Fully checked: an arm left touching the handle fails here.
     self.assertFalse(segment.HasField("collision_settings"))
 

@@ -242,8 +242,14 @@ class Robot:
     joint_target: str | JointPosition | Sequence[float] | Any,
     name: str | None = None,
     excluded_collision_pairs: Sequence[tuple[str, str]] | None = None,
+    motion_type: str = "JOINT",
   ) -> bt.Node:
-    """Builds an SBL move_robot joint motion task."""
+    """Builds an SBL move_robot joint motion task.
+
+    motion_type JOINT (the default) is one straight path in joint space,
+    collision checked but never routed around anything; ANY lets the planner
+    search a collision-free path when the straight one is blocked.
+    """
     if isinstance(joint_target, str):
       task_name = name or f"Move to {joint_target}"
       target_pos = getattr(self.arm_part.joint_configurations, joint_target)
@@ -264,7 +270,7 @@ class Robot:
 
     segment_kwargs: dict[str, Any] = {
       "joint_position": target_pos,
-      "motion_type": self._motion_type_enum("JOINT"),
+      "motion_type": self._motion_type_enum(motion_type),
     }
     collision_settings = self._build_collision_settings(
       excluded_collision_pairs
@@ -409,6 +415,13 @@ class Robot:
     name: str | None = None,
     corner_rounding: tuple[float, float] | None = None,
     joint_tightness_rad: float | None = None,
+    target_frame_offsets: (
+      Sequence[
+        tuple[tuple[float, float, float], tuple[float, float, float, float]]
+        | None
+      ]
+      | None
+    ) = None,
   ) -> bt.Node:
     """Builds an SBL move_robot task for a blended multi-frame trajectory.
 
@@ -416,9 +429,25 @@ class Robot:
     (translation m, rotation rad) of the Cartesian blend around each
     waypoint corner (linear segments); joint_tightness_rad is the joint blend's
     tightness (joint segments). Without either, the planner's defaults apply.
+    target_frame_offset offsets the last frame; target_frame_offsets (one
+    entry per frame, None for none) offsets any of them, each in its own
+    frame. Give one or the other.
     """
     if not target_frames:
       raise ValueError("target_frames must contain at least one target frame.")
+    if target_frame_offsets is None:
+      offsets = [None] * (len(target_frames) - 1) + [target_frame_offset]
+    elif target_frame_offset is not None:
+      raise ValueError(
+        "Give target_frame_offset or target_frame_offsets, not both."
+      )
+    elif len(target_frame_offsets) != len(target_frames):
+      raise ValueError(
+        f"target_frame_offsets has {len(target_frame_offsets)} entries for"
+        f" {len(target_frames)} target frames."
+      )
+    else:
+      offsets = list(target_frame_offsets)
 
     motion_types = normalize_motion_types(motion_type, len(target_frames))
     path_desc = " -> ".join(f"{obj}/{frame}" for obj, frame in target_frames)
@@ -430,17 +459,16 @@ class Robot:
     )
 
     motion_segments = []
-    last_idx = len(target_frames) - 1
-    for idx, ((obj_name, frame_name), segment_type) in enumerate(
-      zip(target_frames, motion_types, strict=True)
+    for (obj_name, frame_name), segment_type, offset in zip(
+      target_frames, motion_types, offsets, strict=True
     ):
       target_node_ref = create_transform_node_ref(obj_name, frame_name)
       cartesian_pose = geometric_constraints_pb2.PoseEquality(
         moving_frame=self.tool_frame_reference,
         target_frame=target_node_ref,
       )
-      if idx == last_idx and target_frame_offset is not None:
-        pos, quat = target_frame_offset
+      if offset is not None:
+        pos, quat = offset
         cartesian_pose.target_frame_offset.CopyFrom(
           pose_pb2.Pose(
             position=point_pb2.Point(x=pos[0], y=pos[1], z=pos[2]),

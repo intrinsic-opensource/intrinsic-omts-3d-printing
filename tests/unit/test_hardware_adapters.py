@@ -88,6 +88,36 @@ class SpeedScaleTest(absltest.TestCase):
       self.assertFalse(limits.HasField("max_jerk"))
       self.assertFalse(limits.HasField("min_position"))
 
+  def test_joint_moves_are_straight_unless_asked(self):
+    robot, segment = self._robot(1.0)
+    motion_type = robot._move_robot_skill.intrinsic_proto.skills.MotionSegment
+    robot.build_move_joint_task("home")
+    robot.build_move_joint_task("home", motion_type="ANY")
+    straight, free = (c.kwargs["motion_type"] for c in segment.call_args_list)
+    self.assertEqual(straight, motion_type.MotionType.JOINT)
+    self.assertEqual(free, motion_type.MotionType.ANY)
+
+  def test_blended_moves_take_an_offset_per_frame(self):
+    robot, segment = self._robot(1.0)
+    back = ((0.0, 0.0, -0.03), (0.0, 0.0, 0.0, 1.0))
+    robot.build_move_blended_cartesian_task(
+      [("root", "g"), ("root", "g")],
+      motion_type="JOINT",
+      target_frame_offsets=[back, None],
+    )
+    first, last = (c.kwargs["cartesian_pose"] for c in segment.call_args_list)
+    self.assertAlmostEqual(first.target_frame_offset.position.z, -0.03)
+    self.assertEqual(first.target_frame_offset.orientation.w, 1.0)
+    self.assertFalse(last.HasField("target_frame_offset"))
+    with self.assertRaisesRegex(ValueError, "2 target frames"):
+      robot.build_move_blended_cartesian_task(
+        [("root", "g"), ("root", "g")], target_frame_offsets=[back]
+      )
+    with self.assertRaisesRegex(ValueError, "not both"):
+      robot.build_move_blended_cartesian_task(
+        [("root", "g")], target_frame_offset=back, target_frame_offsets=[None]
+      )
+
   def test_scale_one_leaves_the_limits_alone(self):
     robot, segment = self._robot(1.0)
     robot.build_move_joint_task("home")

@@ -20,8 +20,8 @@ The tree, in order (skill ids in brackets):
      held by an earlier failed run is let go before the arm moves.
   2. Look at the marker and locate the printer, one look pose after the
      other (`door.look_joints`, then `door.look_joints_fallbacks` in order)
-     until one succeeds: a joint move to the pose [ai.intrinsic.move_robot],
-     fully collision checked; detect the marker(s)
+     until one succeeds: a move to the joint pose [ai.intrinsic.move_robot,
+     motion type ANY], fully collision checked; detect the marker(s)
      [ai.omts.detect_aruco_markers]; write the measured `root_t_printer`,
      read from the blackboard, as the printer's pose
      [ai.intrinsic.update_world]. A failed look move, a marker not found or
@@ -36,8 +36,13 @@ The tree, in order (skill ids in brackets):
      <prefix>_pregrasp, <prefix>_grasp, <prefix>_wp_00..wp_(N-1) and
      <prefix>_retreat, as root-frame tool poses. Every pose in the tree comes
      from these frames; the tree computes none itself.
-  5. Move to <prefix>_pregrasp (ANY, fully checked) and <prefix>_grasp
-     (LINEAR), close on the handle.
+  5. Move to <prefix>_pregrasp (ANY, fully checked), then to <prefix>_grasp
+     in one blended JOINT move through points on the approach line (the grasp
+     frame backed off along the tool's Z every `APPROACH_STEP_M`), and close
+     on the handle. Not a LINEAR move: on the reBot the grasp can be at a
+     singularity (the wrist right above the base, joint5's axis on joint1's;
+     research/REAL_ARM_DOOR.md, "Gazebo pass"), where a pose fixes joint1 and
+     joint5 only to within a radian and a Cartesian-linear plan fails.
   6. Swing the door: blended JOINT moves through the first M waypoints, the
      full arc first, then the shorter fallbacks, longest first. Each swing is
      a Branch whose condition plans it [ai.intrinsic.preplan_motion, which
@@ -57,14 +62,15 @@ The tree, in order (skill ids in brackets):
   7. Release the handle and back off by `door.approach_offset_m` along the
      tool's -Z [ai.intrinsic.move_robot, relative].
   8. With `door.home_joint_configuration`, go home [ai.intrinsic.move_robot,
-     joint, fully checked]. Every release-and-fail path above goes home too,
-     after its back-off and before it fails.
+     joint target, motion type ANY, fully checked]. Every release-and-fail
+     path above goes home too, after its back-off and before it fails.
 
 Stop points (`stop_after`), the same tree cut short for trying it step by
 step on a real arm:
   - `locate`: steps 1, 2 and 4 (the arc frames, to inspect), then home.
   - `approach`: up to the grasp with the gripper open (step 5 without the
-    close), then the back-off along tool -Z and home.
+    close), then back to the pre-grasp through the approach's points (JOINT)
+    and home.
   - `swing`: the whole tree.
 
 PULL ONLY, NO LIFT (design E's handle, src/core/door.py): the arm only ever
@@ -78,7 +84,8 @@ printer; tests/unit/test_door_model.py) about the vertical hinge axis, so the
 grip point keeps its height; with `door.pitch_deg` 0 the grasp and every
 back-off are level, the grasp approaches with the gripper open and stops with
 the bar between the fingers, and every back-off goes along the tool's -Z,
-away from the bar. The door is closed by hand or, in simulation, with
+away from the bar (from the grasp through the approach's points, JOINT;
+elsewhere a relative LINEAR move). The door is closed by hand or, in simulation, with
 `control_door --action=close` (a belief-world write) or a simulation reset,
 never by the arm. The simulation cannot show a push's or a lift's damage, so
 keep the rule when changing the tree.
@@ -148,6 +155,9 @@ ROOT_OBJECT = "root"
 # Where `build_open_door_tree` may end early, in tree order; the last is the
 # whole tree.
 STOP_POINTS = ("locate", "approach", "swing")
+# The approach to the grasp, and the back-off from it, go through points this
+# far apart (at most) on the approach line, in one blended JOINT move.
+APPROACH_STEP_M = 0.015
 
 
 @dataclasses.dataclass(frozen=True)
@@ -176,6 +186,65 @@ def grasp_frame_name(prefix: str) -> str:
 def waypoint_frame_name(prefix: str, index: int) -> str:
   """generate_arc_frames' waypoint frame `index` (0-based, 2 digits)."""
   return f"{prefix}_wp_{index:02d}"
+
+
+def approach_distances(door_cfg: DoorConfig) -> list[float]:
+  """How far back from the grasp (m) the approach's points are, in the order
+  the approach passes them: equal steps of at most `APPROACH_STEP_M` from
+  the pre-grasp (`approach_offset_m`, not included) to the grasp (0)."""
+  total = door_cfg.approach_offset_m
+  n = max(1, math.ceil(total / APPROACH_STEP_M - 1e-9))
+  return [total * (n - i) / n for i in range(1, n + 1)]
+
+
+def _backed_off(
+  distance: float,
+) -> (
+  tuple[tuple[float, float, float], tuple[float, float, float, float]] | None
+):
+  """The grasp frame's offset `distance` back along its Z (the tool's
+  approach axis), or None at the grasp itself."""
+  if distance <= 0.0:
+    return None
+  return ((0.0, 0.0, -distance), (0.0, 0.0, 0.0, 1.0))
+
+
+def build_approach_task(
+  robot: Robot, door_cfg: DoorConfig, contact: Sequence[tuple[str, str]]
+) -> bt.Node:
+  """From the pre-grasp to <prefix>_grasp, one blended JOINT move through the
+  points of `approach_distances` (see the module docstring, step 5)."""
+  grasp = grasp_frame_name(door_cfg.frame_prefix)
+  distances = approach_distances(door_cfg)
+  return robot.build_move_blended_cartesian_task(
+    [(ROOT_OBJECT, grasp)] * len(distances),
+    motion_type="JOINT",
+    target_frame_offsets=[_backed_off(d) for d in distances],
+    excluded_collision_pairs=contact,
+    name=f"Door: move to the grasp ({len(distances)} points, JOINT)",
+    joint_tightness_rad=door_cfg.joint_tightness_rad,
+  )
+
+
+def build_back_off_grasp_task(
+  robot: Robot,
+  door_cfg: DoorConfig,
+  contact: Sequence[tuple[str, str]],
+  why: str,
+) -> bt.Node:
+  """From <prefix>_grasp back to the pre-grasp along the tool's -Z: the
+  approach's points in reverse, one blended JOINT move."""
+  grasp = grasp_frame_name(door_cfg.frame_prefix)
+  distances = [*reversed(approach_distances(door_cfg)[:-1])]
+  distances.append(door_cfg.approach_offset_m)
+  return robot.build_move_blended_cartesian_task(
+    [(ROOT_OBJECT, grasp)] * len(distances),
+    motion_type="JOINT",
+    target_frame_offsets=[_backed_off(d) for d in distances],
+    excluded_collision_pairs=contact,
+    name=f"Door: back off the handle ({why})",
+    joint_tightness_rad=door_cfg.joint_tightness_rad,
+  )
 
 
 def swing_alternatives(door_cfg: DoorConfig) -> list[SwingAlternative]:
@@ -307,6 +376,7 @@ def build_look_and_locate_subtree(
           robot.build_move_joint_task(
             joint_space_pb2.JointVec(joints=list(pose)),
             name=f"Door: look at the marker{suffix}",
+            motion_type="ANY",
           ),
           build_locate_printer_subtree(solution, door_cfg, name_suffix=suffix),
         ],
@@ -394,7 +464,11 @@ def build_go_home_task(
   if home is None:
     return []
   suffix = f" ({why})" if why else ""
-  return [robot.build_move_joint_task(home, name=f"Door: go {home}{suffix}")]
+  return [
+    robot.build_move_joint_task(
+      home, name=f"Door: go {home}{suffix}", motion_type="ANY"
+    )
+  ]
 
 
 def _give_up(
@@ -404,19 +478,28 @@ def _give_up(
   contact: Sequence[tuple[str, str]],
   why: str,
   message: str,
+  *,
+  at_grasp: bool = False,
 ) -> bt.Node:
   """Releases the handle, backs off along tool -Z, goes home (if configured)
-  and fails the tree."""
+  and fails the tree. `at_grasp`: the arm is at <prefix>_grasp, so the
+  back-off goes through the approach's points (JOINT) rather than a relative
+  LINEAR move."""
+  back_off = (
+    build_back_off_grasp_task(robot, door_cfg, contact, why)
+    if at_grasp
+    else create_relative_retract_task(
+      robot,
+      door_cfg.approach_offset_m,
+      excluded_collision_pairs=contact,
+      task_name=f"Door: back off the handle ({why})",
+    )
+  )
   return bt.Sequence(
     name=f"Door: {why}",
     children=[
       gripper.build_open_task(name=f"Door: release the handle ({why})"),
-      create_relative_retract_task(
-        robot,
-        door_cfg.approach_offset_m,
-        excluded_collision_pairs=contact,
-        task_name=f"Door: back off the handle ({why})",
-      ),
+      back_off,
       *build_go_home_task(robot, door_cfg, why),
       bt.Fail(failure_message=message, name=f"Door: not opened ({why})"),
     ],
@@ -500,6 +583,7 @@ def build_swing_subtree(
     contact,
     "no swing plannable",
     "No door swing could be planned",
+    at_grasp=True,
   )
   for label, plan, run in reversed(branches):
     node = bt.Branch(
@@ -557,6 +641,7 @@ def build_open_door_tree(
       robot.build_move_joint_task(
         joint_space_pb2.JointVec(joints=list(door_cfg.look_joints)),
         name="Door: look at the marker",
+        motion_type="ANY",
       )
     )
   children.append(build_generate_arc_frames_task(solution, door_cfg))
@@ -571,22 +656,12 @@ def build_open_door_tree(
       motion_type="ANY",
       task_name="Door: move to the pre-grasp (ANY)",
     ),
-    create_move_to_frame_task(
-      robot,
-      grasp_frame_name(prefix),
-      ROOT_OBJECT,
-      motion_type="LINEAR",
-      excluded_collision_pairs=contact,
-      task_name="Door: move to the grasp (LINEAR)",
-    ),
+    build_approach_task(robot, door_cfg, contact),
   ]
   if stop_after == "approach":
     children += [
-      create_relative_retract_task(
-        robot,
-        door_cfg.approach_offset_m,
-        excluded_collision_pairs=contact,
-        task_name="Door: back off the handle (stop after approach)",
+      build_back_off_grasp_task(
+        robot, door_cfg, contact, "stop after approach"
       ),
       *build_go_home_task(robot, door_cfg, "stop after approach"),
     ]
