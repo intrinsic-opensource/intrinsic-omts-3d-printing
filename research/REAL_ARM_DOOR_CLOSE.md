@@ -1,0 +1,149 @@
+# Real arm closes the printer door
+
+Plan for closing the Core One's door with the reBot: the door-opening tree
+run in reverse. Follows step 8 (`research/REAL_ARM_DOOR.md`), where the real
+arm opens the door to its 90 deg stop and then picks the part. Started
+2026-12-21.
+
+## The decision
+
+**The arm closes the door by the same grasp on the bar, swinging it back
+along the opening arc.** Decided by the owner on 2026-12-21: a reverse grasp
+on the bar should work, and if it does not, the handle falls off the door and
+other options are tried then (below, "If the handle comes off").
+
+This relaxes the **pull only** rule the door work has kept so far
+(`src/behaviors/open_door.py`, `research/HANDOFF.md` 5f,
+`models/printer/doorHandle/README.md`): every point of a turning door moves
+along the pane's normal, so closing pushes the bar towards the pane, through
+the printed arms and the stock handle's strip. The handle's README puts a
+glued handle's peel at a 10-15 N push; whether this printer's stock handle is
+glued or screwed is not known. The rule becomes:
+
+* **Pull to open, push only to close, and only along the closing arc,** from
+  the 90 deg stop down to the release angle. Never lift the bar, never press
+  the closed door, never push anywhere else.
+
+## What helps
+
+* **The magnet closes the last part.** In 8e the door shut on release from
+  12 deg; at 12 deg it pulled with about 5-7 N at the bar. The arm releases
+  short of closed (`door.close_release_deg`, 10 deg on the real cell) and
+  never presses the door into its seat.
+* **The swing itself needs little force** (closing by hand is easy). The
+  unknown is breaking the door out of its stable 90 deg position.
+* **Every pose already exists.** The closing grasp is the opening's last
+  waypoint (square to the door at -87 deg to the radius, clear of the stock
+  handle's rail), its pre-grasp is the opening's retreat, and the swing runs
+  the same waypoints backwards. All of them were reached by the real arm in
+  8f.
+
+## Differences from opening
+
+| | Opening | Closing |
+| --- | --- | --- |
+| Door at the start | closed; operator says so (`--door_is_closed`) | at its 90 deg stop; operator says so (`--door_is_open`); no sensor |
+| Printer pose | located from the marker on the closed door | not located: at 90 deg the marker faces sideways. The belief printer pose is used (the opening run's locate on the same deployment, or the tape pose, which the located pose matches within 1 cm since the marker fix) |
+| Arc frames | `generate_arc_frames` from the grip point at 0 deg | the same skill call, made with the belief door set to 0 deg for the call and back to 90 deg after (belief writes only, the arm at rest), so the frames are exactly the opening's |
+| Pre-grasp, grasp | `door_arc_pregrasp`, `door_arc_grasp` | `door_arc_retreat`, `door_arc_wp_35` (90 deg) |
+| Swing | `wp_00` .. `wp_35` (2.5 to 90 deg) | `wp_34` .. `wp_03` (87.5 down to 10 deg), the waypoints in reverse |
+| Force on the bar | pulled, taken by the jaws' pads | pushed, through a 0.45 N·m grip: the bar may slide deeper between the jaws until it meets them |
+| Ends near | the 90 deg stop | the wrist-over-base singularity of the closed grasp (the opening's joint1/joint5 zigzag starts at about 0-5 deg) |
+| After the release | the door stays at its stop | the door keeps moving (the magnet); the back-off goes along tool -Z, away from it |
+| Belief door after | the angle reached | 0 deg (the magnet closes it from the release angle; not measured) |
+| Simulation | Gazebo's door swings to its stop | no magnet: the sim config releases at 0 deg, so Gazebo's door closes fully; no push damage, no 90 deg detent |
+
+## Design (defaults, open to change)
+
+* **One module, two directions.** `src/behaviors/open_door.py` gains
+  `build_close_door_tree`, sharing the helpers (approach, back-off, give-up,
+  belief writes, home); a CLI `tools/printer/close_door_bt` mirrors
+  `open_door_bt` (`--door_is_open`, `--allow_real`, `--speed_scale`,
+  `--stop_after`, `--no_run`, `--dump`).
+* **The tree,** in order:
+  1. Open the jaws (`door.open_width_m`, from ICON's setpoint).
+  2. Write the belief door 0 deg, generate the arc frames, write the belief
+     door 90 deg (all `update_world`, in a Sequence, before any move).
+  3. Move to `door_arc_retreat` (ANY, fully checked).
+  4. Approach `door_arc_wp_35` along the tool's +Z in one blended JOINT move
+     (as the opening's approach), close on the bar.
+  5. The swing: one blended JOINT move through `wp_34` .. `wp_k` (the
+     waypoint at `close_release_deg`), as a Branch on its preplan; if the
+     preplan fails, release, back off and home, the door untouched. No
+     shorter fallbacks: a half-closed door helps nothing.
+  6. Release, back off `approach_offset_m` along tool -Z, write the belief
+     door 0 deg, home.
+* **Stop points** like the opening's: `approach` (to the grasp at 90 deg
+  with the jaws open, then back off and home) and `swing` (the whole tree),
+  plus `--target_deg` to end the push early (for the short push, C4).
+* **Config:** `door.close_release_deg` (real 10, sim 0; must be a multiple of
+  the waypoint step and at most 15). The real cell's 36 waypoints make it
+  `wp_03`.
+* **Tests:** the close tree's order (belief writes before any move, frames
+  in reverse, the swing ending at the release waypoint, no lift: the swing
+  frames keep the grip's height), the config bounds, the CLI's refusal on a
+  real deployment without `--door_is_open --allow_real`.
+* **Docs:** the pull-only rule restated as above in `open_door.py`,
+  `HANDOFF.md` 5f and the handle's README.
+
+## Steps
+
+Each step ends in a demo. Real-arm steps need the owner at the E-stop.
+
+* **C0, by hand (nothing moves).** The largest angle from which the magnet
+  still shuts the door: open it by hand to 10, 15 and 20 deg and let go.
+  *Demo:* the angle, written here; `close_release_deg` stays below it.
+* **C1, code and tests.** The close tree, the CLI, the config, unit tests,
+  the rule restated. *Demo:* `bazel test //tests/...` passes, and
+  `close_door_bt --no_run --dump` prints the tree.
+* **C2, Gazebo.** `demo_open_door.sh` to 90 deg, then `close_door_bt`
+  (release at 0 deg): Gazebo's door back near 0; the `approach` stop point
+  alone. *Demo:* Gazebo's door angle after the close (the `gz` CLI).
+* **C3, real: approach at 90 deg.** `--stop_after approach` after an opening
+  run: the jaws open around the bar at its 90 deg position, back off, home.
+  *Demo:* the arm reaches the grasp and leaves the bar untouched (watch the
+  bar's turn: it spins freely and was left wherever the opening released
+  it).
+* **C4, real: a short push.** Grip and push 90 to 80 deg, release, back off,
+  home, speed scale 0.25, torques logged. *Demo:* the door moved about 10
+  deg and the handle is still on; the push's load on joint1 and joint5.
+* **C5, real: the full close.** 90 to 10 deg, release; the magnet shuts the
+  door. Speed 0.25, then 0.5. *Demo:* the door closed, the arm home.
+* **C6, the cell.** Open, pick, close, one after the other (the script used
+  for 8g), then as one tree with the door-then-pick follow-up. *Demo:* the
+  printer closed again after the part is out.
+
+## Risks
+
+* **The handle comes off** (decided as an acceptable outcome; below).
+* **Breaking out of the 90 deg stop** may need more force than the swing; at
+  the start of the push the 0.45 N·m grip may slip on the bar instead. C4
+  shows it.
+* **The push path through the jaws:** if the bar slides between the jaws
+  until it meets their inner faces, the arm pushes through the gripper's
+  body; the jaws' stall and ICON's push at the cap (REAL_ARM_DOOR.md, "the
+  part with the door open") stay a risk at the release.
+* **The singularity near closed:** the swing ends at 10 deg, past the
+  opening's worst zigzag (0-5 deg), but the IK-marginal first waypoints of
+  the opening are the closing's last.
+* **Door and belief out of step after a failure:** a failed swing leaves the
+  door anywhere between 90 deg and the release angle with the belief at 90.
+  As for the opening, release, back off, home, then the owner closes or
+  re-opens the door by hand before the next run.
+* **The bar's turn at 90 deg** is not modelled (the bar spins freely on its
+  core). How the bar sits in the jaws matters: with the handle mounted wide
+  face towards the robot the grip loaded joint1 and joint5 more (8e), and in
+  one 8f run the handle came off the door.
+
+## If the handle comes off
+
+Stop, release, back off and home; reattach the handle. Other options then:
+
+* **Push the pane, not the bar:** the closed jaws (or a printed pad) against
+  the pane's outer face near its free edge, along the same arc, no grasp.
+  The handle carries nothing; the pane takes a point load; it needs new
+  contact poses and a gripper-door exclusion for the contact moves only.
+* **A stronger handle mount** (screwed instead of glued, or a clamp around
+  the strip), keeping the reverse grasp.
+* **Measure the push** (a luggage scale on the bar from the 90 deg stop and
+  mid-swing) to compare with the 10-15 N peel estimate before retrying.

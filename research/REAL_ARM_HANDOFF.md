@@ -632,6 +632,15 @@ twice: door opened to its stop, cube dropped on the table, 2 min 22 s from
 home to home, no jaw cycle needed at speed scale 0.5; joint2 peaks at about
 13 N·m. Next: one tree for both.
 
+### Step 9: The real arm closes the printer door (planned 2026-12-21)
+
+The door-opening tree in reverse: the same grasp on the bar at the 90 deg
+stop, the opening's waypoints run backwards down to 10 deg, then release and
+let the magnet shut the door. This relaxes "pull only" to "push only along the
+closing arc"; the owner accepts that the handle may come off, and other
+options follow if it does. Plan, differences from opening and steps C0-C6:
+`research/REAL_ARM_DOOR_CLOSE.md`.
+
 ### Later, not planned now
 
 * Perception with the Orbbec camera (the D415 is step 7).
