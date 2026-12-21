@@ -28,7 +28,8 @@ glued or screwed is not known. The rule becomes:
 
 * **The magnet closes the last part.** In 8e the door shut on release from
   12 deg; at 12 deg it pulled with about 5-7 N at the bar. The arm releases
-  short of closed (`door.close_release_deg`, 10 deg on the real cell) and
+  short of closed (`door.close_release_deg`, 20 deg; C0: it shuts from
+  anywhere in 20-40 deg) and
   never presses the door into its seat.
 * **The swing itself needs little force** (closing by hand is easy). The
   unknown is breaking the door out of its stable 90 deg position.
@@ -46,12 +47,12 @@ glued or screwed is not known. The rule becomes:
 | Printer pose | located from the marker on the closed door | not located: at 90 deg the marker faces sideways. The belief printer pose is used (the opening run's locate on the same deployment, or the tape pose, which the located pose matches within 1 cm since the marker fix) |
 | Arc frames | `generate_arc_frames` from the grip point at 0 deg | the same skill call, made with the belief door set to 0 deg for the call and back to 90 deg after (belief writes only, the arm at rest), so the frames are exactly the opening's |
 | Pre-grasp, grasp | `door_arc_pregrasp`, `door_arc_grasp` | `door_arc_retreat`, `door_arc_wp_35` (90 deg) |
-| Swing | `wp_00` .. `wp_35` (2.5 to 90 deg) | `wp_34` .. `wp_03` (87.5 down to 10 deg), the waypoints in reverse |
+| Swing | `wp_00` .. `wp_35` (2.5 to 90 deg) | `wp_34` .. `wp_07` (87.5 down to 20 deg), the waypoints in reverse |
 | Force on the bar | pulled, taken by the jaws' pads | pushed, through a 0.45 N·m grip: the bar may slide deeper between the jaws until it meets them |
-| Ends near | the 90 deg stop | the wrist-over-base singularity of the closed grasp (the opening's joint1/joint5 zigzag starts at about 0-5 deg) |
+| Ends near | the 90 deg stop | 20 deg, clear of the wrist-over-base singularity of the closed grasp (joint5 about 0 there: releasing at 0 deg fails the retreat in sim, C2) |
 | After the release | the door stays at its stop | the door keeps moving (the magnet); the back-off goes along tool -Z, away from it |
 | Belief door after | the angle reached | the release angle (the magnet then closes it, unseen: no sensor, so the belief does not guess) |
-| Simulation | Gazebo's door swings to its stop | no magnet: the sim config releases at 0 deg, so Gazebo's door closes fully; no push damage, no 90 deg detent |
+| Simulation | Gazebo's door swings to its stop | no magnet: the sim config releases at 20 deg too, so Gazebo's door stays near 19 deg; no push damage, no 90 deg detent |
 
 ## Design (defaults, open to change)
 
@@ -78,10 +79,11 @@ glued or screwed is not known. The rule becomes:
   with the jaws open, then back off and home) and `swing` (the whole tree),
   plus the CLI's `--release_deg` to end the push early (for the short push,
   C4: `--release_deg 80`).
-* **Config:** `door.close_release_deg` (real 10, sim 0; must be a multiple of
-  the waypoint step, in [0, target)). The real cell's 36 waypoints make it
-  `wp_03`. No upper cap in the config: C0's measured angle is the limit for
-  the full close, and C4 needs a large one.
+* **Config:** `door.close_release_deg` (20 in both configs; a multiple of
+  the waypoint step, in [0, target)). The 36 waypoints make it `wp_07`. No
+  upper cap in the config (C4 needs 80), but the release angle stays in the
+  belief world and a belief door at 30 deg blocks home (C2): 20 is the
+  largest tested release that lets the arm go home.
 * **Tests:** the close tree's order (belief writes before any move, frames
   in reverse, the swing ending at the release waypoint, no lift: the swing
   frames keep the grip's height), the config bounds, the CLI's refusal on a
@@ -93,15 +95,31 @@ glued or screwed is not known. The rule becomes:
 
 Each step ends in a demo. Real-arm steps need the owner at the E-stop.
 
-* **C0, by hand (nothing moves).** The largest angle from which the magnet
-  still shuts the door: open it by hand to 10, 15 and 20 deg and let go.
-  *Demo:* the angle, written here; `close_release_deg` stays below it.
-* **C1, code and tests.** The close tree, the CLI, the config, unit tests,
-  the rule restated. *Demo:* `bazel test //tests/...` passes, and
+* **C0, by hand (nothing moves). Done (2026-12-21).** Released by hand
+  anywhere between 20 and 40 deg, the door shuts by itself. The release is
+  20 deg (C2 explains why not higher).
+* **C1, code and tests. Done (2026-12-21).** The close tree, the CLI, the
+  config, unit tests, the rule restated. *Demo:* `bazel test //tests/...` passes, and
   `close_door_bt --no_run --dump` prints the tree.
-* **C2, Gazebo.** `demo_open_door.sh` to 90 deg, then `close_door_bt`
-  (release at 0 deg): Gazebo's door back near 0; the `approach` stop point
-  alone. *Demo:* Gazebo's door angle after the close (the `gz` CLI).
+* **C2, Gazebo. Done (2026-12-21).** `demo_open_door.sh 90` (Gazebo
+  89.7 deg), then `close_door_bt` in the real cell's layout (speed scale 1):
+  * `--stop_after approach`: passes; the jaws reach the bar at 90 deg and
+    back off, the door untouched.
+  * Release at 0 deg (the first sim config): the swing pushes Gazebo's door
+    to 0.2 deg, then the 6 cm retreat along tool -Z cannot be planned
+    (FinePathIK: joint1 0.23/joint5 0.55 against -0.55/-0.24). The release
+    pose has joint5 at 0.003: the wrist-over-base singularity. The arm stays
+    there; the next sim reset then holds Gazebo's door at 2.5 deg against
+    it, so send the arm home before resetting.
+  * Release at 10 deg: passes; Gazebo's door coasts on to 4.9 deg.
+  * Release at 20 deg: passes; Gazebo 18.6 deg, the arm home. The whole
+    close takes about 30 s.
+  * Release at 30 deg: swing, release and retreat pass; home is refused
+    (IK: `gripper_end` against `printer.door_link` at home, joint1 -90 deg)
+    because the belief door is left at 30 deg. On the real cell the magnet
+    would have shut it, but the belief does not know that.
+  * So both configs release at 20 deg (the owner's choice): inside C0's
+    range, a 70 deg push. Logs: `~/omts-tools/door_sim/c2_*.log`.
 * **C3, real: approach at 90 deg.** `--stop_after approach` after an opening
   run: the jaws open around the bar at its 90 deg position, back off, home.
   *Demo:* the arm reaches the grasp and leaves the bar untouched (watch the
@@ -111,7 +129,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
   deg, release, back off,
   home, speed scale 0.25, torques logged. *Demo:* the door moved about 10
   deg and the handle is still on; the push's load on joint1 and joint5.
-* **C5, real: the full close.** 90 to 10 deg, release; the magnet shuts the
+* **C5, real: the full close.** 90 to 20 deg, release; the magnet shuts the
   door. Speed 0.25, then 0.5. *Demo:* the door closed, the arm home.
 * **C6, the cell.** Open, pick, close, one after the other (the script used
   for 8g), then as one tree with the door-then-pick follow-up. *Demo:* the
@@ -127,9 +145,10 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
   until it meets their inner faces, the arm pushes through the gripper's
   body; the jaws' stall and ICON's push at the cap (REAL_ARM_DOOR.md, "the
   part with the door open") stay a risk at the release.
-* **The singularity near closed:** the swing ends at 10 deg, past the
-  opening's worst zigzag (0-5 deg), but the IK-marginal first waypoints of
-  the opening are the closing's last.
+* **The singularity near closed:** at 0 deg it fails the retreat (C2); the
+  swing now ends at 20 deg, clear of it.
+* **The belief door at the release angle:** at 30 deg it blocks home (C2);
+  20 deg passes, the margin between them is not known.
 * **Door and belief out of step after a failure:** a failed swing leaves the
   door anywhere between 90 deg and the release angle with the belief at 90.
   As for the opening, release, back off, home, then the owner closes or

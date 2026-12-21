@@ -1039,7 +1039,6 @@ class DoorConfigTest(absltest.TestCase):
         "close_width_m",
         "home_joint_configuration",
         "markers",
-        "close_release_deg",
       },
     )
     # The real marker 8.5 mm towards the front of the CAD's, measured on the
@@ -1057,10 +1056,10 @@ class DoorConfigTest(absltest.TestCase):
     self.assertEqual(real.close_width_m, 0.010)
     self.assertEqual(real.home_joint_configuration, "home")
     self.assertEqual(real.open_width_m, sim.open_width_m)
-    # The sim (no magnet) pushes the door shut; the real cell lets go at 10
-    # deg and the magnet shuts it.
-    self.assertEqual(sim.close_release_deg, 0.0)
-    self.assertEqual(real.close_release_deg, 10.0)
+    # Both let go at 20 deg: the real door's magnet shuts it from 20-40 deg;
+    # in sim 0 hits the wrist singularity and 30 blocks home.
+    self.assertEqual(sim.close_release_deg, 20.0)
+    self.assertEqual(real.close_release_deg, 20.0)
 
   def test_cells_without_a_door_section_have_none(self):
     for cell in ("omts", "lab_bb_01"):
@@ -1862,7 +1861,7 @@ class CloseDoorTreeTest(absltest.TestCase):
         "Door: move to the closing pre-grasp (ANY)",
         "Door: move to the grasp (4 points, JOINT)",
         "Door: close on the handle",
-        "Door: swing closed to 0 deg if it can be planned",
+        "Door: swing closed to 20 deg if it can be planned",
         "Door: release the handle",
         "Door: retreat 6.0 cm (-Z tool)",
       ],
@@ -1888,7 +1887,7 @@ class CloseDoorTreeTest(absltest.TestCase):
     self.assertEqual(arc["total_angle_deg"], -90.0)
     self.assertEqual(arc["num_waypoints"], 36)
     # closed, back at the stop, then the release angle after the swing
-    self.assertEqual(_belief_door_writes(self.solution), [0.0, 90.0, 0.0])
+    self.assertEqual(_belief_door_writes(self.solution), [0.0, 90.0, 20.0])
 
   def test_the_grasp_is_the_openings_last_waypoint_from_its_retreat(self):
     self._build()
@@ -1906,8 +1905,12 @@ class CloseDoorTreeTest(absltest.TestCase):
 
   def test_the_swing_runs_the_openings_waypoints_backwards(self):
     for cfg, last, count in (
-      (self.door_cfg, "door_arc_grasp", 36),  # sim: pushed shut
-      (self.real_cfg, "door_arc_wp_03", 32),  # real: let go at 10 deg
+      (self.real_cfg, "door_arc_wp_07", 28),  # let go at 20 deg
+      (
+        dataclasses.replace(self.door_cfg, close_release_deg=0.0),
+        "door_arc_grasp",
+        36,
+      ),  # pushed shut
     ):
       with self.subTest(release=cfg.close_release_deg):
         self.robot = _mock_robot()
@@ -1949,14 +1952,14 @@ class CloseDoorTreeTest(absltest.TestCase):
     branch = root.children[5]
     self.assertIsInstance(branch, bt.Branch)
     self.assertEqual(
-      branch.name, "Door: swing closed to 10 deg if it can be planned"
+      branch.name, "Door: swing closed to 20 deg if it can be planned"
     )
     (preplan,) = self.robot.build_preplan_task.call_args_list
     swing = branch.then_child.tries[0].node.children[0]
     self.assertIs(preplan.args[0], swing)
     self.assertEqual(
       branch.if_condition.tree.root.name,
-      "Door: plan the swing closed to 10 deg",
+      "Door: plan the swing closed to 20 deg",
     )
     # A failure while running: release, back off along -Z, fail.
     give_up = branch.then_child.tries[1].node
@@ -2060,7 +2063,7 @@ class CloseDoorRunnerTest(absltest.TestCase):
 
     def run(tree):
       del tree
-      printer.joint_positions = _FakePrinter(0.0).joint_positions
+      printer.joint_positions = _FakePrinter(20.0).joint_positions
 
     self.solution.executive.run.side_effect = run
     self.printer = printer
@@ -2089,7 +2092,7 @@ class CloseDoorRunnerTest(absltest.TestCase):
     code, out = self._main()
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_called_once()
-    self.assertIn("Belief door angle: 0.0 deg (release at 0)", out)
+    self.assertIn("Belief door angle: 20.0 deg (release at 20)", out)
 
   def test_a_door_not_at_its_stop_is_refused(self):
     self.printer.joint_positions = _FakePrinter(40.0).joint_positions
@@ -2133,7 +2136,7 @@ class CloseDoorRunnerTest(absltest.TestCase):
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_not_called()
     self.assertIn(
-      "Door: swing closed to 0 deg if it can be planned [branch]", out
+      "Door: swing closed to 20 deg if it can be planned [branch]", out
     )
 
   def test_bad_flags_exit_before_connecting(self):

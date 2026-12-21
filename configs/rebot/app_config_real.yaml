@@ -214,6 +214,8 @@ door:
   # The real arm's home, turned left (real_arm/named_configurations).
   home_joint_configuration: "home"
   # The closing tree (tools/printer:close_door_bt) pushes the door back from
-  # its 90 deg stop to here and lets go: the magnet shuts it from 12 deg (8e).
-  # On a waypoint (2.5 deg apart): door_arc_wp_03.
-  close_release_deg: 10.0
+  # its 90 deg stop to here and lets go: the magnet shuts it from anywhere in
+  # 20-40 deg (measured by hand, REAL_ARM_DOOR_CLOSE.md C0). In sim (C2) 0
+  # fails the retreat (wrist singularity) and 30 blocks home (the belief door
+  # stays at the release angle). On a waypoint (2.5 deg apart): door_arc_wp_07.
+  close_release_deg: 20.0

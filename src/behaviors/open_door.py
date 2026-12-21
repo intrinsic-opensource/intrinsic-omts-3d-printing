@@ -81,7 +81,7 @@ src/core/door.py): the opening tree only ever pulls the bar. The closing tree
 pushes it, but only along the opening's arc run backwards, from the door's
 open stop (`door.target_deg`) down to `door.close_release_deg`; it never
 presses the closed door into its seat (on the real cell a magnet shuts the
-door from the release angle). A push loads the pane's edge and the stock
+door from the release angle, 20 deg; it does from anywhere in 20-40). A push loads the pane's edge and the stock
 handle's flange: on the real door the owner accepted (2026-12-21) that the
 handle may come off (research/REAL_ARM_DOOR_CLOSE.md). Neither tree ever lifts
 the bar upward (the printed rail is held down only by its weight and friction
