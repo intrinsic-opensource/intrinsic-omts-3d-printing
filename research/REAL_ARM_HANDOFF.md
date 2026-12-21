@@ -618,7 +618,15 @@ pose. Open: after a long grip the jaws stall 0.6 mm short of their open
 setpoint, and the next close then breaks the jaws' velocity limit and shuts
 ICON down (workaround: move the jaws 40 then 50 mm before a run; the code fix
 is noted); the swing's first waypoints are marginal for IK at some
-placements; 8g (the door, then the part); the PR.
+placements; 8g as one tree; the PR. Later the same day, with the door left
+open on the same deployment (REAL_ARM_DOOR.md, "the part with the door
+open"): `omts_app` with `app_config_real.yaml` registers the cube,
+estimates it from `view`, picks it at tilt 55 (75 collides with the safe
+box's floor), drops it in the air at A in front of the printer and goes home
+(`cycle.home_joint_configuration`), 97 s, no faults. Found on the way: the
+grasp frames use the camera's pose when the frame step runs, so the arm must
+hold `view` until then; the claw motor stalled opening at its 0.5 N·m cap
+and resisted by hand with the solution stopped, until a power cycle.
 
 ### Later, not planned now
 
