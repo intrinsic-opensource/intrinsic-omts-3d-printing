@@ -1,0 +1,51 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package omts.world;
+
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+
+// An ICON part and the belief-world object whose joints follow it.
+message PartToObject {
+  // The ICON part (for example `arm`).
+  string icon_part = 1;
+  // The world object (for example `rebot`).
+  string world_object = 2;
+}
+
+message SyncJointsFromIconParams {
+  // The ICON instance the parts are of.
+  intrinsic_proto.assets.v1.ResolvedDependency icon = 1
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.icon.v1.IconApi"
+        skill_annotations: { always_provide_connection_info: true }
+      }];
+  // The parts to sync, each to its own object.
+  repeated PartToObject parts = 2;
+}
+
+// What one part's sync changed.
+message PartSynced {
+  string icon_part = 1;
+  string world_object = 2;
+  // The largest change of one joint, in the joint's unit (rad or m).
+  double max_change = 3;
+}
+
+message SyncJointsFromIconResult {
+  repeated PartSynced parts = 1;
+}

@@ -30,6 +30,7 @@ from src.core.config import (
   AppConfig,
   GraspConfig,
   GripperConfig,
+  SyncJointsConfig,
   load_app_config,
 )
 from src.core.types import GraspPlannerType, SimulationMode
@@ -149,7 +150,16 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(config.grasp.approach_tilt_degrees, 55.0)
     self.assertEqual(config.cycle.workpiece_id, "test_cuboid_40x40x40")
     # Everything else is the real arm's, from its base file.
-    self.assertEqual(config.robot, real.robot)
+    self.assertEqual(
+      config.robot,
+      dataclasses.replace(
+        real.robot,
+        sync_joints=SyncJointsConfig(
+          icon_resource_name="icon",
+          parts=(("arm", "rebot"), ("gripper", "gripper")),
+        ),
+      ),
+    )
     self.assertEqual(
       config.gripper,
       dataclasses.replace(
@@ -166,6 +176,34 @@ class ConfigTest(absltest.TestCase):
       dataclasses.replace(config.cycle, workpiece_id=real.cycle.workpiece_id),
       real.cycle,
     )
+
+  def test_sync_joints(self):
+    self.assertIsNone(
+      load_app_config("configs/rebot/app_config_real.yaml").robot.sync_joints
+    )
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
+    )
+    for name, sync, pattern in (
+      ("no icon", {"parts": {"arm": "rebot"}}, "icon_resource_name"),
+      ("no parts", {"icon_resource_name": "icon", "parts": {}}, "at least"),
+      ("a list", {"icon_resource_name": "icon", "parts": ["arm"]}, "map"),
+      (
+        "empty object",
+        {"icon_resource_name": "icon", "parts": {"arm": ""}},
+        "maps ICON part",
+      ),
+      (
+        "object twice",
+        {"icon_resource_name": "icon", "parts": {"a": "x", "b": "x"}},
+        "twice",
+      ),
+    ):
+      with self.subTest(name):
+        bad = dict(raw, robot=dict(raw["robot"], sync_joints=sync))
+        path = self.create_tempfile(content=yaml.safe_dump(bad)).full_path
+        with self.assertRaisesRegex((ValueError, TypeError), pattern):
+          load_app_config(path)
 
   def test_target_limits(self):
     limits = load_app_config(

@@ -27,6 +27,7 @@ from intrinsic.solutions import behavior_tree as bt
 from intrinsic.world.python import object_world_resources
 
 from skills.grasp import plan_cuboid_grasp_pb2
+from skills.world import sync_joints_from_icon_pb2
 from src.core.config import (
   GripperConfig,
   MachineConfig,
@@ -1531,6 +1532,47 @@ class HardwareAdaptersTest(absltest.TestCase):
       robot.build_preplan_task([task("ai.omts.open_icon_jaws", "open")])
     with self.assertRaisesRegex(ValueError, "at least one"):
       robot.build_preplan_task([])
+
+  def test_sync_joints_task(self):
+    """`robot.sync_joints` becomes one ai.omts.sync_joints_from_icon task;
+    without it there is none."""
+    solution = mock.MagicMock()
+    skill = solution.skills.ai.omts.sync_joints_from_icon
+    skill.return_value = bt.PythonScript(function_body="pass")
+    base = {
+      "arm_part_name": "rebot",
+      "tool_object_name": "gripper",
+      "tool_frame_name": "tool_frame",
+    }
+    self.assertIsNone(
+      Robot(solution, RobotConfig(**base)).build_sync_joints_task()
+    )
+    config = load_app_config("configs/rebot/app_config_real_perception.yaml")
+    task = Robot(solution, config.robot).build_sync_joints_task()
+    self.assertIsInstance(task, bt.Task)
+    self.assertEqual(
+      task.name, "0. Sync World Joints from ICON (rebot, gripper)"
+    )
+    kwargs = skill.call_args.kwargs
+    self.assertIs(kwargs["icon"], solution.resources["icon"])
+    self.assertEqual(
+      kwargs["parts"],
+      [
+        {"icon_part": "arm", "world_object": "rebot"},
+        {"icon_part": "gripper", "world_object": "gripper"},
+      ],
+    )
+    # The parameters name fields the skill's proto has.
+    proto_fields = {
+      f.name
+      for f in sync_joints_from_icon_pb2.SyncJointsFromIconParams.DESCRIPTOR.fields
+    }
+    self.assertLessEqual(set(kwargs), proto_fields)
+    part_fields = {
+      f.name for f in sync_joints_from_icon_pb2.PartToObject.DESCRIPTOR.fields
+    }
+    for part in kwargs["parts"]:
+      self.assertLessEqual(set(part), part_fields)
 
   def test_ur_robot_rotation_cone_and_blended_validation(self):
     mock_solution = mock.MagicMock()

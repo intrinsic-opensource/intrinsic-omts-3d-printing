@@ -1,0 +1,20 @@
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "sync_joints_from_icon" }
+display_name: "Sync world joints from ICON"
+vendor { display_name: "OMTS" }
+documentation { description: "Sets the belief world's joints of each named object to the positions ICON senses on its part, so planning starts from where the arm is after an E-stop, a fault recovery or a hand move. Commands nothing. A preview changes nothing." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 30 }
+  python_config {
+    skill_module: "skills.world.sync_joints_from_icon"
+    proto_module: "skills.world.sync_joints_from_icon_pb2"
+    create_skill: "skills.world.sync_joints_from_icon.SyncJointsFromIcon"
+  }
+}
+parameter { message_full_name: "omts.world.SyncJointsFromIconParams" }
+return_type { message_full_name: "omts.world.SyncJointsFromIconResult" }
+status_info { code: 2401 title: "Invalid sync_joints_from_icon parameters" }
+status_info { code: 2402 title: "An ICON part does not match its world object" }

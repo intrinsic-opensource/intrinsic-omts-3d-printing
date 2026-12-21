@@ -158,10 +158,29 @@ class Robot:
     self._move_to_contact_skill = solution.skills.ai.intrinsic.move_to_contact
     self._ignore_is_settled = config.ignore_is_settled
     self._speed_scale = config.speed_scale
+    self._sync_joints = config.sync_joints
     # The arm's application limits times the scale, read from the world on
     # first use (only when the scale is below 1).
     self._scaled_limits: motion_planning_limits_pb2.JointLimitsUpdate | None = (
       None
+    )
+
+  def build_sync_joints_task(self, name: str | None = None) -> bt.Node | None:
+    """Sets the belief world's joints to what ICON senses
+    (`ai.omts.sync_joints_from_icon`, `robot.sync_joints`); None when the
+    config has no `sync_joints`. Commands nothing."""
+    sync = self._sync_joints
+    if sync is None:
+      return None
+    action = self._solution.skills.ai.omts.sync_joints_from_icon(
+      icon=self._solution.resources[sync.icon_resource_name],
+      parts=[
+        {"icon_part": part, "world_object": obj} for part, obj in sync.parts
+      ],
+    )
+    objects = ", ".join(obj for _, obj in sync.parts)
+    return bt.Task(
+      action=action, name=name or f"0. Sync World Joints from ICON ({objects})"
     )
 
   @property

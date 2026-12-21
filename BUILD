@@ -413,6 +413,9 @@ intrinsic_solution(
             # After a close, that the jaws stopped on the part
             # (IconJawsGripper.build_check_hold_task).
             "//skills/gripper:check_icon_jaws_skill",
+            # Before anything else, the belief world's joints from ICON's
+            # (Robot.build_sync_joints_task, robot.sync_joints).
+            "//skills/world:sync_joints_from_icon_skill",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",

@@ -31,6 +31,41 @@ CYCLE_STAGES = ("pick", "load", "machining", "unload", "return")
 
 
 @dataclasses.dataclass(frozen=True)
+class SyncJointsConfig:
+  """The joints the tree sets from ICON before anything else
+  (`ai.omts.sync_joints_from_icon`), so planning starts from where the arm
+  is after an E-stop, a fault recovery or a hand move.
+
+  Attributes:
+      icon_resource_name: The ICON instance the parts are of.
+      parts: (ICON part, world object) pairs, from a YAML mapping such as
+        `{arm: rebot, gripper: gripper}`; each object at most once.
+  """
+
+  icon_resource_name: str
+  parts: tuple[tuple[str, str], ...]
+
+  def __post_init__(self) -> None:
+    if not isinstance(self.icon_resource_name, str) or not (
+      self.icon_resource_name
+    ):
+      raise ValueError("robot.sync_joints.icon_resource_name must be set.")
+    if not self.parts:
+      raise ValueError("robot.sync_joints.parts must name at least one part.")
+    for pair in self.parts:
+      if not (len(pair) == 2 and all(isinstance(v, str) and v for v in pair)):
+        raise ValueError(
+          "robot.sync_joints.parts maps ICON part names to world object"
+          f" names, got {pair!r}."
+        )
+    objects = [obj for _, obj in self.parts]
+    if len(set(objects)) != len(objects):
+      raise ValueError(
+        f"robot.sync_joints.parts names a world object twice: {objects}."
+      )
+
+
+@dataclasses.dataclass(frozen=True)
 class RobotConfig:
   """Configuration for the robot arm and moving tool frame.
 
@@ -50,6 +85,9 @@ class RobotConfig:
       speed_scale: Factor in (0, 1] on the arm's application velocity and
         acceleration limits for every `move_robot` the Robot adapter builds
         (per-segment `joint_limits`); 1 keeps the limits as they are.
+      sync_joints: If set, the machine-tending tree first sets these world
+        objects' joints to what ICON senses. Real hardware only: in
+        simulation the belief world follows the simulator already.
   """
 
   arm_part_name: str
@@ -59,6 +97,7 @@ class RobotConfig:
   force_sensing: bool = True
   ignore_is_settled: bool = False
   speed_scale: float = 1.0
+  sync_joints: SyncJointsConfig | None = None
 
   def __post_init__(self) -> None:
     scale = self.speed_scale
@@ -1135,6 +1174,15 @@ def _construct_section(
       f"'{section_name}' of {file_path}"
     )
 
+  if section_name == "robot" and section_dict.get("sync_joints") is not None:
+    sync = dict(section_dict["sync_joints"])
+    if not isinstance(sync.get("parts"), dict):
+      raise ValueError(
+        "robot.sync_joints.parts must map ICON part names to world object"
+        f" names in {file_path}"
+      )
+    sync["parts"] = tuple(sync["parts"].items())
+    section_dict["sync_joints"] = SyncJointsConfig(**sync)
   if section_name == "vision" and section_dict.get("registration") is not None:
     section_dict["registration"] = PoseEstimatorRegistration(
       **section_dict["registration"]

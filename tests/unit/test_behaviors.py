@@ -120,6 +120,7 @@ class BehaviorsTest(absltest.TestCase):
     self.robot.build_detach_object_task.side_effect = _make_mock_node_builder(
       "Detach Object"
     )
+    self.robot.build_sync_joints_task.return_value = None
     self.robot.build_preplan_task.side_effect = _make_mock_node_builder(
       "Preplan"
     )
@@ -735,6 +736,9 @@ class BehaviorsTest(absltest.TestCase):
     self.vision.build_registration_task.return_value = bt.Sequence(
       name="0. Register Pose Estimator", children=[]
     )
+    self.robot.build_sync_joints_task.return_value = bt.Sequence(
+      name="0. Sync World Joints from ICON", children=[]
+    )
     tree = build_machine_tending_behavior_tree(
       robot=self.robot,
       gripper=self.gripper,
@@ -747,9 +751,13 @@ class BehaviorsTest(absltest.TestCase):
     )
     self.assertEqual(
       [child.name for child in tree.root.children],
-      ["0. Register Pose Estimator", "Single Machine Tending Cycle"],
+      [
+        "0. Sync World Joints from ICON",
+        "0. Register Pose Estimator",
+        "Single Machine Tending Cycle",
+      ],
     )
-    cycle = tree.root.children[1]
+    cycle = tree.root.children[2]
     self.assertEqual(
       [child.name for child in cycle.children],
       ["1. Infeed Pick Subtree", "2. Load Machine Subtree"],
@@ -1025,6 +1033,27 @@ class BehaviorsTest(absltest.TestCase):
           config=config,
           num_cycles_override=num_cycles,
         )
+
+  def test_joint_sync_runs_first_once(self):
+    """Step 4 of research/REAL_ARM_CLUSTER_PICK.md: the belief world's joints
+    are set from ICON before the registration and any motion, once."""
+    self.robot.build_sync_joints_task.return_value = bt.Sequence(
+      name="0. Sync World Joints from ICON", children=[]
+    )
+    for registration in (None, bt.Sequence(name="0. Register", children=[])):
+      self.vision.build_registration_task.return_value = registration
+      for num_cycles in (1, 3):
+        tree = self._build_master_tree(num_cycles=num_cycles)
+        names = [child.name for child in tree.root.children]
+        self.assertEqual(names[0], "0. Sync World Joints from ICON")
+        self.assertLen(names, 2 if registration is None else 3)
+        if registration is not None:
+          self.assertEqual(names[1], "0. Register")
+          self.assertEqual(
+            tree.root.name, "Sync Joints, Register Pose Estimator, then Tend"
+          )
+        else:
+          self.assertEqual(tree.root.name, "Sync Joints, then Tend")
 
   def test_registration_runs_once_before_the_cycles_and_any_motion(self):
     self.vision.build_registration_task.return_value = bt.Sequence(

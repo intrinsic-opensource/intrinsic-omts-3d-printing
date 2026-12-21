@@ -251,6 +251,19 @@ Clearing faults, enabling and the E-stop stay with a person, by design.
 correctly without the host tool. The jaws blocked partway (a second object
 beside the cube): the arm backs out through `view` to home.
 
+*Known start done in code (2026-12-21), not run:* `ai.omts.sync_joints_from_icon`
+(`skills/world/`) is the host tool's `--write`, run in the cluster. It reads
+every named ICON part and checks each one against its world object before it
+writes any of them, so a wrong part name leaves the world unchanged. Its
+result gives each part's largest joint change. A preview changes nothing.
+With `robot.sync_joints` (ICON instance, and a part-to-object mapping), the
+Robot adapter builds it and the tree runs it first, before the registration
+and before any motion. The real perception config sets
+`{arm: rebot, gripper: gripper}`. The known-pose config, which has already
+run on the arm, does not. The real build (`--//:rebot_hardware=real`)
+declares the skill. The host tool stays for looking without writing. Not yet
+in the door tree (`open_door_bt`).
+
 *Way out done in code (2026-12-21), not run:* `grasp.back_out_on_failure`
 wraps everything from the move to the pre-grasp to the lift (including the
 hold check) in a `Fallback`. If any of it fails, the arm:

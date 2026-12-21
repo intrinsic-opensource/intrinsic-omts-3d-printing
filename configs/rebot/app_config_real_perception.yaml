@@ -16,6 +16,17 @@
 
 base: "app_config_real.yaml"
 
+robot:
+  # Before anything else, the tree sets the belief world's arm and finger
+  # joints to what ICON senses (ai.omts.sync_joints_from_icon, step 4): after
+  # an E-stop, a fault recovery or a hand move, planning starts from where the
+  # arm is. 7e did this by hand with tools/world:sync_joints_from_icon --write.
+  sync_joints:
+    icon_resource_name: "icon"
+    parts:
+      arm: "rebot"
+      gripper: "gripper"
+
 gripper:
   # After the close, the pick waits for the jaws to stop and checks they
   # stopped on the cube (ai.omts.check_icon_jaws, step 3). In 7e they stopped

@@ -306,6 +306,7 @@ py_test(
     data = ["//configs:all_configs"],
     deps = [
         "//skills/grasp:plan_cuboid_grasp_py_pb2",
+        "//skills/world:sync_joints_from_icon_py_pb2",
         "//src/core:config",
         "//src/core:types",
         "//src/hardware:gripper",
@@ -898,3 +899,15 @@ py_test(
     ],
 )
 # ---- end camera tools ----
+
+py_test(
+    name = "test_sync_joints_from_icon",
+    srcs = ["test_sync_joints_from_icon.py"],
+    deps = [
+        "//skills/world:sync_joints_from_icon",
+        "//skills/world:sync_joints_from_icon_py_pb2",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
+    ],
+)
