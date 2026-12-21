@@ -407,8 +407,10 @@ def build_generate_arc_frames_task(
   arc_skill = solution.skills.ai.omts.generate_arc_frames
   orientation_cls = arc_skill.omts.motion.ToolOrientation
   orientation_args: dict[str, Any] = {}
-  if door_cfg.max_grip_turn_deg is not None:
-    orientation_args["max_grip_turn_deg"] = door_cfg.max_grip_turn_deg
+  if door_cfg.end_angle_to_radius_deg is not None:
+    orientation_args["end_angle_to_radius_deg"] = (
+      door_cfg.end_angle_to_radius_deg
+    )
   orientation = orientation_cls(
     mode=getattr(orientation_cls.Mode, door_cfg.orientation_mode),
     azimuth_deg=door_cfg.azimuth_deg,

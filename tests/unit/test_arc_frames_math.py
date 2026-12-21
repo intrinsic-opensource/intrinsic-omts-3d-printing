@@ -250,15 +250,21 @@ class ArcMathTest(absltest.TestCase):
     with self.assertRaises(ValueError):
       arc_math.arc_frames(ROOT_T_PIVOT, GRIP_START, math.nan, 3)
 
-  def test_grip_turn_cap_turns_the_tool_with_the_part(self):
+  def test_end_angle_turns_the_tool_with_the_part(self):
     # A radial origin 1 km away: the uncapped tool azimuth stays ~0 while the
-    # part's radius turns by the swing angle, so the grip turns by -angle.
+    # part's radius turns by the swing angle, so the grip turns by -angle
+    # from an angle of 0 to the radius.
     far = np.array([-1000.0, 0.0, 0.0])
     grip = np.array([1.0, 0.0, 0.5])
 
     def azimuths(total, cap):
       frames = arc_math.arc_frames(
-        np.eye(4), grip, total, 9, radial_origin=far, max_grip_turn_deg=cap
+        np.eye(4),
+        grip,
+        total,
+        9,
+        radial_origin=far,
+        end_angle_to_radius_deg=cap,
       )
       return [
         math.degrees(math.atan2(f.root_t_tool[1, 2], f.root_t_tool[0, 2]))
@@ -267,9 +273,9 @@ class ArcMathTest(absltest.TestCase):
 
     uncapped = azimuths(90.0, None)
     self.assertLess(max(abs(a) for a in uncapped), 0.1)
-    # Capped at 30: unchanged up to 30 deg of swing, then the tool turns with
-    # the part (its azimuth is the swing angle minus 30).
-    capped = azimuths(90.0, 30.0)
+    # Ending at -30 to the radius: unchanged up to 30 deg of swing, then the
+    # tool turns with the part (its azimuth is the swing angle minus 30).
+    capped = azimuths(90.0, -30.0)
     for frame, want in zip(
       capped,
       [None, None, None, None, None]
@@ -279,34 +285,58 @@ class ArcMathTest(absltest.TestCase):
       if want is not None:
         self.assertAlmostEqual(frame, want, places=6)
     np.testing.assert_allclose(capped[:5], uncapped[:5], atol=1e-9)
-    # The other way round: a cap is the same either way.
+    # The other way round, ending at +30: the radius ends at -90.
     back = azimuths(-90.0, 30.0)
     self.assertAlmostEqual(back[-2], -60.0, places=6)
-    # A cap the swing never reaches changes nothing.
-    np.testing.assert_allclose(azimuths(90.0, 120.0), uncapped, atol=1e-9)
+    # An end the swing never reaches changes nothing.
+    np.testing.assert_allclose(azimuths(90.0, -120.0), uncapped, atol=1e-9)
     # Positions are the uncapped ones' grip points: only the azimuth changes.
     frames = arc_math.arc_frames(
-      np.eye(4), grip, 90.0, 9, radial_origin=far, max_grip_turn_deg=30.0
+      np.eye(4), grip, 90.0, 9, radial_origin=far, end_angle_to_radius_deg=-30.0
     )
     np.testing.assert_allclose(
       frames[-2].root_t_tool[:3, 3], [0.0, 1.0, 0.5], atol=ATOL
     )
 
-  def test_grip_turn_cap_is_followed_through_the_wrap(self):
+  def test_the_turn_is_followed_through_the_wrap(self):
     # The tool's azimuth crosses +-180 while the grip keeps turning one way:
     # the turn is summed step by step, not wrapped.
     tool = [170.0, 179.0, -172.0, -163.0]
     radius = [0.0, 0.0, 0.0, 0.0]
     self.assertEqual(
-      arc_math.capped_grip_turn(tool, radius, 20.0),
+      arc_math.capped_grip_turn(tool, radius, -170.0),
       [170.0, 179.0, -172.0, -170.0],
     )
 
-  def test_grip_turn_cap_errors(self):
-    for cap in (0.0, -10.0, math.nan, math.inf):
+  def test_end_angle_does_not_depend_on_the_radial_origin(self):
+    # The same door seen from different robot positions: the start differs,
+    # the end is the same angle to the door's radius.
+    pivot = np.eye(4)
+    pivot[:3, 3] = [0.25, 0.5, 0.3]
+    grip = np.array([0.25, 0.05, 0.45])
+    for origin in ([0.0, 0.0, 0.0], [-0.03, 0.03, 0.0], [0.03, -0.03, 0.0]):
+      with self.subTest(origin=origin):
+        frames = arc_math.arc_frames(
+          pivot,
+          grip,
+          -90.0,
+          36,
+          radial_origin=np.array(origin),
+          end_angle_to_radius_deg=-87.0,
+        )
+        end = frames[-2].root_t_tool
+        tool_az = math.degrees(math.atan2(end[1, 2], end[0, 2]))
+        g = arc_math.grip_point(pivot, grip, -90.0)
+        radius_az = math.degrees(math.atan2(g[1] - 0.5, g[0] - 0.25))
+        self.assertAlmostEqual(
+          (tool_az - radius_az + 180.0) % 360.0 - 180.0, -87.0, places=6
+        )
+
+  def test_end_angle_errors(self):
+    for cap in (-180.5, 181.0, math.nan, math.inf):
       with self.subTest(cap=cap), self.assertRaises(ValueError):
         arc_math.arc_frames(
-          ROOT_T_PIVOT, GRIP_START, 90, 9, max_grip_turn_deg=cap
+          ROOT_T_PIVOT, GRIP_START, 90, 9, end_angle_to_radius_deg=cap
         )
     with self.assertRaisesRegex(ValueError, "RADIAL"):
       arc_math.arc_frames(
@@ -315,7 +345,7 @@ class ArcMathTest(absltest.TestCase):
         90,
         9,
         mode=arc_math.Mode.FIXED_AZIMUTH,
-        max_grip_turn_deg=30.0,
+        end_angle_to_radius_deg=30.0,
       )
 
   def test_waypoint_count_and_step_limits(self):

@@ -371,12 +371,14 @@ class OpenDoorTreeTest(absltest.TestCase):
       mode=orientation_cls.Mode.RADIAL,
       azimuth_deg=0.0,
       pitch_deg=0.0,
-      max_grip_turn_deg=162.0,
+      end_angle_to_radius_deg=-87.0,
     )
     self.assertIs(kwargs["orientation"], orientation_cls.return_value)
 
   def test_without_a_cap_the_orientation_has_none(self):
-    self.door_cfg = dataclasses.replace(self.door_cfg, max_grip_turn_deg=None)
+    self.door_cfg = dataclasses.replace(
+      self.door_cfg, end_angle_to_radius_deg=None
+    )
     self._build()
     orientation_cls = self.solution.skills.ai.omts.generate_arc_frames.omts.motion.ToolOrientation
     orientation_cls.assert_called_once_with(
@@ -1017,8 +1019,9 @@ class DoorConfigTest(absltest.TestCase):
     self.assertIsNone(cfg.close_width_m)
     # 50 mm at the door, short of the stock handle's rail at 90 deg.
     self.assertEqual(cfg.open_width_m, 0.050)
-    # Square to the door at 90 deg (the grasp is 17.7 deg off square).
-    self.assertEqual(cfg.max_grip_turn_deg, 162.0)
+    # Square to the door at 90 deg, from behind: 87 deg clockwise of the
+    # hinge-to-bar line (the bar sits 24 mm out from the door).
+    self.assertEqual(cfg.end_angle_to_radius_deg, -87.0)
 
   def test_real_door_section_differs_from_the_sim_only_where_it_should(self):
     sim = load_app_config(_REBOT_CONFIG).door
@@ -1119,9 +1122,9 @@ class DoorConfigTest(absltest.TestCase):
       {"close_width_m": -0.001},
       {"close_width_m": math.inf},
       {"close_width_m": "0.01"},
-      {"max_grip_turn_deg": 0.0},
-      {"max_grip_turn_deg": math.inf},
-      {"max_grip_turn_deg": "162"},
+      {"end_angle_to_radius_deg": 180.5},
+      {"end_angle_to_radius_deg": math.inf},
+      {"end_angle_to_radius_deg": "-87"},
       {"orientation_mode": "FIXED_AZIMUTH"},  # with the cap
       {"open_width_m": 0.0},
       {"open_width_m": math.inf},
@@ -1660,8 +1663,8 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     self.assertEqual(params.total_angle_deg, -90.0)
     self.assertEqual(params.num_waypoints, 36)
     self.assertEqual(params.orientation.mode, 0)  # RADIAL
-    self.assertTrue(params.orientation.HasField("max_grip_turn_deg"))
-    self.assertEqual(params.orientation.max_grip_turn_deg, 162.0)
+    self.assertTrue(params.orientation.HasField("end_angle_to_radius_deg"))
+    self.assertEqual(params.orientation.end_angle_to_radius_deg, -87.0)
     self.assertEqual(params.frame_prefix, "door_arc")
 
   def test_swings_and_belief_door_updates(self):

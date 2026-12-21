@@ -19,8 +19,8 @@ computes the frames (skills/motion/arc_math.py) and writes them as children of
 the root object in one world update. It never moves a robot; move_robot
 targets the frames afterwards.
 
-The tool does not turn with the pivot (in RADIAL, only past
-orientation.max_grip_turn_deg) and has no roll (skills/motion/arc_math.py), so
+The tool does not turn with the pivot (in RADIAL, only once it reaches
+orientation.end_angle_to_radius_deg) and has no roll (skills/motion/arc_math.py), so
 the grip must be free to turn on the swinging part (a free-spinning bar, knob
 or crank). The footprint locks the universe: run it in
 a bt.Sequence, never in a bt.Parallel (executive error 18201).
@@ -119,16 +119,17 @@ def validate(params: pb.GenerateArcFramesParams) -> str:
     )
   if orientation.mode not in (m.value for m in arc_math.Mode):
     raise _error(INVALID_PARAMS, f"unknown orientation.mode {orientation.mode}")
-  if orientation.HasField("max_grip_turn_deg"):
-    cap = orientation.max_grip_turn_deg
+  if orientation.HasField("end_angle_to_radius_deg"):
+    cap = orientation.end_angle_to_radius_deg
     if orientation.mode != arc_math.Mode.RADIAL:
       raise _error(
-        INVALID_PARAMS, "orientation.max_grip_turn_deg is for RADIAL only"
+        INVALID_PARAMS, "orientation.end_angle_to_radius_deg is for RADIAL only"
       )
-    if not (np.isfinite(cap) and cap > 0.0):
+    if not -180.0 <= cap <= 180.0:  # False for NaN
       raise _error(
         INVALID_PARAMS,
-        f"orientation.max_grip_turn_deg is {cap}; it must be finite and > 0",
+        f"orientation.end_angle_to_radius_deg is {cap}; it must be in"
+        " [-180, 180]",
       )
   prefix = params.frame_prefix or DEFAULT_PREFIX
   if not _PREFIX_RE.fullmatch(prefix):
@@ -231,9 +232,9 @@ def compute_frames(
       approach_offset_m=params.approach_offset_m,
       radial_origin=origin,
       prefix=prefix,
-      max_grip_turn_deg=(
-        params.orientation.max_grip_turn_deg
-        if params.orientation.HasField("max_grip_turn_deg")
+      end_angle_to_radius_deg=(
+        params.orientation.end_angle_to_radius_deg
+        if params.orientation.HasField("end_angle_to_radius_deg")
         else None
       ),
     )

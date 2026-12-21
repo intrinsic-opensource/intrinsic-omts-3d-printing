@@ -215,11 +215,14 @@ door:
   pitch_deg: 0.0
   # RADIAL alone turns the gripper about 183 deg on the door's bar over the
   # swing, and from about 82 deg the gripper's body (its 184 mm jaw slide
-  # rail) meets the stock handle's rail, 5.9 mm in at 90 deg. Capped here, the
-  # gripper turns with the door from about 63 deg on and ends square to it
-  # (the grasp is 17.7 deg off square): offline, every 5 deg reachable and the
-  # body at least 29 mm clear (REAL_ARM_DOOR.md, Gazebo pass).
-  max_grip_turn_deg: 162.0
+  # rail) meets the stock handle's rail, 5.9 mm in at 90 deg. Here the turn
+  # ends square to the door, held from behind its plane: the tool's azimuth
+  # 87 deg clockwise of the hinge-to-bar line (90 less the bar's 24 mm offset
+  # from the door at 460 mm, 2.96 deg). The gripper turns with the door from
+  # about 63 deg on. Offline: every 5 deg reachable, the body at least 29 mm
+  # clear, and with the printer 3 cm or 3 deg off it still ends square
+  # (REAL_ARM_DOOR.md, Gazebo pass).
+  end_angle_to_radius_deg: -87.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
   # The fingers open 50 mm at the door, 17 mm a side around the 16 mm bar. At

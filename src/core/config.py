@@ -575,10 +575,12 @@ class DoorConfig:
         `'FIXED_AZIMUTH'` (`azimuth_deg` for the whole arc).
       azimuth_deg: `FIXED_AZIMUTH` only: the approach azimuth, degrees.
       pitch_deg: Degrees below the horizontal the tool points, in (-90, 90).
-      max_grip_turn_deg: `RADIAL` only: the most the grip turns on the door
-        over the swing, degrees, > 0 (the arc skill's
-        `orientation.max_grip_turn_deg`); past it the tool turns with the
-        door. None: no limit.
+      end_angle_to_radius_deg: `RADIAL` only: where the grip's turn on the
+        bar ends, as the tool's azimuth relative to the door's radius (hinge
+        out to the grip), degrees in [-180, 180] (the arc skill's
+        `orientation.end_angle_to_radius_deg`); from there the tool turns with
+        the door. Set by the door alone, wherever the printer stands. None:
+        no end.
       joint_tightness_rad: Joint blending tightness of the swing.
       frame_prefix: Prefix of the arc frames' names.
       close_width_m: `icon_jaws` only: the width the jaws close to on the
@@ -621,7 +623,7 @@ class DoorConfig:
   orientation_mode: str = "RADIAL"
   azimuth_deg: float = 0.0
   pitch_deg: float = 0.0
-  max_grip_turn_deg: float | None = None
+  end_angle_to_radius_deg: float | None = None
   joint_tightness_rad: float = 0.05
   frame_prefix: str = "arc"
   close_width_m: float | None = None
@@ -700,16 +702,17 @@ class DoorConfig:
       raise ValueError(
         f"door.pitch_deg must be in (-90, 90), got {self.pitch_deg}."
       )
-    cap = self.max_grip_turn_deg
+    cap = self.end_angle_to_radius_deg
     if cap is not None:
       if self.orientation_mode != "RADIAL":
         raise ValueError(
-          "door.max_grip_turn_deg needs orientation_mode 'RADIAL', got "
+          "door.end_angle_to_radius_deg needs orientation_mode 'RADIAL', got "
           f"'{self.orientation_mode}'."
         )
-      if not _is_number(cap) or not 0.0 < cap < math.inf:
+      if not _is_number(cap) or not -180.0 <= cap <= 180.0:
         raise ValueError(
-          f"door.max_grip_turn_deg must be a finite angle > 0, got {cap!r}."
+          "door.end_angle_to_radius_deg must be an angle in [-180, 180], got "
+          f"{cap!r}."
         )
     if self.joint_tightness_rad <= 0.0:
       raise ValueError(
