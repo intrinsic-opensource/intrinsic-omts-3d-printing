@@ -12,7 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Opens the printer's door: one behavior tree made of installed skills.
+"""Opens, or closes, the printer's door: behavior trees made of installed
+skills. `build_open_door_tree` opens it; `build_close_door_tree` (at the end of
+this docstring) closes it by the same grasp, swinging back along the opening's
+arc.
 
 The tree, in order (skill ids in brackets):
 
@@ -73,22 +76,25 @@ step on a real arm:
     and home.
   - `swing`: the whole tree.
 
-PULL ONLY, NO LIFT (design E's handle, src/core/door.py): the arm only ever
-pulls the bar to open the door. It never pushes the bar towards the printer,
-presses the closed door or closes the door (on the real door a push loads the
-pane's edge and the stock handle's flange), and it never lifts the bar upward
-(the printed rail is held down only by its weight and friction and would
-slide up off the strip). The tree keeps to that: the arc is always an opening
-one (`total_angle_deg = -target_deg`, the bar moving out, away from the
-printer; tests/unit/test_door_model.py) about the vertical hinge axis, so the
-grip point keeps its height; with `door.pitch_deg` 0 the grasp and every
-back-off are level, the grasp approaches with the gripper open and stops with
-the bar between the fingers, and every back-off goes along the tool's -Z,
-away from the bar (from the grasp through the approach's points, JOINT;
-elsewhere a relative LINEAR move). The door is closed by hand or, in simulation, with
-`control_door --action=close` (a belief-world write) or a simulation reset,
-never by the arm. The simulation cannot show a push's or a lift's damage, so
-keep the rule when changing the tree.
+PULL TO OPEN, PUSH ONLY ALONG THE CLOSING ARC, NO LIFT (design E's handle,
+src/core/door.py): the opening tree only ever pulls the bar. The closing tree
+pushes it, but only along the opening's arc run backwards, from the door's
+open stop (`door.target_deg`) down to `door.close_release_deg`; it never
+presses the closed door into its seat (on the real cell a magnet shuts the
+door from the release angle). A push loads the pane's edge and the stock
+handle's flange: on the real door the owner accepted (2026-12-21) that the
+handle may come off (research/REAL_ARM_DOOR_CLOSE.md). Neither tree ever lifts
+the bar upward (the printed rail is held down only by its weight and friction
+and would slide up off the strip). The trees keep to that: the arc is an
+opening one (`total_angle_deg = -target_deg`, the bar moving out, away from
+the printer; tests/unit/test_door_model.py) about the vertical hinge axis, so
+the grip point keeps its height, and the closing tree runs the same frames in
+reverse; with `door.pitch_deg` 0 the grasp and every back-off are level, the
+grasp approaches with the gripper open and stops with the bar between the
+fingers, and every back-off goes along the tool's -Z, away from the bar (from
+the grasp through the approach's points, JOINT; elsewhere a relative LINEAR
+move). The simulation cannot show a push's or a lift's damage, so keep the
+rule when changing the trees.
 
 Besides the skill calls, the pinch gripper adapter adds a short dwell (a
 PythonScript sleep) after each gripper command.
@@ -126,6 +132,32 @@ tree again, either
   - on a real printer (no door sensor), release the gripper and move the arm
     clear by hand or with the jogging tools, and close the door by hand, so
     the real door matches the closed belief door the tree assumes.
+
+Closing (`build_close_door_tree`): the door is assumed open at its stop,
+`door.target_deg` (the operator's word on a real cell; there is no sensor).
+  1. Open the gripper.
+  2. Write the belief door closed, generate the arc frames (exactly the
+     opening's: the skill reads the grip point from the belief door), and
+     write the belief door back at `door.target_deg`; three update_world
+     calls in a Sequence, with the arm still. No look and no locate: at the
+     stop the marker faces sideways; the belief printer pose is used (the
+     opening run's locate, or the configured pose).
+  3. Move to <prefix>_retreat (ANY, fully checked): the opening's retreat,
+     backed off from its last waypoint.
+  4. Approach the last waypoint <prefix>_wp_(N-1) (the opening's end pose)
+     through the approach's points (blended JOINT), close on the handle.
+  5. Swing back: one blended JOINT move through the waypoints in reverse,
+     from <prefix>_wp_(N-2) down to the one at `door.close_release_deg`
+     (<prefix>_grasp at 0), as a Branch on its preplan; then the belief door
+     at the release angle (best effort). No shorter fallbacks. A swing that
+     cannot be planned releases the handle and backs off through the
+     approach's points; one that fails while running releases and backs off
+     along tool -Z; both go home and fail.
+  6. Release, back off along tool -Z, go home. The belief door stays at the
+     release angle (the commanded one; on the real cell the magnet closes
+     the rest, unmeasured).
+Stop points: `approach` (to the grasp with the jaws open, back off, home) and
+`swing` (the whole tree).
 """
 
 import dataclasses
@@ -155,6 +187,8 @@ ROOT_OBJECT = "root"
 # Where `build_open_door_tree` may end early, in tree order; the last is the
 # whole tree.
 STOP_POINTS = ("locate", "approach", "swing")
+# Where `build_close_door_tree` may end early; the last is the whole tree.
+CLOSE_STOP_POINTS = ("approach", "swing")
 # The approach to the grasp, and the back-off from it, go through points this
 # far apart (at most) on the approach line, in one blended JOINT move.
 APPROACH_STEP_M = 0.015
@@ -181,6 +215,11 @@ def pregrasp_frame_name(prefix: str) -> str:
 def grasp_frame_name(prefix: str) -> str:
   """generate_arc_frames' grasp frame (start angle)."""
   return f"{prefix}_grasp"
+
+
+def retreat_frame_name(prefix: str) -> str:
+  """generate_arc_frames' retreat frame (the last waypoint, backed off)."""
+  return f"{prefix}_retreat"
 
 
 def waypoint_frame_name(prefix: str, index: int) -> str:
@@ -210,11 +249,15 @@ def _backed_off(
 
 
 def build_approach_task(
-  robot: Robot, door_cfg: DoorConfig, contact: Sequence[tuple[str, str]]
+  robot: Robot,
+  door_cfg: DoorConfig,
+  contact: Sequence[tuple[str, str]],
+  grasp_frame: str | None = None,
 ) -> bt.Node:
-  """From the pre-grasp to <prefix>_grasp, one blended JOINT move through the
-  points of `approach_distances` (see the module docstring, step 5)."""
-  grasp = grasp_frame_name(door_cfg.frame_prefix)
+  """From the pre-grasp to the grasp (`grasp_frame`, default
+  <prefix>_grasp), one blended JOINT move through the points of
+  `approach_distances` (see the module docstring, step 5)."""
+  grasp = grasp_frame or grasp_frame_name(door_cfg.frame_prefix)
   distances = approach_distances(door_cfg)
   return robot.build_move_blended_cartesian_task(
     [(ROOT_OBJECT, grasp)] * len(distances),
@@ -231,10 +274,12 @@ def build_back_off_grasp_task(
   door_cfg: DoorConfig,
   contact: Sequence[tuple[str, str]],
   why: str,
+  grasp_frame: str | None = None,
 ) -> bt.Node:
-  """From <prefix>_grasp back to the pre-grasp along the tool's -Z: the
-  approach's points in reverse, one blended JOINT move."""
-  grasp = grasp_frame_name(door_cfg.frame_prefix)
+  """From the grasp (`grasp_frame`, default <prefix>_grasp) back to the
+  pre-grasp along the tool's -Z: the approach's points in reverse, one
+  blended JOINT move."""
+  grasp = grasp_frame or grasp_frame_name(door_cfg.frame_prefix)
   distances = [*reversed(approach_distances(door_cfg)[:-1])]
   distances.append(door_cfg.approach_offset_m)
   return robot.build_move_blended_cartesian_task(
@@ -441,7 +486,10 @@ def build_generate_arc_frames_task(
 
 
 def build_set_belief_door_task(
-  solution: Any, door_cfg: DoorConfig, angle_deg: float
+  solution: Any,
+  door_cfg: DoorConfig,
+  angle_deg: float,
+  name: str | None = None,
 ) -> bt.Node:
   """Sets the belief door joint (only it) to `angle_deg` open."""
   update = object_world_updates_pb2.ObjectWorldUpdate(
@@ -457,7 +505,7 @@ def build_set_belief_door_task(
   )
   return bt.Task(
     action=solution.skills.ai.intrinsic.update_world(update=update),
-    name=f"Door: belief door at {angle_deg:.0f} deg",
+    name=name or f"Door: belief door at {angle_deg:.0f} deg",
   )
 
 
@@ -555,13 +603,16 @@ def _give_up(
   message: str,
   *,
   at_grasp: bool = False,
+  grasp_frame: str | None = None,
+  outcome: str = "opened",
 ) -> bt.Node:
   """Releases the handle, backs off along tool -Z, goes home (if configured)
-  and fails the tree. `at_grasp`: the arm is at <prefix>_grasp, so the
-  back-off goes through the approach's points (JOINT) rather than a relative
-  LINEAR move."""
+  and fails the tree. `at_grasp`: the arm is at the grasp (`grasp_frame`,
+  default <prefix>_grasp), so the back-off goes through the approach's points
+  (JOINT) rather than a relative LINEAR move. `outcome`: what the failure
+  node says did not happen ("opened" or "closed")."""
   back_off = (
-    build_back_off_grasp_task(robot, door_cfg, contact, why)
+    build_back_off_grasp_task(robot, door_cfg, contact, why, grasp_frame)
     if at_grasp
     else create_relative_retract_task(
       robot,
@@ -576,7 +627,7 @@ def _give_up(
       gripper.build_open_task(name=f"Door: release the handle ({why})"),
       back_off,
       *build_go_home_task(robot, door_cfg, why),
-      bt.Fail(failure_message=message, name=f"Door: not opened ({why})"),
+      bt.Fail(failure_message=message, name=f"Door: not {outcome} ({why})"),
     ],
   )
 
@@ -744,6 +795,194 @@ def build_open_door_tree(
   children += [
     gripper.build_close_task(name="Door: close on the handle"),
     build_swing_subtree(solution, robot, gripper, door_cfg, contact),
+    gripper.build_open_task(name="Door: release the handle"),
+    create_relative_retract_task(
+      robot,
+      door_cfg.approach_offset_m,
+      excluded_collision_pairs=contact,
+      task_name=(
+        f"Door: retreat {door_cfg.approach_offset_m * 100:.1f} cm (-Z tool)"
+      ),
+    ),
+    *build_go_home_task(robot, door_cfg),
+  ]
+  return bt.Sequence(name=name, children=children)
+
+
+def close_grasp_frame_name(door_cfg: DoorConfig) -> str:
+  """The closing grasp: the opening arc's last waypoint, the door at
+  `door.target_deg`."""
+  return waypoint_frame_name(door_cfg.frame_prefix, door_cfg.num_waypoints - 1)
+
+
+def close_swing_frames(door_cfg: DoorConfig) -> list[str]:
+  """The closing swing's frames, in the order the arm passes them: the
+  opening arc's waypoints in reverse, from the one before the closing grasp
+  down to the one at `door.close_release_deg` (<prefix>_grasp at 0).
+
+  DoorConfig keeps the release angle on a waypoint, below the target; the
+  rounding only absorbs its tolerance.
+  """
+  prefix = door_cfg.frame_prefix
+  n = door_cfg.num_waypoints
+  # Waypoint i is at target * (i + 1) / n; the release is at index r.
+  r = round(door_cfg.close_release_deg * n / door_cfg.target_deg) - 1
+  frames = [
+    waypoint_frame_name(prefix, i) for i in range(n - 2, max(r, 0) - 1, -1)
+  ]
+  if r < 0:
+    frames.append(grasp_frame_name(prefix))
+  return frames
+
+
+def build_close_swing_subtree(
+  solution: Any,
+  robot: Robot,
+  gripper: GripperInterface,
+  door_cfg: DoorConfig,
+  contact: Sequence[tuple[str, str]],
+) -> bt.Node:
+  """The closing swing, as a Branch on its preplan (see the module
+  docstring, closing step 5)."""
+  release = door_cfg.close_release_deg
+  label = f"{release:g} deg"
+  frames = close_swing_frames(door_cfg)
+  swing = robot.build_move_blended_cartesian_task(
+    [(ROOT_OBJECT, frame) for frame in frames],
+    motion_type="JOINT",
+    excluded_collision_pairs=contact,
+    name=f"Door: swing closed to {label} ({len(frames)} waypoints, JOINT)",
+    joint_tightness_rad=door_cfg.joint_tightness_rad,
+  )
+  plan = robot.build_preplan_task(
+    swing, name=f"Door: plan the swing closed to {label}"
+  )
+  run = bt.Fallback(
+    name=f"Door: swing closed to {label}",
+    children=[
+      bt.Sequence(
+        name=f"Door: swing closed to {label} and record it",
+        children=[
+          swing,
+          # Best effort: a failed belief write is not a failed swing.
+          bt.Fallback(
+            name=f"Door: record the door at {label} (best effort)",
+            children=[
+              build_set_belief_door_task(solution, door_cfg, release),
+              bt.Sequence(name="Door: belief door not updated", children=[]),
+            ],
+          ),
+        ],
+      ),
+      _give_up(
+        robot,
+        gripper,
+        door_cfg,
+        contact,
+        "closing swing failed",
+        "The closing swing passed its preplan but move_robot failed (its own"
+        " plan or while executing); the door may be partly closed and the"
+        " belief door is not updated",
+        outcome="closed",
+      ),
+    ],
+  )
+  return bt.Branch(
+    name=f"Door: swing closed to {label} if it can be planned",
+    if_condition=bt.SubTreeCondition(plan),
+    then_child=run,
+    else_child=_give_up(
+      robot,
+      gripper,
+      door_cfg,
+      contact,
+      "no closing swing plannable",
+      "The closing swing could not be planned",
+      at_grasp=True,
+      grasp_frame=close_grasp_frame_name(door_cfg),
+      outcome="closed",
+    ),
+  )
+
+
+def build_close_door_tree(
+  solution: Any,
+  robot: Robot,
+  gripper: GripperInterface,
+  door_cfg: DoorConfig,
+  *,
+  tool_object_name: str = "gripper",
+  name: str = "Close the printer door",
+  stop_after: str = "swing",
+) -> bt.Node:
+  """Builds the door-closing tree (see the module docstring, "Closing").
+
+  The door must be open at `door.target_deg` (its stop) when it starts.
+
+  Args:
+      solution: Connected SBL solution (its skills and resources).
+      robot: Robot adapter of the arm.
+      gripper: Gripper adapter.
+      door_cfg: The door section of the cell configuration.
+      tool_object_name: World object of the gripper; only its contact with the
+        handle is excluded from collision checking.
+      name: Name of the returned Sequence.
+      stop_after: One of `CLOSE_STOP_POINTS`; `'swing'` is the whole tree.
+
+  Returns:
+      A Sequence node; wrap it in `bt.BehaviorTree` to run it.
+
+  Raises:
+      ValueError: `stop_after` is not one of `CLOSE_STOP_POINTS`.
+  """
+  if stop_after not in CLOSE_STOP_POINTS:
+    raise ValueError(
+      f"stop_after must be one of {list(CLOSE_STOP_POINTS)}, got"
+      f" '{stop_after}'."
+    )
+  contact = _contact_pairs(door_cfg, tool_object_name)
+  grasp = close_grasp_frame_name(door_cfg)
+  target = door_cfg.target_deg
+  children: list[bt.Node] = [
+    gripper.build_open_task(name="Door: open the gripper"),
+    bt.Sequence(
+      name="Door: the opening's arc frames, the arm still",
+      children=[
+        build_set_belief_door_task(
+          solution,
+          door_cfg,
+          0.0,
+          name="Door: belief door closed, for the frames",
+        ),
+        build_generate_arc_frames_task(solution, door_cfg),
+        build_set_belief_door_task(
+          solution,
+          door_cfg,
+          target,
+          name=f"Door: belief door back at {target:g} deg",
+        ),
+      ],
+    ),
+    create_move_to_frame_task(
+      robot,
+      retreat_frame_name(door_cfg.frame_prefix),
+      ROOT_OBJECT,
+      motion_type="ANY",
+      task_name="Door: move to the closing pre-grasp (ANY)",
+    ),
+    build_approach_task(robot, door_cfg, contact, grasp),
+  ]
+  if stop_after == "approach":
+    children += [
+      build_back_off_grasp_task(
+        robot, door_cfg, contact, "stop after approach", grasp
+      ),
+      *build_go_home_task(robot, door_cfg, "stop after approach"),
+    ]
+    return bt.Sequence(name=name, children=children)
+  children += [
+    gripper.build_close_task(name="Door: close on the handle"),
+    build_close_swing_subtree(solution, robot, gripper, door_cfg, contact),
     gripper.build_open_task(name="Door: release the handle"),
     create_relative_retract_task(
       robot,

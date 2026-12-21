@@ -213,3 +213,7 @@ door:
   open_width_m: 0.050
   # The real arm's home, turned left (real_arm/named_configurations).
   home_joint_configuration: "home"
+  # The closing tree (tools/printer:close_door_bt) pushes the door back from
+  # its 90 deg stop to here and lets go: the magnet shuts it from 12 deg (8e).
+  # On a waypoint (2.5 deg apart): door_arc_wp_03.
+  close_release_deg: 10.0

@@ -185,6 +185,7 @@ py_test(
         "//src/hardware:gripper",
         "//src/hardware:robot",
         "//src/utils:math_utils",
+        "//tools/printer:close_door_bt_lib",
         "//tools/printer:open_door_bt_lib",
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl/testing:absltest",

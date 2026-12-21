@@ -50,7 +50,7 @@ glued or screwed is not known. The rule becomes:
 | Force on the bar | pulled, taken by the jaws' pads | pushed, through a 0.45 N·m grip: the bar may slide deeper between the jaws until it meets them |
 | Ends near | the 90 deg stop | the wrist-over-base singularity of the closed grasp (the opening's joint1/joint5 zigzag starts at about 0-5 deg) |
 | After the release | the door stays at its stop | the door keeps moving (the magnet); the back-off goes along tool -Z, away from it |
-| Belief door after | the angle reached | 0 deg (the magnet closes it from the release angle; not measured) |
+| Belief door after | the angle reached | the release angle (the magnet then closes it, unseen: no sensor, so the belief does not guess) |
 | Simulation | Gazebo's door swings to its stop | no magnet: the sim config releases at 0 deg, so Gazebo's door closes fully; no push damage, no 90 deg detent |
 
 ## Design (defaults, open to change)
@@ -71,14 +71,17 @@ glued or screwed is not known. The rule becomes:
      waypoint at `close_release_deg`), as a Branch on its preplan; if the
      preplan fails, release, back off and home, the door untouched. No
      shorter fallbacks: a half-closed door helps nothing.
-  6. Release, back off `approach_offset_m` along tool -Z, write the belief
-     door 0 deg, home.
+  6. Release, back off `approach_offset_m` along tool -Z, home. The belief
+     door was written at the release angle after the swing (best effort);
+     it is not set to 0: whether the magnet shut the door is not sensed.
 * **Stop points** like the opening's: `approach` (to the grasp at 90 deg
   with the jaws open, then back off and home) and `swing` (the whole tree),
-  plus `--target_deg` to end the push early (for the short push, C4).
+  plus the CLI's `--release_deg` to end the push early (for the short push,
+  C4: `--release_deg 80`).
 * **Config:** `door.close_release_deg` (real 10, sim 0; must be a multiple of
-  the waypoint step and at most 15). The real cell's 36 waypoints make it
-  `wp_03`.
+  the waypoint step, in [0, target)). The real cell's 36 waypoints make it
+  `wp_03`. No upper cap in the config: C0's measured angle is the limit for
+  the full close, and C4 needs a large one.
 * **Tests:** the close tree's order (belief writes before any move, frames
   in reverse, the swing ending at the release waypoint, no lift: the swing
   frames keep the grip's height), the config bounds, the CLI's refusal on a
@@ -104,7 +107,8 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
   *Demo:* the arm reaches the grasp and leaves the bar untouched (watch the
   bar's turn: it spins freely and was left wherever the opening released
   it).
-* **C4, real: a short push.** Grip and push 90 to 80 deg, release, back off,
+* **C4, real: a short push.** `--release_deg 80`: grip and push 90 to 80
+  deg, release, back off,
   home, speed scale 0.25, torques logged. *Demo:* the door moved about 10
   deg and the handle is still on; the push's load on joint1 and joint5.
 * **C5, real: the full close.** 90 to 10 deg, release; the magnet shuts the
