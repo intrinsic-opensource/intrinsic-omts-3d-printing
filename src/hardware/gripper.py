@@ -41,6 +41,12 @@ class GripperInterface(abc.ABC):
     """Builds a behavior tree task to close/grasp with the gripper."""
     raise NotImplementedError
 
+  def build_check_hold_task(self, name: str | None = None) -> bt.Node | None:
+    """Builds a task, run after a close onto a part, that fails unless the
+    gripper holds it; None when this gripper cannot tell (the default)."""
+    del name
+    return None
+
 
 class DioGripper(GripperInterface):
   """Digital I/O pneumatic or electrical gripper implementation."""
@@ -318,6 +324,12 @@ class IconJawsGripper(GripperInterface):
     self._part: str = config.gripper_part
     self._open_width: float = config.open_width_m
     self._close_width: float = config.close_width_m
+    self._hold: tuple[float, float] | None = (
+      (config.hold_min_width_m, config.hold_max_width_m)
+      if config.hold_min_width_m is not None
+      and config.hold_max_width_m is not None
+      else None
+    )
     self._excluded_objects = tuple(excluded_objects)
     self._skill = solution.skills.ai.intrinsic.move_gripper_joints
 
@@ -365,6 +377,27 @@ class IconJawsGripper(GripperInterface):
     return self.build_width_task(
       self._close_width,
       name or f"Close Jaws to {self._close_width * 1000:.0f} mm",
+    )
+
+  def build_check_hold_task(self, name: str | None = None) -> bt.Node | None:
+    """Waits for the jaws to stop and fails unless they stopped on the part
+    (`ai.omts.check_icon_jaws`, between `gripper.hold_min_width_m` and
+    `hold_max_width_m`); None if the config sets no range. The close
+    reports done before the real jaws stop, so this also replaces a wait."""
+    if self._hold is None:
+      return None
+    low, high = self._hold
+    action = self._solution.skills.ai.omts.check_icon_jaws(
+      icon=self._solution.resources[self._icon_name],
+      gripper_part=self._part,
+      gripper_object=self._object_name,
+      min_width_m=low,
+      max_width_m=high,
+    )
+    return bt.Task(
+      action=action,
+      name=name
+      or f"Check the Jaws Hold the Part ({low * 1000:.1f}-{high * 1000:.1f} mm)",
     )
 
 

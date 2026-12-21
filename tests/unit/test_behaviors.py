@@ -131,6 +131,9 @@ class BehaviorsTest(absltest.TestCase):
     self.gripper.build_close_task.side_effect = _make_mock_node_builder(
       "Close Gripper"
     )
+    # Only grippers that can tell build a hold check; a test that wants one
+    # sets it.
+    self.gripper.build_check_hold_task.return_value = None
 
     self.machine = mock.MagicMock(spec=CncMachineInterface)
     self.machine.build_open_door_task.side_effect = _make_mock_node_builder(
@@ -765,6 +768,8 @@ class BehaviorsTest(absltest.TestCase):
         "Move to Dynamic Pre-Grasp (root/pre_grasp)",
       ],
     )
+    # The hold is checked after the close, before the cube is attached.
+    self.gripper.build_check_hold_task.assert_called()
     (planned,) = self.robot.build_preplan_task.call_args.args
     self.assertEqual(
       [task.name for task in planned],
@@ -789,6 +794,31 @@ class BehaviorsTest(absltest.TestCase):
     )
     self.assertIn(("gripper", cube), pregrasp["excluded_collision_pairs"])
     self.assertIn(("printer", cube), pregrasp["excluded_collision_pairs"])
+
+  def test_the_hold_is_checked_between_the_close_and_the_attach(self):
+    self.gripper.build_check_hold_task.side_effect = _make_mock_node_builder(
+      "Check"
+    )
+    config = load_app_config("configs/rebot/app_config_real_perception.yaml")
+    pick = build_pick_from_infeed_subtree(
+      robot=self.robot,
+      gripper=self.gripper,
+      vision=self.vision,
+      infeed_strategy=PerceptionInfeedStrategy(
+        config=config.vision, view_frame_name="view"
+      ),
+      config=config,
+    )
+    names = [child.name for child in pick.children]
+    close = names.index("Close Gripper (Grasp Part)")
+    self.assertEqual(
+      names[close : close + 3],
+      [
+        "Close Gripper (Grasp Part)",
+        "Check the Gripper Holds the Part",
+        f"Attach {config.cycle.workpiece_id} to Gripper",
+      ],
+    )
 
   def test_preplan_needs_no_force_sensing_and_is_off_by_default(self):
     config = load_app_config("configs/rebot/app_config_real_perception.yaml")

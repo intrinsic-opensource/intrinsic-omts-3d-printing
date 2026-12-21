@@ -150,7 +150,12 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(config.cycle.workpiece_id, "test_cuboid_40x40x40")
     # Everything else is the real arm's, from its base file.
     self.assertEqual(config.robot, real.robot)
-    self.assertEqual(config.gripper, real.gripper)
+    self.assertEqual(
+      config.gripper,
+      dataclasses.replace(
+        real.gripper, hold_min_width_m=0.0375, hold_max_width_m=0.042
+      ),
+    )
     self.assertEqual(config.frames, real.frames)
     self.assertEqual(config.door, real.door)
     self.assertEqual(

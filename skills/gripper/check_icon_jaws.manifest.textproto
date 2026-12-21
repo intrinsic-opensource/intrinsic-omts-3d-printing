@@ -1,0 +1,20 @@
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "check_icon_jaws" }
+display_name: "Check ICON jaws hold a part"
+vendor { display_name: "OMTS" }
+documentation { description: "Waits for jaws that are a part of an ICON module to stop moving, sets the belief world's finger joints to the sensed width, and fails unless that width is between min_width_m and max_width_m: after a close, that the part is between the fingers. Commands nothing." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 30 }
+  python_config {
+    skill_module: "skills.gripper.check_icon_jaws"
+    proto_module: "skills.gripper.check_icon_jaws_pb2"
+    create_skill: "skills.gripper.check_icon_jaws.CheckIconJaws"
+  }
+}
+parameter { message_full_name: "omts.gripper.CheckIconJawsParams" }
+return_type { message_full_name: "omts.gripper.CheckIconJawsResult" }
+status_info { code: 2311 title: "Invalid check_icon_jaws parameters" }
+status_info { code: 2312 title: "The jaws do not hold the part" }

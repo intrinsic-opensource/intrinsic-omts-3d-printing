@@ -561,6 +561,27 @@ py_test(
 )
 
 py_test(
+    name = "test_check_icon_jaws",
+    srcs = ["test_check_icon_jaws.py"],
+    deps = [
+        "//skills/gripper:check_icon_jaws",
+        "//skills/gripper:check_icon_jaws_py_pb2",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_jaw_wait",
+    srcs = ["test_jaw_wait.py"],
+    deps = [
+        "//skills/gripper:jaw_wait",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_open_icon_jaws",
     srcs = ["test_open_icon_jaws.py"],
     deps = [

@@ -500,6 +500,55 @@ class HardwareAdaptersTest(absltest.TestCase):
     # No objects to exclude: the skill checks every collision.
     self.assertNotIn("collision_settings", skill_mock.call_args.kwargs)
 
+  def test_icon_jaws_gripper_checks_the_hold_when_it_has_a_range(self):
+    mock_solution = mock.MagicMock()
+    check = mock_solution.skills.ai.omts.check_icon_jaws
+    check.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.resources = {"icon": mock.sentinel.icon_resource}
+    plain = IconJawsGripper(
+      solution=mock_solution, config=self._icon_jaws_config()
+    )
+    self.assertIsNone(plain.build_check_hold_task())
+    check.assert_not_called()
+
+    gripper = IconJawsGripper(
+      solution=mock_solution,
+      config=self._icon_jaws_config(
+        hold_min_width_m=0.0375, hold_max_width_m=0.042
+      ),
+    )
+    task = gripper.build_check_hold_task()
+    self.assertIsInstance(task, bt.Task)
+    self.assertEqual(task.name, "Check the Jaws Hold the Part (37.5-42.0 mm)")
+    check.assert_called_once_with(
+      icon=mock.sentinel.icon_resource,
+      gripper_part="gripper",
+      gripper_object="gripper",
+      min_width_m=0.0375,
+      max_width_m=0.042,
+    )
+    # The other grippers cannot tell.
+    self.assertIsNone(
+      DioGripper(
+        solution=mock.MagicMock(),
+        config=GripperConfig(
+          type="dio",
+          dio_open_pin=0,
+          dio_close_pin=1,
+          dio_output_block_name="digital_out",
+          dio_device_name="ur_module",
+        ),
+      ).build_check_hold_task()
+    )
+
+  def test_icon_jaws_hold_range_checks(self):
+    for low, high in ((0.035, 0.042), (0.040, 0.039), (0.0375, 0.070)):
+      with self.subTest(low=low, high=high):
+        with self.assertRaisesRegex(ValueError, "hold_min_width_m"):
+          self._icon_jaws_config(hold_min_width_m=low, hold_max_width_m=high)
+    with self.assertRaisesRegex(ValueError, "go together"):
+      self._icon_jaws_config(hold_min_width_m=0.0375)
+
   def test_icon_jaws_gripper_excludes_the_part(self):
     mock_solution = mock.MagicMock()
     mock_solution.world.list_object_names.return_value = [

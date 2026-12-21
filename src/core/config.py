@@ -95,6 +95,11 @@ class GripperConfig:
       close_width_m: Width `IconJawsGripper` closes to. On a part, close
         inside its width so the jaws stop on its faces and press with the
         chain's grip limit.
+      hold_min_width_m: `icon_jaws`, optional, with `hold_max_width_m`: the
+        jaws hold the part when they stop between these widths. When set,
+        the pick checks it after the close (`ai.omts.check_icon_jaws`) and
+        fails if they closed on nothing or jammed.
+      hold_max_width_m: See `hold_min_width_m`.
   """
 
   type: str
@@ -112,6 +117,8 @@ class GripperConfig:
   gripper_part: str | None = None
   open_width_m: float | None = None
   close_width_m: float | None = None
+  hold_min_width_m: float | None = None
+  hold_max_width_m: float | None = None
 
   def __post_init__(self) -> None:
     if self.type == "robotiq":
@@ -143,6 +150,24 @@ class GripperConfig:
         "icon_jaws needs 0 <= close_width_m < open_width_m, got "
         f"{self.close_width_m} and {self.open_width_m}."
       )
+    hold = (self.hold_min_width_m, self.hold_max_width_m)
+    if hold != (None, None):
+      if self.type != "icon_jaws" or None in hold:
+        raise ValueError(
+          "gripper.hold_min_width_m and hold_max_width_m go together, and "
+          "only with type icon_jaws."
+        )
+      low, high = hold
+      # Closed on nothing, the jaws reach close_width_m: under the range, so
+      # the check can tell. Fully open, they are over it.
+      if not (
+        self.close_width_m < low <= high < self.open_width_m  # type: ignore[operator]
+      ):
+        raise ValueError(
+          "icon_jaws needs close_width_m < hold_min_width_m <= "
+          "hold_max_width_m < open_width_m, got "
+          f"{self.close_width_m}, {low}, {high}, {self.open_width_m}."
+        )
 
 
 @dataclasses.dataclass(frozen=True)

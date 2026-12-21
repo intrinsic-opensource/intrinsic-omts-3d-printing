@@ -202,6 +202,34 @@ swings.
 With no cube on the bed (the estimate faked by a test object at the same
 pose), the grasp check fails and the arm backs out.
 
+*Done in code (2026-12-21), not run:*
+
+* **Waiting:** `skills/gripper/jaw_wait.py` reads the sensed width until it
+  is within tolerance of the goal, or hasn't changed by more than 0.5 mm for
+  0.5 s, or the timeout runs out. It counts polls (0.1 s apart), so tests
+  drive it with lists of widths.
+* **Open:** `open_icon_jaws` waits that way inside ICON's session, where it
+  used to sleep 0.5 s. It succeeds when the jaws are at the width, even if
+  ICON's move reported unfinished. A test replays 7e's 40.7 → 70.2 mm.
+* **Hold check:** `ai.omts.check_icon_jaws` is a new skill, installed with
+  `--//:rebot_hardware=real`. It commands nothing: it waits for the jaws to
+  stop, syncs the belief fingers, and fails (`NOT_HELD`, 2312) under
+  `min_width_m` ("nothing between the jaws") or over `max_width_m` ("something
+  else, or they jammed").
+* **The close is unchanged.** It is still `move_gripper_joints`, which worked
+  in 7e. A point-to-point close onto a part would never reach its goal, and
+  what ICON does when its session then ends is unknown, so the check reads
+  and doesn't command.
+* **In the pick:** `GripperInterface.build_check_hold_task` returns `None`
+  unless the gripper can tell. `IconJawsGripper` builds the check when
+  `gripper.hold_min_width_m` and `hold_max_width_m` are set; the config
+  requires close < min ≤ max < open. The pick runs it between the close and
+  the attach. The real perception config sets 37.5–42.0 mm (7e: 38.8–40.2 on
+  the cube, 36 on nothing).
+* **Not done:** `enable_gripper` before the first jaw command. Whether the
+  reBot's jaws, an ICON part, accept it is an open question that needs the
+  arm.
+
 ### Step 4: A way out, and a known start
 
 * Wrap the approach, close and lift in a `bt.Fallback`. On failure: open the

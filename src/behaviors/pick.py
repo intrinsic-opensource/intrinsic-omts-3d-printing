@@ -56,8 +56,9 @@ def build_pick_from_infeed_subtree(
   6. Approach `grasp` standoff (`LINEAR`), perform compliant touchdown along
      tool +Z (`config.pick_touchdown`), and execute relative linear retract
      along tool -Z (`create_seated_approach_tasks`).
-  7. Close gripper to grasp part and attach workpiece entity to gripper in the
-     belief world.
+  7. Close gripper to grasp part, check it holds the part if the gripper can
+     tell (`build_check_hold_task`), and attach workpiece entity to gripper in
+     the belief world.
   8. Retract arm linearly back up to `pre_grasp` (`LINEAR`).
 
   Args:
@@ -240,9 +241,15 @@ def build_pick_from_infeed_subtree(
       pregrasp_task,
       *approach_tasks,
       gripper.build_close_task(name="Close Gripper (Grasp Part)"),
-      attach_task,
-      retract_task,
     ]
   )
+  # The jaws stopped on the part, not on nothing (step 3 of
+  # research/REAL_ARM_CLUSTER_PICK.md); only grippers that can tell.
+  check_hold = gripper.build_check_hold_task(
+    name="Check the Gripper Holds the Part"
+  )
+  if check_hold is not None:
+    tasks.append(check_hold)
+  tasks.extend([attach_task, retract_task])
 
   return bt.Sequence(name="1. Infeed Pick Subtree", children=tasks)

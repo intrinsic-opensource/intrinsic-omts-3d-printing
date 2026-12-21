@@ -410,6 +410,9 @@ intrinsic_solution(
             "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:move_gripper_joints_skill",
             # The open, from ICON's setpoint (IconJawsGripper).
             "//skills/gripper:open_icon_jaws_skill",
+            # After a close, that the jaws stopped on the part
+            # (IconJawsGripper.build_check_hold_task).
+            "//skills/gripper:check_icon_jaws_skill",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",

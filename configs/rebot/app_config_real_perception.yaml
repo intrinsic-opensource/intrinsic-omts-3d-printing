@@ -16,6 +16,14 @@
 
 base: "app_config_real.yaml"
 
+gripper:
+  # After the close, the pick waits for the jaws to stop and checks they
+  # stopped on the cube (ai.omts.check_icon_jaws, step 3). In 7e they stopped
+  # at 38.8 to 40.2 mm on the 40 mm cube; on nothing they close to the 36 mm
+  # close_width_m.
+  hold_min_width_m: 0.0375
+  hold_max_width_m: 0.042
+
 vision:
   camera_name: "realsense_camera"
   # The cube's own estimator: 7e registered it with the "black cube" prompt,

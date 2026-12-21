@@ -24,6 +24,11 @@ safety action and leaves the module deactivated. This skill instead runs ICON's
 `intrinsic.point_to_point_move`, which starts from that setpoint, checks the
 sensed width, and then sets the belief world's finger joints to what ICON
 senses, so the world matches the jaws again.
+
+ICON reports the move done before the real jaws get there (step 7e: "failed"
+at 40.7 mm, then 70.2 mm a moment later), so the skill reads the sensed width
+until it reaches the goal or stops changing (`jaw_wait`), not once after a
+fixed settle.
 """
 
 import time
@@ -39,6 +44,7 @@ from intrinsic.world.proto import (
   object_world_updates_pb2,
 )
 
+from skills.gripper import jaw_wait
 from skills.gripper import open_icon_jaws_pb2 as pb
 
 INVALID_INPUT = 2301
@@ -47,8 +53,6 @@ NOT_REACHED = 2302
 _ACTION = "intrinsic.point_to_point_move"
 _DEFAULT_TOLERANCE_M = 0.003
 _DEFAULT_TIMEOUT_S = 10.0
-# The jaws' sensed position trails the move's end: wait before reading it.
-_SETTLE_S = 0.5
 
 
 def _optional(params, field, default):
@@ -65,16 +69,19 @@ def sensed_width(positions: Sequence[float]) -> float:
   return -sum(positions)
 
 
-def fit_to_object(sensed: Sequence[float], num_joints: int) -> list[float]:
+def fit_to_object(
+  sensed: Sequence[float], num_joints: int, error_code: int = INVALID_INPUT
+) -> list[float]:
   """The sensed values for a world object with `num_joints` joints: a one-joint
-  part on a two-finger object is repeated; any other mismatch is an error."""
+  part on a two-finger object is repeated; any other mismatch is an error,
+  raised with `error_code`."""
   values = [float(v) for v in sensed]
   if len(values) == num_joints:
     return values
   if len(values) == 1:
     return values * num_joints
   raise skill_interface.SkillError(
-    INVALID_INPUT,
+    error_code,
     f"ICON reports {len(values)} finger joints, the world object has "
     f"{num_joints}",
   )
@@ -174,29 +181,43 @@ class OpenIconJaws(skill_interface.Skill):
       goal_position={"joints": finger_goal(params.width_m, count)},
       goal_velocity={"joints": [0.0] * count},
     )
+    timeout = _optional(params, "timeout_s", _DEFAULT_TIMEOUT_S)
+    tolerance = _optional(params, "tolerance_m", _DEFAULT_TOLERANCE_M)
+
+    def read_sensed() -> list[float]:
+      return [
+        js.position_sensed
+        for js in client.get_status().part_status[part].joint_states
+      ]
+
     with client.start_session([part]) as session:
       action = session.add_action(icon_api.Action(1, _ACTION, part, fixed))
-      done = session.start_action_and_wait(
-        action,
-        timeout_s=_optional(params, "timeout_s", _DEFAULT_TIMEOUT_S),
+      done = session.start_action_and_wait(action, timeout_s=timeout)
+      # Inside the session, as the jaws may still be moving.
+      _, ended = jaw_wait.wait_for_jaws(
+        lambda: sensed_width(read_sensed()),
+        jaw_wait.Wait(timeout_s=timeout),
+        goal_m=params.width_m,
+        tolerance_m=tolerance,
+        sleep=time.sleep,
       )
-      time.sleep(_SETTLE_S)
 
-    sensed = [
-      js.position_sensed
-      for js in client.get_status().part_status[part].joint_states
-    ]
+    sensed = read_sensed()
     # The world follows the jaws whether or not they got there.
     world.update_joint_positions(
       gripper, fit_to_object(sensed, len(gripper.joint_positions))
     )
     width = sensed_width(sensed)
-    tolerance = _optional(params, "tolerance_m", _DEFAULT_TOLERANCE_M)
-    if not done or abs(width - params.width_m) > tolerance:
+    if abs(width - params.width_m) > tolerance:
+      reason = {
+        jaw_wait.Ended.STOPPED: "they stopped there",
+        jaw_wait.Ended.TIMED_OUT: f"still moving after {timeout:g} s",
+      }.get(ended, "they moved away")
       raise skill_interface.SkillError(
         NOT_REACHED,
         f"The jaws are {width * 1000:.1f} mm apart, not "
-        f"{params.width_m * 1000:.1f} mm"
-        + ("" if done else " (the move did not finish in time)"),
+        f"{params.width_m * 1000:.1f} mm ({reason}"
+        + ("" if done else "; ICON's move did not finish in time")
+        + ")",
       )
     return pb.OpenIconJawsResult(sensed_width_m=width)

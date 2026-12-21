@@ -46,10 +46,14 @@ class _Session:
 
 
 class _Client:
-  """ICON with one part; `sensed` is what its joints report afterwards."""
+  """ICON with one part; `sensed` is what its joints report afterwards, or
+  `readings`, one per status read, the last one repeated."""
 
-  def __init__(self, sensed, done=True, part="gripper", num_joints=2):
-    self.sensed = sensed
+  def __init__(
+    self, sensed=None, done=True, part="gripper", num_joints=2, readings=()
+  ):
+    self.readings = list(readings) or [sensed]
+    self.status_reads = 0
     self.done = done
     self.actions = []
     self.timeouts = []
@@ -71,7 +75,9 @@ class _Client:
     return _Session(self)
 
   def get_status(self):
-    states = [types.SimpleNamespace(position_sensed=v) for v in self.sensed]
+    sensed = self.readings[min(self.status_reads, len(self.readings) - 1)]
+    self.status_reads += 1
+    states = [types.SimpleNamespace(position_sensed=v) for v in sensed]
     return types.SimpleNamespace(
       part_status={self._part: types.SimpleNamespace(joint_states=states)}
     )
@@ -154,10 +160,29 @@ class OpenIconJawsTest(absltest.TestCase):
       self._execute(client, world, _params())
     self.assertLen(world.written, 1)
 
-  def test_unfinished_move_fails(self):
-    client = _Client(sensed=[-0.035, -0.035], done=False)
-    with self.assertRaisesRegex(skill_interface.SkillError, "did not finish"):
+  def test_unfinished_move_fails_short_of_the_width(self):
+    client = _Client(sensed=[-0.030, -0.030], done=False)
+    with self.assertRaisesRegex(
+      skill_interface.SkillError, "stopped there; ICON's move did not finish"
+    ):
       self._execute(client, _World(), _params())
+
+  def test_waits_for_jaws_that_arrive_after_icon_reports_done(self):
+    """Step 7e: the move reported done at 40.7 mm, and the jaws reached 70.2
+    mm a moment later. The open succeeds once they are there."""
+    widths = [0.0407, 0.048, 0.056, 0.063, 0.068, 0.0702]
+    client = _Client(readings=[[-w / 2, -w / 2] for w in widths])
+    world = _World()
+    result = self._execute(client, world, _params())
+    self.assertAlmostEqual(result.sensed_width_m, 0.0702)
+    self.assertEqual(world.written, [(world.gripper, [-0.0351, -0.0351])])
+
+  def test_jaws_still_moving_at_the_timeout_fail(self):
+    # 1 mm more each read, never reaching 70 mm within 1 s of reads.
+    widths = [0.030 + 0.001 * i for i in range(20)]
+    client = _Client(readings=[[-w / 2, -w / 2] for w in widths])
+    with self.assertRaisesRegex(skill_interface.SkillError, "still moving"):
+      self._execute(client, _World(), _params(timeout_s=1.0))
 
   def test_unknown_part(self):
     client = _Client(sensed=[0.0, 0.0], part="other")
