@@ -593,6 +593,20 @@ The door behavior of PR #15 on the real arm and the printer mockup, from the
 model and the marker (8a, 8b) to a full swing and then the part (8f, 8g).
 Plan: `research/REAL_ARM_DOOR.md`.
 
+State 2026-12-18: work order 1-4 done (the measured door, stop points, speed
+scale, the door's grip and home, the real_cell Gazebo layout, look poses, both
+door sections). Work order 5 (Gazebo): locate and approach pass (the
+approach as joint moves through points on its line, past a singularity at
+the grasp; home and look moves routed with ANY); the full swing reaches 90
+deg, but from about 82 deg the gripper's body (its 184 mm jaw slide rail)
+meets the stock handle's rail, 5.9 mm in at 90 deg, in the real geometry
+too; the 60 deg fallback is clear by 34 mm. The release at the door now
+opens 50 mm (`door.open_width_m`; in the sim only the belief fingers),
+clear of the rail. How to reach 90 deg is undecided
+(REAL_ARM_DOOR.md, "Gazebo pass"). Also blocked: there is no `gz` CLI on
+gonzo-elitebook (nor in the distroless Gazebo pod), which the demo needs to
+read Gazebo's door angle; installing it needs sudo.
+
 ### Later, not planned now
 
 * Perception with the Orbbec camera (the D415 is step 7).

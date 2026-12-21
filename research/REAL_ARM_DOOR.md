@@ -121,6 +121,28 @@ each, run `detect_aruco_markers` alone a few times.
 repeated detections (several captures, each look pose) within 3 mm and
 0.5 deg of each other.
 
+Solved offline 2026-12-18 (a scratch solver over the research/tools `kin` and
+`cell` models: the printer at its tape pose, its safe-box walls, front dial,
+mockup heatbed and the closed door's boxes; incidence near 25 deg, the whole
+marker at least 40 px inside the image, the lines of sight clear of the handle,
+the arm 4 cm or more from every box, joints 0.15 rad from their limits; many
+random seeds). One set of joints serves both cameras, the real D415 and the
+sim's Orbbec, so `app_config.yaml` (sim, real_cell layout) and
+`app_config_real.yaml` share them:
+
+| Pose | Joints (rad) | D415: distance, incidence, marker side | Orbbec | Arm to boxes | Printer 3 cm, 3 deg off |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| look | 0.6554 0.1284 1.5244 -1.1573 0.9682 -0.3725 | 0.30 m, 25 deg, 220 px | 0.27 m, 25 deg | 17 cm | 15..38 deg, whole marker in both images |
+| F1 | -1.8515 0.7789 1.2134 -0.5350 -1.3447 -0.2298 | 0.21 m, 33 deg, 314 px | 0.18 m, 31 deg | 7 cm | loses a corner at some offsets |
+| F2 | 0.2708 0.1000 1.1211 -0.6646 0.9554 1.4200 | 0.30 m, 24 deg, 224 px | 0.27 m, 26 deg | 13 cm | loses a corner at some offsets |
+
+The look pose reaches back over the base (joint1 +0.66, the elbow folded) and
+is the closest of the three to the grasp (0.97 rad on the largest joint; the
+grasp is about -0.30 0.40 1.12 -0.72 0.01 0). F1 is near home in joint1.
+The Orbbec's optical frame is its camera object frame: Gazebo cameras look
+along the sensor's +x, and the sensor's rpy (90, -90, 0) turns that onto the
+object's +z, the tool axis, as the mount's comment says.
+
 ### 8c: look and locate as the tree
 
 `open_door_bt` with a stop after the locate step (a flag to add): open the
@@ -155,6 +177,122 @@ Target 90 deg, the hinge's stable position.
 Open the door, then the cube cycle from `view` (7f).
 *Demo:* one run: door opened, cube picked and set down. The door is closed by
 hand afterwards: the tree only opens it.
+
+## Gazebo pass (work order 5, 2026-12-18): blocked
+
+Deployed with `demo_open_door.sh` (layout real_cell, mockup bed, safe box,
+passive hinge, door closed); the deploy and the simulation reset pass. Logs:
+`~/omts-tools/door_sim/`.
+
+- **No `gz` CLI here.** gonzo-elitebook has none, the Gazebo pod is distroless
+  (no shell, no gz), and the GPU node was unreachable. `open_door_bt` then
+  refuses (exit 4: Gazebo's door angle unreadable), `sync_door` cannot run and
+  the script cannot check Gazebo's door. Workaround used: `open_door_bt
+  --door_is_closed` right after the reset (the reset closes Gazebo's door).
+  Fix: install Gazebo's CLI (sudo; the user's step).
+- **`--stop_after=locate` passes:** look pose, marker found with the sim
+  Orbbec, printer pose written, arc frames, home (`park_left`), all planned
+  and executed.
+- **`--stop_after=approach` and the full run fail** at "Door: move to the
+  grasp (LINEAR)": `move_robot` 10402, FinePathIK "without excessive change in
+  joint config", 1.13 rad (tolerance 0.785). The pre-grasp (ANY) ended at
+  `[-1.20, 0.37, 1.14, -0.77, -0.89, 0]`; FinePathIK's IK for the same pose
+  was `[-0.07, 0.37, 1.14, -0.77, 0.24, 0]`. Both give the same tool pose
+  (0.2 mm): joint1 and joint5 trade off (joint1 - joint5 constant) over 1.5
+  rad with joints 2-4 nearly still.
+- **Why (kin model):** at the grasp joint5's axis is vertical and passes
+  1.3 cm from joint1's axis: the arm is folded so far (elbow 0.20 m behind the
+  base) that the wrist is right above the base. Collinear joint1 and joint5
+  axes are a true singularity (the near-null joint motion is joint1 and
+  joint5 together, 0.71/0.71); it happens wherever the grip is a wrist length
+  (about 0.20 m, joint5 axis to the grip) from the base axis, horizontally.
+  The closed grip is 0.21-0.23 m out, and the door's arc crosses that radius
+  again near 40 deg (the wrist again 1.3 cm off the base axis). Near the
+  singularity a pose tolerance of a millimetre spans more than a radian of
+  joint1 and joint5, so the pre-grasp (ANY) stops on one solution and
+  FinePathIK, solving the exact pose, finds another.
+- **Offline:** the smallest singular value of the arm's Jacobian along the
+  RADIAL path (the joint5 ~ 0 branch) is 0.009 at the grasp and 0.008 at
+  40 deg (0.10-0.14 at 60-90 deg). Other approaches lose reach: RADIAL from 80
+  other origins within 0.4 m of the base (0.1 m grid) and FIXED_AZIMUTH at 0,
+  -20 and -35 deg. Pitching the approach does not help (+-10 deg: 0.006;
+  15 deg or more: unreachable), nor would a roll (joint6). Moving the
+  printer by up to 0.15 m away and 0.10 m sideways keeps the arc crossing the
+  singular radius (best 0.045; several placements unreachable): the hinge
+  would have to stand more than about 0.7 m from the base axis (radius
+  0.46 m plus 0.25 m) for the whole arc to stay outside it, against the part
+  grasp's shoulder torque, which set the placement.
+- **Decided (2026-12-18): option A.** The approach to the grasp is one
+  blended JOINT move through the grasp frame backed off 45, 30 and 15 mm
+  along the tool's Z, then the grasp (`open_door.build_approach_task`,
+  `APPROACH_STEP_M` 15 mm; `Robot.build_move_blended_cartesian_task` takes
+  `target_frame_offsets`); the back-off from the grasp (`stop_after=approach`
+  and "no swing plannable") is the same points in reverse. The back-offs
+  after a swing stay relative LINEAR moves. (The offline numbers above put
+  the tool 15 mm short of the grip; the skill puts it 15 mm beyond, so they
+  are approximate.)
+- **Home and look moves with motion type ANY.** With A, the approach stop
+  point then failed on the move home from the pre-grasp: "Unable to plan
+  joint interpolation path ... Path is not fulfilling path constraints" (the
+  4 ms failure of decision 20). Every joint move of the Robot adapter was
+  motion type JOINT, one straight path in joint space, collision checked but
+  never routed around anything. `build_move_joint_task` takes `motion_type`
+  now (default JOINT, the other cells unchanged); the door tree's look and
+  home moves use ANY.
+- **Gazebo, with A and ANY** (`open_door_bt --door_is_closed`, no gz CLI):
+  `--stop_after=approach` passes (look, locate, pre-grasp, approach, back-off,
+  home: exit 0). The full run swings to 90 deg (the belief door written at
+  90) and then fails at the retreat: its start is in collision, "gripper.
+  gripper_left" with "printer.door_link" (5 contacts).
+- **Why (first read, partly wrong): the release opens the fingers into the
+  handle's rail.** With only the finger boxes checked at the arm's final tool
+  pose and the door at 90 deg: the fingers closed on the bar are clear; at 90
+  deg the jaws open along the door, toward the handle's slanted rail
+  (`handle_slope_c`) and lip (`handle_lip_c`), and the left finger first
+  touches them at an opening of about 88-90 mm. The simulated gripper opens
+  fully (about 102 mm): 3.5 mm into the rail, 1.2 mm into the lip.
+- **Done: the door's own open width, 50 mm** (`door.open_width_m`, both door
+  sections): before the approach and at every release. The real jaws open to
+  it (`icon_jaws`). The sim's pinch gripper only grasps or releases, so it
+  still opens fully, in Gazebo too, and the tree then writes 50 mm into the
+  belief fingers (`BeliefOpenWidthGripper`, the user's choice): only the
+  plans see the narrower jaws, and the sim does not model the fingers'
+  contact with the rail.
+- **Gazebo, full run with the 50 mm release** (`full_90_release50.log`): the
+  swing reaches 90 deg (belief door 90); the retreat fails at the same arm
+  pose with 10201, now `gripper.gripper_end` against `printer.door_link` (3
+  collisions). The planner had named only the first entity before.
+- **Why (corrected): the gripper's body meets the stock handle's rail at the
+  end of the swing.** The body (`gripper_end`, the same in its visual and
+  collision meshes) has the jaws' slide rail, 184 mm wide (+-92 mm) along the
+  jaw axis, 73-110 mm behind the fingertips. Over the swing the tool turns
+  about 184 deg about the bar relative to the door (RADIAL: the grip's
+  azimuth goes from 18 to 111 deg while the door turns -90), which brings the
+  jaw axis, and that rail, along the door. With the tool pose matching each
+  door angle (closed jaws), the body's gap to the door's boxes:
+
+  | Door (deg) | 0-40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 | 90 |
+  | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+  | Gap (mm) | ~70 | 67 | 54 | 44 | 34 | 25 | 17.6 | 10.0 | 2.8 | in, 2.4 | in, 5.9 |
+
+  At 85 deg the body is 2.4 mm into the rail and 2.3 mm into the pane; at 90,
+  5.9 mm into the rail, 0.9 mm into its fill, touching the lip. The 60 deg
+  fallback is clear by 34 mm. The swing is planned against the door as it was
+  before it (closed), so no plan sees this; Gazebo executed it (the body
+  pushed the rail). A grip 10 mm shallower leaves 0.2 mm at 90 deg, 15 mm
+  shallower 4.8 mm, with the bar then at the fingertips. Fingers open to 50 mm
+  are clear at every angle. This is the real gripper's geometry: the real arm
+  would push its gripper's body into the stock handle near the end of a 90 deg
+  swing. Figures (the earlier, finger-only read):
+  `~/omts-tools/figures/door_real_cell/` (`door_collision_90`, `singularity`,
+  `singularity_animation.html`). Scripts: scratchpad `swing_body.py`,
+  `swing_shift.py`.
+- **Not decided:** how to reach the door's stable 90 deg without the body
+  meeting the rail: a lower target (75 deg: 10 mm; 70: 17.6 mm), if the door
+  stays there; an arc mode that turns the tool with the door near the end (a
+  skill change, reach unchecked); a handle with the bar further from the door;
+  or a shallower grip with one of these. Also open: check the swing against
+  the moving door (the planner does not).
 
 ## Risks
 
@@ -286,8 +424,24 @@ arm's application limits times the factor, per move.
    look poses) comes with step 4.
 4. Model and config: the measured door, the 0-90 deg hinge (11, 16), target
    90 with no fallbacks (1), the real-cell Gazebo layout (15), look poses
-   solved offline (12), a `door:` section in `app_config_real.yaml`.
+   solved offline (12), a `door:` section in `app_config_real.yaml`. Done
+   2026-12-18: the measured door and hinge (8a); `--//models/printer:layout=
+   real_cell` (`configs/rebot/printer_real_cell.updates.pbtxt`: the printer
+   reparented to `rebot_ground` at its tape pose, the part on the mockup bed;
+   with it the real arm's `named_configurations`, so `home` is turned left in
+   the sim too; `apply_scene_updates` counts it as a layout); the look poses
+   (8b); the sim door section (`app_config.yaml`) retargeted to the real_cell
+   layout, ending at `park_left` (the real home's pose, under the sim model's
+   name); `app_config_real.yaml`'s `door:` section, which differs from the
+   sim's only in `camera_name: realsense_camera`, `fallback_deg: []`,
+   `close_width_m: 0.010` and `home_joint_configuration: home`
+   (`test_open_door_behavior` holds it to that); `demo_open_door.sh` deploys
+   the real_cell layout (with `bed=mockup`, `collision=safe_box`) and takes
+   `STOP_AFTER`.
 5. Gazebo: `demo_open_door.sh` to 90 deg in the new layout, and each
-   `stop_after` point (14).
+   `stop_after` point (14). In progress 2026-12-18 ("Gazebo pass", above):
+   locate and approach pass (option A, ANY home); the full swing reaches
+   90 deg, but the gripper's body meets the stock handle's rail from about
+   82 deg (the release now opens 50 mm, clear); undecided; no `gz` CLI.
 6. Hardware, with the user at the e-stop: 8b to 8g, plan notes after each.
 7. The PR, once 8f works (18).
