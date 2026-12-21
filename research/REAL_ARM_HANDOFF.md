@@ -598,14 +598,15 @@ scale, the door's grip and home, the real_cell Gazebo layout, look poses, both
 door sections). Work order 5 (Gazebo): locate and approach pass (the
 approach as joint moves through points on its line, past a singularity at
 the grasp; home and look moves routed with ANY); the full swing reaches 90
-deg, but from about 82 deg the gripper's body (its 184 mm jaw slide rail)
-meets the stock handle's rail, 5.9 mm in at 90 deg, in the real geometry
-too; the 60 deg fallback is clear by 34 mm. The release at the door now
-opens 50 mm (`door.open_width_m`; in the sim only the belief fingers),
-clear of the rail. How to reach 90 deg is undecided
-(REAL_ARM_DOOR.md, "Gazebo pass"). Also blocked: there is no `gz` CLI on
-gonzo-elitebook (nor in the distroless Gazebo pod), which the demo needs to
-read Gazebo's door angle; installing it needs sudo.
+deg. Uncapped, from about 82 deg the gripper's body (its 184 mm jaw slide
+rail) meets the stock handle's rail, in the real geometry too; the arc skill
+now caps the grip's turn on the bar (`max_grip_turn_deg: 162`), so the
+gripper ends square to the door, every waypoint reachable and the body at
+least 29.8 mm clear offline. The release at the door opens 50 mm
+(`door.open_width_m`; in the sim only the belief fingers). The full tree to
+90 deg passes in Gazebo (2026-12-21; REAL_ARM_DOOR.md, "Gazebo pass"):
+Gazebo's door reads 89.65 deg after it (the `gz` CLI, gz-jetty, is now
+installed).
 
 ### Later, not planned now
 

@@ -287,12 +287,31 @@ passive hinge, door closed); the deploy and the simulation reset pass. Logs:
   `~/omts-tools/figures/door_real_cell/` (`door_collision_90`, `singularity`,
   `singularity_animation.html`). Scripts: scratchpad `swing_body.py`,
   `swing_shift.py`.
-- **Not decided:** how to reach the door's stable 90 deg without the body
-  meeting the rail: a lower target (75 deg: 10 mm; 70: 17.6 mm), if the door
-  stays there; an arc mode that turns the tool with the door near the end (a
-  skill change, reach unchecked); a handle with the bar further from the door;
-  or a shallower grip with one of these. Also open: check the swing against
-  the moving door (the planner does not).
+- **Decided (2026-12-21): the gripper square to the door at 90 deg.** The
+  door must reach 90 deg to stay open, so a lower target is out. The planner
+  cannot avoid the rail itself: the swing's waypoints are full poses (no
+  orientation freedom) and it is checked against the closed door. Offline,
+  for every approach direction at 0, 45, 75 and 90 deg: closed, the bar is
+  reachable only from the front (within about +-30 deg of square to the
+  door); from about 45 deg only from behind the door's plane; at 90 deg
+  square from behind is reachable and clear (RADIAL ends 21 deg past it). No
+  radial origin does it (12 tried: those that end square lose reach at 25-75
+  deg), so the arc skill got a cap: `orientation.max_grip_turn_deg`
+  (RADIAL only), the most the grip turns on the part since the grasp; past
+  it the tool turns with the part. `door.max_grip_turn_deg: 162` in both
+  door sections (the grasp is 17.7 deg off square): with the skill's own
+  frames, the tool ends at azimuth 89.7 deg (square: 90), every waypoint is
+  reachable and the body is at least 29.8 mm clear (uncapped: hits from 82.5
+  deg). Scripts: scratchpad `orient_sweep.py`, `origin_sweep.py`,
+  `clamp_sweep.py`, `cap_check.py`; figure
+  `~/omts-tools/figures/door_real_cell/door_body_on_rail.png`.
+- **Gazebo, full run with the cap** (`full_90_cap162.log`, redeployed for
+  the skill): the whole tree succeeds: locate, approach, close, swing to 90
+  deg, release (50 mm in the belief), retreat and home; belief door 90.
+  With the `gz` CLI installed (gz-jetty, 2026-12-21), Gazebo's door reads
+  89.65 deg after the run, and the printer did not move (0.0 mm).
+- **Still open:** the swing is checked against the moving door only offline
+  (the planner sees the closed door).
 
 ## Risks
 
@@ -440,8 +459,8 @@ arm's application limits times the factor, per move.
    `STOP_AFTER`.
 5. Gazebo: `demo_open_door.sh` to 90 deg in the new layout, and each
    `stop_after` point (14). In progress 2026-12-18 ("Gazebo pass", above):
-   locate and approach pass (option A, ANY home); the full swing reaches
-   90 deg, but the gripper's body meets the stock handle's rail from about
-   82 deg (the release now opens 50 mm, clear); undecided; no `gz` CLI.
+   locate and approach pass (option A, ANY home); the full tree to 90 deg
+   passes (2026-12-21) with the gripper ending square to the door
+   (`max_grip_turn_deg`) and a 50 mm release; Gazebo's door at 89.65 deg.
 6. Hardware, with the user at the e-stop: 8b to 8g, plan notes after each.
 7. The PR, once 8f works (18).
