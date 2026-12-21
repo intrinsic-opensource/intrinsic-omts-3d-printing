@@ -129,11 +129,51 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
   deg, release, back off,
   home, speed scale 0.25, torques logged. *Demo:* the door moved about 10
   deg and the handle is still on; the push's load on joint1 and joint5.
-* **C5, real: the full close.** 90 to 20 deg, release; the magnet shuts the
-  door. Speed 0.25, then 0.5. *Demo:* the door closed, the arm home.
-* **C6, the cell.** Open, pick, close, one after the other (the script used
-  for 8g), then as one tree with the door-then-pick follow-up. *Demo:* the
-  printer closed again after the part is out.
+* **C5, real: the full close. Done (2026-12-21), C3 and C4 skipped (the
+  owner's call).** The door opened by hand to its stop, then
+  `close_door_bt --config=configs/rebot/app_config_real.yaml --door_is_open
+  --allow_real --speed_scale 0.5`: exit 0 in 57 s, released at 20 deg, the
+  magnet shut the door fully, the handle stayed on, the arm home, ICON still
+  enabled. Peak |torque| (ICON status at 20 Hz,
+  `~/omts-tools/door_sim/real_close1_torques.csv`): j1 1.72, j2 10.96, j3
+  8.95, j4 2.82, j5 1.13, j6 0.42 N·m; the jaw motor's load between -22.8
+  (holding the bar, near its stall at about -25) and +30.9. The push barely
+  loads joint1 and joint5, the joints the plan worried about; joint2 is as in
+  the pick runs (11-13 N·m).
+* **C6, the cell. Done as a sequence (2026-12-21); one tree still to do.**
+  Open, pick, close, one after the other (the script used for 8g, extended
+  with `close_door_bt`), then as one tree with the door-then-pick
+  follow-up. *Demo:* the printer closed again after the part is out.
+  * **First try: ICON faulted on the opening's "close on the handle".** The
+    jaw move (`ai.intrinsic.move_gripper_joints`) began at the bar with the
+    jaws open; ICON's log: setpoint velocity 0.00916 against the claw's limit
+    0.00894, and the safety action failed on the same check, so ICON went
+    FAULTED. The arm held its pose (the closed door's grasp, joint5 0.002).
+    The cause, most likely: the close run before had released the bar with
+    `open_icon_jaws`, which writes the belief fingers at the sensed width
+    (49.4 mm, the jaws stopped short under a -10 load) while ICON's setpoint
+    stayed at 50 mm; `move_gripper_joints` plans from the belief, so its
+    first setpoint jumped about 0.3 mm per finger in one cycle. Not seen
+    before because the door-then-pick runs had a jaw cycle first (dropped
+    for this run). After a jaw cycle the setpoint and the sensed width agree
+    within 0.03 mm.
+  * **Recovery:** `inctl icon clear-faults` (both parts enabled again); a
+    plain move home was refused at planning (the jaws around the bar, no
+    gripper/handle exclusion); the door tree's own back-off
+    (`build_back_off_grasp_task`, the approach's points in reverse, contact
+    allowed) and home, at 0.5, from a scratch tree, after checking the tool
+    stood at `door_arc_grasp` (0.9 mm); then a jaw cycle 40/50 mm: fine.
+  * **Second try: passes,** with a jaw cycle (40, then 50 mm, through
+    `open_icon_jaws`) before each tree: home and jaws 15 s, door open 61 s
+    (belief 90), jaws and pick 82 s (dropped at A), jaws and close 47 s
+    (released at 20 deg); 3 min 36 s in all. The magnet shut the door, the
+    handle stayed on, and the dropped cube was clear of the closing door.
+    Peak |torque| over the sequence: j1 1.55, j2 12.58, j3 10.23, j4 3.04,
+    j5 1.14, j6 0.45 N·m (`~/omts-tools/door_sim/c6_173141_*`).
+  * **To do:** have the close start from ICON's setpoint, so no jaw cycle is
+    needed: `open_icon_jaws` writes ICON's commanded setpoint to the belief
+    fingers instead of the sensed width (they differ by a fraction of a
+    millimetre).
 
 ## Risks
 
