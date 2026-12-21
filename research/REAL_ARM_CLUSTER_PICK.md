@@ -337,6 +337,27 @@ pick when a print is ready.
 *Demo:* the process started from the Flowstate frontend or `inctl`, with no
 host process running; the cube is picked and released at A.
 
+*Stored-process route done in code (2026-12-21), not run:*
+`omts_app --save_process=<id>` builds the same tree, gives it asset metadata
+(vendor OMTS, not a subprocess) and stores it with `solution.processes.save`
+instead of running it. C3 found on 2026-11-19 that this works
+(`executive.run(solution.processes[id])` ran a stored tree) and that a deploy
+removes it, so it is stored again after each deploy, a step like the
+registration once was. It refuses `--simulation_mode` and `--reset_sim`, which
+belong to a run, and anything that is not an asset id, before it connects.
+
+The other route, a manifest declared with the solution so it survives a
+deploy, needs `feat/process-asset-rule`'s `intrinsic_process` rule and an
+export from a deployed solution. That's what paused C3: SBL resolves skills
+from a connected solution, so a hermetic build can't generate the manifest.
+It's left until a stored process proves itself on the cell. Things to check
+there:
+
+* whether the stored tree keeps the estimate's `execute_timeout` (step 5);
+* whether the tree finds the `view` frame and the skills in the frontend, as
+  it does when run from the host;
+* whether `bt.Fail` from the back-out shows as the process failing.
+
 ## 5. What stays off the cluster
 
 * The E-stop, power cycles, `inctl icon clear-faults` and `enable`: a

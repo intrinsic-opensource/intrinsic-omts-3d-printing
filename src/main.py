@@ -17,6 +17,7 @@
 from collections.abc import Sequence
 
 from absl import app, flags, logging
+from intrinsic.assets import id_utils
 from intrinsic.executive.proto import run_metadata_pb2
 from intrinsic.solutions import deployments, worlds
 
@@ -84,6 +85,14 @@ _OUTFEED_SPOT = flags.DEFINE_integer(
   "(from 0). Ignored when the config has no 'outfeed' section.",
   lower_bound=0,
 )
+_SAVE_PROCESS = flags.DEFINE_string(
+  "save_process",
+  None,
+  "Store the tree on the solution as a Process asset with this id (for "
+  "example 'ai.omts.rebot_pick') instead of running it; it then starts from "
+  "the frontend or inctl with no host process. A deploy removes it: store it "
+  "again after each deploy.",
+)
 _GRASP_PLANNER = flags.DEFINE_enum_class(
   "grasp_planner",
   None,
@@ -102,8 +111,10 @@ def run_machine_tending_pipeline(
   outfeed_spot: int = 0,
   reset_sim: bool = False,
   stop_after: str | None = None,
+  save_process_id: str | None = None,
 ) -> None:
-  """Connects to the solution deployment and executes the machine tending BT.
+  """Connects to the solution deployment and executes the machine tending BT,
+  or stores it as a Process asset (`save_process_id`).
 
   Args:
       solution_address: gRPC endpoint of the running SBL solution deployment.
@@ -120,6 +131,17 @@ def run_machine_tending_pipeline(
       stop_after: Optional last stage of the cycle (`CYCLE_STAGES`); `None`
         takes the config's `cycle.stop_after`.
   """
+  if save_process_id is not None:
+    if not id_utils.is_id(save_process_id):
+      raise ValueError(
+        f"--save_process wants an asset id such as 'ai.omts.rebot_pick', got"
+        f" {save_process_id!r}"
+      )
+    if simulation_mode is not None or reset_sim:
+      raise ValueError(
+        "--simulation_mode and --reset_sim are for a run; --save_process only"
+        " stores the tree"
+      )
   logging.info(
     "Connecting to Intrinsic solution at %s (cell: %s)...",
     solution_address,
@@ -190,6 +212,22 @@ def run_machine_tending_pipeline(
     stop_after=stop_after,
   )
 
+  if save_process_id is not None:
+    # Step 6 of research/REAL_ARM_CLUSTER_PICK.md: the same tree, stored on
+    # the solution, so the executive runs it with no host process attached.
+    tree.set_asset_metadata(
+      id=save_process_id,
+      vendor="OMTS",
+      doc=f"The {config.cell_name} cell's machine-tending tree, built by"
+      " omts_app from its config.",
+    )
+    solution.processes.save(tree)
+    logging.info(
+      "Stored the tree as process %s; it is not run. A deploy removes it.",
+      save_process_id,
+    )
+    return
+
   exec_sim_mode = to_executive_simulation_mode(simulation_mode)
   num_cycles = (
     num_cycles_override
@@ -252,6 +290,7 @@ def main(argv: Sequence[str]) -> None:
     outfeed_spot=_OUTFEED_SPOT.value,
     reset_sim=_RESET_SIM.value,
     stop_after=_STOP_AFTER.value,
+    save_process_id=_SAVE_PROCESS.value,
   )
 
 

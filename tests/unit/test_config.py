@@ -500,6 +500,44 @@ gripper:
 
   @mock.patch("src.main.deployments.connect")
   @mock.patch("src.main.build_machine_tending_behavior_tree")
+  def test_save_process_stores_the_tree_instead_of_running_it(
+    self, mock_build_bt: mock.MagicMock, mock_connect: mock.MagicMock
+  ):
+    """Step 6 of research/REAL_ARM_CLUSTER_PICK.md."""
+    mock_solution = mock.MagicMock()
+    mock_connect.return_value = mock_solution
+    tree = mock_build_bt.return_value
+    config = load_app_config("configs/rebot/app_config.yaml")
+    omts_main.run_machine_tending_pipeline(
+      solution_address="localhost:17080",
+      config=config,
+      save_process_id="ai.omts.rebot_pick",
+    )
+    kwargs = tree.set_asset_metadata.call_args.kwargs
+    self.assertEqual(kwargs["id"], "ai.omts.rebot_pick")
+    self.assertEqual(kwargs["vendor"], "OMTS")
+    mock_solution.processes.save.assert_called_once_with(tree)
+    mock_solution.executive.run.assert_not_called()
+
+    mock_connect.reset_mock()
+    for bad in (
+      {"save_process_id": "rebot_pick"},
+      {"save_process_id": "ai.omts.p", "reset_sim": True},
+      {
+        "save_process_id": "ai.omts.p",
+        "simulation_mode": SimulationMode.PREVIEW,
+      },
+    ):
+      with self.subTest(**{k: str(v) for k, v in bad.items()}):
+        with self.assertRaises(ValueError):
+          omts_main.run_machine_tending_pipeline(
+            solution_address="localhost:17080", config=config, **bad
+          )
+    # Refused before connecting.
+    mock_connect.assert_not_called()
+
+  @mock.patch("src.main.deployments.connect")
+  @mock.patch("src.main.build_machine_tending_behavior_tree")
   def test_run_machine_tending_pipeline_omts_and_dio_and_errors(
     self, mock_build_bt: mock.MagicMock, mock_connect: mock.MagicMock
   ):

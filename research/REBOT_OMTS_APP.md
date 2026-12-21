@@ -322,9 +322,20 @@ bazel run //src:omts_app -- --address=127.0.0.1:17080 \
   --config=configs/rebot/app_config_real_perception.yaml
 ```
 
-Not yet run on the arm (2026-12-21). Have someone at the E-stop, and watch the
-jaws: until step 3 of that plan, the jaw skills can report done before the
-jaws arrive.
+Not yet run on the arm (2026-12-21). Have someone at the E-stop. The tree
+syncs the world's joints from ICON first, waits for the jaws and checks that
+they hold the cube, and backs out to `view` if the pick fails partway (steps
+2 to 5 of that plan).
+
+To start the same tree with no host process, store it on the solution and
+start it from the frontend or `inctl` (step 6). A deploy removes it, so store
+it again after each deploy:
+
+```bash
+bazel run //src:omts_app -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real_perception.yaml \
+  --save_process=ai.omts.rebot_pick
+```
 
 ## Pick the measured 40 mm cube
 
