@@ -61,7 +61,8 @@ moved into skills.
 
 ### Step 1: 7f as config, the existing tree on the real arm
 
-`configs/rebot/app_config_real.yaml`:
+A new config, `configs/rebot/app_config_real_perception.yaml`, next to
+`app_config_real.yaml`, which keeps `known_pose` for step 6d:
 
 * `vision`: `camera_name: realsense_camera`, `sensor_ids: [1, 2]`,
   `infeed_mode: perception`, `frame_calculator: skill`, the 40 mm cube's
@@ -84,11 +85,37 @@ Check: the cube's world object is the one the estimator moves (the app uses
 tree has no `PythonScript` node (G7).
 
 *Demo:* the cube near the bed's front edge on the centreline (about 0.50 m
-out). `omts_app --config=configs/rebot/app_config_real.yaml` on the real arm,
+out). `omts_app --config=configs/rebot/app_config_real_perception.yaml` on the real arm,
 with someone at the E-stop. The tree registers the estimator, moves to the
 view, estimates, plans, picks, and releases at A. The host only submits the
 tree. The 7e workarounds (the 5 s waits, parking the cube) are gone or
 replaced by the config. G3 is still open, so watch the jaws.
+
+*Done in code (2026-12-21), not run on the arm or in sim* (no arm, and the
+cluster was busy):
+
+* The config holds only what differs from `app_config_real.yaml`. A config
+  can now name a `base:` file: its sections are merged over the base's, key
+  by key, and lists, scalars and `null` replace the base's value
+  (`src/core/config.py`, `_read_layered`). The two files can't drift apart.
+* The bed: `cycle.workpiece_support_objects` is unchanged. The real config's
+  `robot.enclosure_object_name: printer` already excludes the whole printer
+  against the part, so the cube may rest on any part of the printer model,
+  whichever printer model the build uses.
+* Tests: the config's values and that the rest is the real config's
+  (`test_config`); the D415 pipeline built from it, with no `PythonScript`
+  between capture and the grasp frames (`test_hardware_adapters`); the cycle
+  (`test_behaviors`): register, view, estimate before open, pick, release at
+  A, with the gripper and the printer excluded against the cube.
+* G7, partly: the retry's dwell between tries is still a `PythonScript`
+  (`create_dwell_task`), so a retry needs the code-execution pod. The pick
+  itself doesn't. A wait skill would remove it; it is used by the machine
+  adapter and the printer watch loop too.
+* Not covered without a cluster: that each skill accepts its parameters. The
+  hermetic contract test in `test_behaviors` (manifests against the real
+  tree) covers only `omts_solution`. Extending it to `rebot_solution` is the
+  first thing to do in step 2, which changes `plan_cuboid_grasp`'s
+  parameters.
 
 ### Step 2: The tree refuses an estimate it can't pick
 

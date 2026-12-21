@@ -1150,6 +1150,49 @@ def _load_outfeed(
   )
 
 
+def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+  """`over` on top of `base`: mappings merge key by key, anything else
+  (scalars, lists, null) replaces the base's value."""
+  merged = dict(base)
+  for key, value in over.items():
+    if isinstance(value, dict) and isinstance(merged.get(key), dict):
+      merged[key] = _merge(merged[key], value)
+    else:
+      merged[key] = value
+  return merged
+
+
+def _read_layered(
+  file_path: pathlib.Path, seen: tuple[pathlib.Path, ...]
+) -> dict[str, Any]:
+  """Reads a config file, merged over the file its `base` key names.
+
+  `base` is a path relative to the file. A config can then hold only what it
+  changes in another (configs/rebot/app_config_real_perception.yaml over
+  app_config_real.yaml), so the two cannot drift apart.
+
+  Raises:
+      ValueError: Not a mapping, a `base` that is not a string, or a cycle.
+  """
+  resolved = file_path.resolve()
+  if resolved in seen:
+    chain = " -> ".join(str(p) for p in (*seen, resolved))
+    raise ValueError(f"Configuration 'base' files form a cycle: {chain}")
+  raw = yaml.safe_load(file_path.read_text(encoding="utf-8"))
+  if not isinstance(raw, dict):
+    raise ValueError(
+      f"Configuration file {file_path} must contain a top-level mapping."
+    )
+  if "base" not in raw:
+    return raw
+  base = raw.pop("base")
+  if not isinstance(base, str) or not base:
+    raise ValueError(
+      f"'base' in {file_path} must be a path to another configuration file."
+    )
+  return _merge(_read_layered(file_path.parent / base, (*seen, resolved)), raw)
+
+
 def load_app_config(path: str | pathlib.Path) -> AppConfig:
   """Loads and strictly validates an AppConfig from a YAML or JSON configuration file.
 
@@ -1162,13 +1205,7 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
       Populated AppConfig dataclass instance.
   """
   file_path = pathlib.Path(path)
-  content = file_path.read_text(encoding="utf-8")
-  raw_data = yaml.safe_load(content)
-
-  if not isinstance(raw_data, dict):
-    raise ValueError(
-      f"Configuration file {file_path} must contain a top-level mapping."
-    )
+  raw_data = _read_layered(file_path, ())
   if "cell_name" not in raw_data or not raw_data["cell_name"]:
     raise KeyError(f"Missing required field 'cell_name' in {file_path}")
 

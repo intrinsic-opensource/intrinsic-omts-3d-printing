@@ -128,6 +128,80 @@ class ConfigTest(absltest.TestCase):
     self.assertFalse(sim.robot.ignore_is_settled)
     self.assertIsNone(sim.cycle.stop_after)
 
+  def test_rebot_real_perception_config_is_the_real_one_with_the_d415(self):
+    """Step 1 of research/REAL_ARM_CLUSTER_PICK.md: the real arm's config,
+    with the pick from the wrist D415 instead of the belief world."""
+    real = load_app_config("configs/rebot/app_config_real.yaml")
+    config = load_app_config("configs/rebot/app_config_real_perception.yaml")
+    self.assertEqual(config.vision.infeed_mode, "perception")
+    self.assertEqual(config.vision.camera_name, "realsense_camera")
+    self.assertEqual(config.vision.sensor_ids, (1, 2))
+    self.assertEqual(config.vision.frame_calculator, "skill")
+    self.assertEqual(
+      config.vision.pose_estimator_id,
+      "ai.omts.test_cuboid_40x40x40_cube_estimator",
+    )
+    self.assertEqual(
+      config.vision.scene_object_id, "ai.intrinsic.test_cuboid_40x40x40"
+    )
+    self.assertIsNotNone(config.vision.registration)
+    self.assertEqual(config.vision.registration.text_prompt, "black cube")
+    self.assertEqual(config.grasp.approach_tilt_degrees, 55.0)
+    self.assertEqual(config.cycle.workpiece_id, "test_cuboid_40x40x40")
+    # Everything else is the real arm's, from its base file.
+    self.assertEqual(config.robot, real.robot)
+    self.assertEqual(config.gripper, real.gripper)
+    self.assertEqual(config.frames, real.frames)
+    self.assertEqual(config.door, real.door)
+    self.assertEqual(
+      config.grasp.yaw_symmetry_degrees, real.grasp.yaw_symmetry_degrees
+    )
+    self.assertEqual(config.cycle.stop_after, "load")
+    self.assertEqual(
+      dataclasses.replace(config.cycle, workpiece_id=real.cycle.workpiece_id),
+      real.cycle,
+    )
+
+  def test_base_merges_mappings_and_replaces_everything_else(self):
+    folder = pathlib.Path(self.create_tempdir().full_path)
+    base = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
+    )
+    (folder / "base.yaml").write_text(yaml.safe_dump(base), encoding="utf-8")
+    (folder / "over.yaml").write_text(
+      yaml.safe_dump(
+        {
+          "base": "base.yaml",
+          "vision": {"sensor_ids": [2], "min_safe_z": 0.5},
+          "outfeed": None,
+        }
+      ),
+      encoding="utf-8",
+    )
+    over = load_app_config(folder / "over.yaml")
+    plain = load_app_config(folder / "base.yaml")
+    # A list replaces the base's list; the rest of the section is the base's.
+    self.assertEqual(over.vision.sensor_ids, (2,))
+    self.assertEqual(over.vision.min_safe_z, 0.5)
+    self.assertEqual(over.vision.camera_name, plain.vision.camera_name)
+    self.assertEqual(over.robot, plain.robot)
+    # null replaces a section too.
+    self.assertIsNotNone(plain.outfeed)
+    self.assertIsNone(over.outfeed)
+
+  def test_base_cycles_and_bad_values_are_refused(self):
+    folder = pathlib.Path(self.create_tempdir().full_path)
+    (folder / "a.yaml").write_text("base: b.yaml\n", encoding="utf-8")
+    (folder / "b.yaml").write_text("base: a.yaml\n", encoding="utf-8")
+    with self.assertRaisesRegex(ValueError, "cycle"):
+      load_app_config(folder / "a.yaml")
+    (folder / "c.yaml").write_text("base: [a.yaml]\n", encoding="utf-8")
+    with self.assertRaisesRegex(ValueError, "'base'"):
+      load_app_config(folder / "c.yaml")
+    (folder / "d.yaml").write_text("base: missing.yaml\n", encoding="utf-8")
+    with self.assertRaises(FileNotFoundError):
+      load_app_config(folder / "d.yaml")
+
   def test_cycle_stop_after_must_be_a_stage(self):
     raw = yaml.safe_load(
       pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")

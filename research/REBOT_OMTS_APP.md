@@ -310,6 +310,22 @@ The camera is the `realsense_camera` instance (the camera tools take
 `--camera realsense_camera`). The camera flags work only with
 `--//:rebot_hardware=real`, both together; anything else fails analysis.
 
+On that build, one cycle finds the 40 mm cube on the bed with the D415, picks
+it and releases it at A, as one tree on the cluster
+(`research/REAL_ARM_CLUSTER_PICK.md`, step 1). Its config,
+`configs/rebot/app_config_real_perception.yaml`, holds only what differs from
+`app_config_real.yaml` (`base:`). The tree registers the cube's estimator
+first, with the "black cube" prompt:
+
+```bash
+bazel run //src:omts_app -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real_perception.yaml
+```
+
+Not yet run on the arm (2026-12-21). Have someone at the E-stop, and watch the
+jaws: until step 3 of that plan, the jaw skills can report done before the
+jaws arrive.
+
 ## Pick the measured 40 mm cube
 
 The `cube40` layout puts the real 40 mm cube in the cell at the pose the

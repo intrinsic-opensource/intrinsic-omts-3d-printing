@@ -720,6 +720,54 @@ class BehaviorsTest(absltest.TestCase):
               pair, ("printer/heatbed_link", "rebot_printed_part")
             )
 
+  def test_real_arm_perception_cycle_is_one_tree(self):
+    """Step 1 of research/REAL_ARM_CLUSTER_PICK.md: what step 7e did with host
+    tools, as one tree: register, view, estimate and plan, open, pick,
+    release at A, and nothing after."""
+    config = load_app_config("configs/rebot/app_config_real_perception.yaml")
+    cube = config.cycle.workpiece_id
+    self.vision.build_registration_task.return_value = bt.Sequence(
+      name="0. Register Pose Estimator", children=[]
+    )
+    tree = build_machine_tending_behavior_tree(
+      robot=self.robot,
+      gripper=self.gripper,
+      machine=None,
+      vision=self.vision,
+      infeed_strategy=PerceptionInfeedStrategy(
+        config=config.vision, view_frame_name=config.frames.view_frame
+      ),
+      config=config,
+    )
+    self.assertEqual(
+      [child.name for child in tree.root.children],
+      ["0. Register Pose Estimator", "Single Machine Tending Cycle"],
+    )
+    cycle = tree.root.children[1]
+    self.assertEqual(
+      [child.name for child in cycle.children],
+      ["1. Infeed Pick Subtree", "2. Load Machine Subtree"],
+    )
+    pick = [child.name for child in cycle.children[0].children]
+    self.assertEqual(pick[0], "Move to View Frame (root/view)")
+    self.assertLess(
+      pick.index("Perception & Dynamic Grasp Frame Update Pipeline"),
+      pick.index("Open Gripper"),
+    )
+    perception = self.vision.build_perception_and_spawn_task.call_args.kwargs
+    self.assertEqual(perception["approach_tilt_degrees"], 55.0)
+    self.assertEqual(perception["approach_offset_z"], 0.06)
+    self.assertTrue(perception["publish_grasp_frames"])
+    # The approach may touch the cube, and the cube the printer it rests on;
+    # 7e parked the cube's world object under the table instead.
+    pregrasp = next(
+      call.kwargs
+      for call in self.robot.build_move_cartesian_task.call_args_list
+      if call.kwargs["name"].startswith("Move to Dynamic Pre-Grasp")
+    )
+    self.assertIn(("gripper", cube), pregrasp["excluded_collision_pairs"])
+    self.assertIn(("printer", cube), pregrasp["excluded_collision_pairs"])
+
   def test_rebot_cell_releases_on_the_outfeed_line(self):
     """With an outfeed, a cycle is a pick and a release at the first spot."""
     rebot_config = load_app_config("configs/rebot/app_config.yaml")

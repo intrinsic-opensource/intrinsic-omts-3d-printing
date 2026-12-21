@@ -906,6 +906,78 @@ class HardwareAdaptersTest(absltest.TestCase):
     self.assertEqual(list(left.entity_filter.entity_names), ["heatbed_link"])
     self.assertEqual(rule.right[0].object.by_name.object_name, "part")
 
+  def test_real_perception_pick_runs_on_skills_from_the_d415(self):
+    """The real arm's perception step: the D415's colour and depth, the
+    cube's estimator, and the grasp skill told the camera, so the skill puts
+    the camera-frame estimate in root (estimate_box's host-side fix in 7e).
+    Nothing on the way through is a PythonScript, which needs the
+    code-execution pod (it restarted twice in 7e); only the dwell between
+    tries is."""
+    config = load_app_config(
+      "configs/rebot/app_config_real_perception.yaml"
+    ).vision
+    mock_solution = mock.MagicMock()
+    camera = mock.MagicMock(types=["CameraConfig"])
+    perception = mock.MagicMock(
+      types=["intrinsic_proto.perception.v1.PoseEstimationService"]
+    )
+    mock_solution.resources = {
+      "realsense_camera": camera,
+      "nvidia_pose_estimator_service": perception,
+      "train_service": mock.MagicMock(),
+    }
+    for skill in ("capture_images", "estimate_pose_multi_view"):
+      action = mock.MagicMock(spec=bt.ActionBase)
+      action.proto = mock.MagicMock()
+      getattr(mock_solution.skills.ai.intrinsic, skill).return_value = action
+    plan = mock.MagicMock(spec=bt.ActionBase)
+    plan.proto = mock.MagicMock()
+    mock_solution.skills.ai.omts.plan_cuboid_grasp.return_value = plan
+    register = mock.MagicMock(spec=bt.ActionBase)
+    register.proto = mock.MagicMock()
+    mock_solution.skills.ai.omts.register_pose_estimator.return_value = register
+
+    vision = OrbbecVision(solution=mock_solution, config=config)
+    node = vision.build_perception_and_spawn_task(
+      approach_offset_z=0.06,
+      parent_object="root",
+      pregrasp_frame_name="pre_grasp",
+      grasp_frame_name="grasp",
+      tool_object_name="gripper",
+      tool_frame_name="tool_frame",
+      approach_tilt_degrees=55.0,
+      yaw_symmetry_degrees=90.0,
+    )
+
+    self.assertIsInstance(node, bt.Retry)
+    for task in node.child.children:
+      # A PythonScript is kept as the task's code execution, a skill call is
+      # not (the mocked skill actions have no proto to inspect instead).
+      self.assertIsNone(task._code_execution, task.name)  # pylint: disable=protected-access
+    capture = mock_solution.skills.ai.intrinsic.capture_images.call_args
+    self.assertIs(capture.kwargs["camera"], camera)
+    self.assertEqual(list(capture.kwargs["sensor_ids"]), [1, 2])
+    estimate = mock_solution.skills.ai.intrinsic.estimate_pose_multi_view
+    self.assertEqual(
+      estimate.call_args.kwargs["pose_estimator"].id,
+      "test_cuboid_40x40x40_cube_estimator",
+    )
+    self.assertEqual(
+      estimate.call_args.kwargs["pose_estimator"].package, "ai.omts"
+    )
+    kwargs = mock_solution.skills.ai.omts.plan_cuboid_grasp.call_args.kwargs
+    self.assertEqual(kwargs["camera_name"], "realsense_camera")
+    self.assertEqual(kwargs["min_safe_z"], 0.09)
+    self.assertEqual(kwargs["approach_tilt_degrees"], 55.0)
+    registration = vision.build_registration_task()
+    self.assertIsNotNone(registration)
+    self.assertEqual(
+      mock_solution.skills.ai.omts.register_pose_estimator.call_args.kwargs[
+        "text_prompt"
+      ],
+      "black cube",
+    )
+
   def test_orbbec_vision_atomic_retryable_perception(self):
     mock_solution = mock.MagicMock()
     mock_camera_resource = mock.MagicMock()
