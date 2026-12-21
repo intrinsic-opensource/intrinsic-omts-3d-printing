@@ -862,6 +862,33 @@ class BehaviorsTest(absltest.TestCase):
           num_cycles_override=num_cycles,
         )
 
+  def test_the_cycle_ends_at_home_when_the_config_says(self):
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    infeed_strategy = PerceptionInfeedStrategy(
+      config=config.vision, view_frame_name=config.frames.view_frame
+    )
+    for num_cycles in (1, 3):
+      tree = build_machine_tending_behavior_tree(
+        robot=self.robot,
+        gripper=self.gripper,
+        machine=None,
+        vision=self.vision,
+        infeed_strategy=infeed_strategy,
+        config=config,
+        num_cycles_override=num_cycles,
+      )
+      cycle = tree.root
+      if isinstance(cycle, bt.Sequence) and cycle.name != "Cycle, then home":
+        cycle = cycle.children[-1]
+      if isinstance(cycle, bt.Loop):
+        cycle = cycle.do_child
+      self.assertEqual(cycle.name, "Cycle, then home", num_cycles)
+      self.assertEqual(
+        [child.name for child in cycle.children][-1],
+        "Move to home (End of Cycle)",
+        num_cycles,
+      )
+
   def test_registration_runs_once_before_the_cycles_and_any_motion(self):
     self.vision.build_registration_task.return_value = bt.Sequence(
       name="0. Register Pose Estimator", children=[]

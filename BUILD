@@ -507,8 +507,8 @@ intrinsic_solution(
         },
         no_match_error = _REBOT_REALSENSE_NEEDS,
     ) + select({
-        # The real arm's A, moved clear of the bench's E-stop, and its home
-        # off the shoulder's stop.
+        # The real arm's A, in the air in front of the printer (the part is
+        # dropped there), and its home off the shoulder's stop.
         ":rebot_hardware_real": [
             "//configs:rebot/real_arm/a_frames.updates.pbtxt",
             "//configs:rebot/real_arm/named_configurations.updates.pbtxt",

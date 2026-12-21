@@ -116,17 +116,39 @@ class ConfigTest(absltest.TestCase):
     self.assertEqual(config.gripper.icon_resource_name, "icon")
     self.assertEqual(config.gripper.close_width_m, 0.036)
     self.assertTrue(config.robot.ignore_is_settled)
-    self.assertEqual(config.vision.infeed_mode, "known_pose")
-    self.assertIsNone(config.vision.registration)
+    # The cube found by the wrist D415, registered before the arm moves.
+    self.assertEqual(config.vision.infeed_mode, "perception")
+    self.assertEqual(config.vision.camera_name, "realsense_camera")
+    self.assertEqual(config.vision.sensor_ids, (1, 2))
+    assert config.vision.registration is not None
+    self.assertEqual(config.vision.registration.text_prompt, "black cube")
+    self.assertEqual(config.cycle.workpiece_id, "test_cuboid_40x40x40")
     self.assertIsNone(config.cycle.return_shift)
-    # Pick and release only, the release in the air.
+    # Pick and release only, the release in the air, then home.
     self.assertEqual(config.cycle.stop_after, "load")
     self.assertEqual(config.cycle.place_press_meters, 0.0)
+    self.assertEqual(config.cycle.home_joint_configuration, "home")
     # The sim cell keeps waiting for ICON's settled check, and runs the whole
     # cycle.
     sim = load_app_config("configs/rebot/app_config.yaml")
     self.assertFalse(sim.robot.ignore_is_settled)
     self.assertIsNone(sim.cycle.stop_after)
+    self.assertIsNone(sim.cycle.home_joint_configuration)
+
+  def test_cycle_home_joint_configuration_must_be_a_name(self):
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config_real.yaml").read_text(
+        encoding="utf-8"
+      )
+    )
+    for value in ("", 7):
+      with self.subTest(value=value):
+        raw["cycle"]["home_joint_configuration"] = value
+        path = self.create_tempfile(content=yaml.safe_dump(raw)).full_path
+        with self.assertRaisesRegex(
+          ValueError, "cycle.home_joint_configuration"
+        ):
+          load_app_config(path)
 
   def test_cycle_stop_after_must_be_a_stage(self):
     raw = yaml.safe_load(

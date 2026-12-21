@@ -14,6 +14,7 @@
 
 """Unit tests for stateless hardware adapters (Robot, Grippers, DioCncMachine, OrbbecVision)."""
 
+import dataclasses
 import inspect
 import types
 from unittest import mock
@@ -646,9 +647,14 @@ class HardwareAdaptersTest(absltest.TestCase):
     mock_solution.world.get_transform.return_value = root_t_part
     plan = mock_solution.skills.ai.omts.plan_cuboid_grasp
     plan.return_value = bt.PythonScript(function_body="pass")
+    # The sim cell's part, from its belief pose (the real cell now uses the
+    # camera).
     vision = KnownPoseVision(
       solution=mock_solution,
-      config=load_app_config("configs/rebot/app_config_real.yaml").vision,
+      config=dataclasses.replace(
+        load_app_config("configs/rebot/app_config.yaml").vision,
+        infeed_mode="known_pose",
+      ),
     )
 
     task = vision.build_perception_and_spawn_task(

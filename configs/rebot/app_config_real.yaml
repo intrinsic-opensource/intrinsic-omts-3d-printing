@@ -4,18 +4,16 @@
 # sim cell), with these differences:
 # - the jaws are ICON's `gripper` part, moved by width (`icon_jaws`);
 # - each move ends with its trajectory (`robot.ignore_is_settled`);
-# - no camera yet: the part's pose is read from the belief world
-#   (`vision.infeed_mode: known_pose`);
+# - the part is found by the wrist D415 from `view`, the arm holding view
+#   until the grasp frames are set (`vision`, `infeed_mode: perception`);
 # - the door section is for the real D415, the jaws and the real door
 #   (research/REAL_ARM_DOOR.md), run with //tools/printer:open_door_bt;
-# - the cycle is pick at B and release at A, in the air, ending above A
-#   (`machine_approach`) with the jaws open: no return to the bed
-#   (`cycle.stop_after: "load"`) and no press at A
+# - the cycle is pick on the bed and release at A, in the air in front of the
+#   printer (configs/rebot/real_arm/a_frames.updates.pbtxt), the part
+#   dropping to the table; then home (`cycle.home_joint_configuration`). No
+#   return to the bed (`cycle.stop_after: "load"`) and no press at A
 #   (`cycle.place_press_meters: 0`). Decided 2026-12-15 (REAL_ARM_HANDOFF.md):
 #   the press moved the held part's belief pose and the return read it back.
-# The part's spot is configs/rebot/printed_part.updates.pbtxt: its centre at
-# (0.56, 0, 0.1584) in the arm's base frame, on a support 0.1434 m above the
-# arm's mounting surface.
 
 cell_name: "rebot"
 
@@ -49,30 +47,42 @@ gripper:
   close_width_m: 0.036
 
 vision:
-  # The camera fields are required by the config but unused with known_pose;
-  # they keep the sim cell's values for when the camera is mounted.
-  camera_name: "orbbec_camera"
+  # The wrist D415 (--//:camera=realsense --//:realsense_driver); its colour
+  # and depth are sensors 1 and 2 (services/realsense_driver/README.md).
+  camera_name: "realsense_camera"
   perception_service_name: "nvidia_pose_estimator_service"
-  pose_estimator_id: "ai.intrinsic.rebot_printed_part_on_table_025"
-  scene_object_id: "ai.intrinsic.rebot_printed_part"
-  sensor_ids: [1, 4]
+  # The 40 mm printed cube, as the test cube's model (--//:test_parts), with its
+  # own estimator: SAM 3 finds it on the bed with the prompt "black cube" at
+  # 0.98, where "object on a table" found nothing (REAL_ARM_PERCEPTION.md).
+  pose_estimator_id: "ai.omts.test_cuboid_40x40x40_cube_estimator"
+  scene_object_id: "ai.intrinsic.test_cuboid_40x40x40"
+  sensor_ids: [1, 2]
   min_num_instances: 1
-  # No camera on the real cell yet: the part's pose comes from the belief world.
-  infeed_mode: "known_pose"
-  # The Prusa's bed top is at z = 0.1434 and the part's centre 15 mm above it.
-  min_safe_z: 0.13
-  # known_pose turns the part's pose into the grasp frames with the
-  # ai.omts.plan_cuboid_grasp skill, whatever this says.
+  infeed_mode: "perception"
+  # The mockup's bed is lowered (--//models/printer:bed=mockup): the cube's
+  # centre estimated at 0.1085 (2026-12-21, from view).
+  min_safe_z: 0.09
   frame_calculator: "skill"
+  # Registered once before the arm moves; nothing happens if it already is.
+  registration:
+    train_service_name: "train_service"
+    text_prompt: "black cube"
+    confidence_threshold: 0.25
+    visibility_threshold: 0.15
+    refinement_iters: 5
+  # The arm holds view until the grasp frames are set: plan_cuboid_grasp
+  # composes the estimate with the camera's pose when it runs, not at the
+  # capture, so moving during the estimate puts the part wrong (2026-12-21:
+  # home during the estimate put the cube 95 mm low, refused by min_safe_z).
 
 frames:
   parent_object: "root"
   view_frame: "view"
   pregrasp_frame: "pre_grasp"
   grasp_frame: "grasp"
-  # A, on the ground behind the robot (configs/rebot/scene.updates.pbtxt):
-  # without a machine, the load and unload subtrees set the part down here and
-  # pick it up again.
+  # A, in the air in front of the printer on the real arm
+  # (configs/rebot/real_arm/a_frames.updates.pbtxt): without a machine, the
+  # load subtree lets go of the part here.
   machine_approach_frame: "machine_approach"
   preplace_vise_frame: "pre_place_vise"
   place_vise_frame: "place_vise"
@@ -83,18 +93,21 @@ frames:
 grasp:
   planner: "cuboid_center"
   # The reBot cannot reach straight down into the printer (step 3c); pitch the
-  # grasp 75 deg from vertical. At 60 deg the top of the wrist (link4) hits the
-  # Prusa's front rail above the bed opening; at 75 deg the arm and camera clear
-  # the printer by 3.4 cm or more over the return area. A's frames in
-  # scene.updates.pbtxt use the same tilt.
-  approach_tilt_degrees: 75.0
+  # grasp from vertical. On the real mockup the cube sits below the safe box's
+  # floor (z 100 mm; from `view` the D415 puts the cube's bottom near 89 mm):
+  # at 75 deg every IK solution of the grasp puts the gripper's end into the
+  # box under it (the preview on 2026-12-21), at 55 deg the cycle plans, as
+  # the hand-run cycles of 2026-12-18 did. A's frames do not depend on it.
+  approach_tilt_degrees: 55.0
   # The 40 x 40 mm part looks the same turned a quarter turn, so the grasp
   # may take whichever pair of faces leans away from the robot.
   yaw_symmetry_degrees: 90.0
 
 cycle:
   num_cycles: 1
-  workpiece_id: "rebot_printed_part"
+  # The cube, as the test parts' 40 mm cube (--//:test_parts); perception
+  # moves it to its estimated pose.
+  workpiece_id: "test_cuboid_40x40x40"
   # Pre-grasp distance back along the tilted approach, below the printer's top.
   approach_offset_z: 0.06
   standoff_distance_meters: 0.03
@@ -109,7 +122,7 @@ cycle:
   touchdown_timeout_seconds: 2.0
   machining_timeout_seconds: 30.0
   # No press: A's release is in the air (configs/rebot/real_arm/a_frames,
-  # the part's centre 30 mm over the table), and the sim cell's press along
+  # the part dropped about 10 cm over the table), and the sim cell's press along
   # the approach moved the held part's belief pose (the known-pose drift).
   place_press_meters: 0.0
   # The sim cell's: the part resting on the ground at A is not a collision.
@@ -118,6 +131,8 @@ cycle:
   # The cycle ends after the release at A: no way back to the bed, so no
   # return_shift either. omts_app --stop_after overrides it.
   stop_after: "load"
+  # Then home: the load stage ends above A.
+  home_joint_configuration: "home"
 
 # Opening the real printer's door by its handle (design G, the 74 mm marker id 1
 # on its plate; research/REAL_ARM_DOOR.md), with //tools/printer:open_door_bt;
