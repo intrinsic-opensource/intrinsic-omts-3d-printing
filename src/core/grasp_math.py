@@ -160,3 +160,84 @@ def cuboid_grasp(
     grasp_position[2] - approach_offset * approach[2],
   )
   return CuboidGrasp(grasp_position, pregrasp_position, grasp_ori)
+
+
+@dataclasses.dataclass(frozen=True)
+class TargetLimits:
+  """Where an estimated part may be for the arm to grasp it.
+
+  An estimate outside these is refused before the arm moves, so the
+  perception retry estimates again: the wrong object (in 7e the estimator
+  chose a print at the back of the printer, 0.81 m out) or a part the arm
+  cannot hold (the reBot's shoulder stalls beyond about 0.50 m). Each limit is
+  off when unset. Positions are in the parent frame.
+
+  Attributes:
+      workspace_min: The part's centre must be at or above this corner.
+      workspace_max: The part's centre must be at or below this corner.
+      reach_origin: The point reach is measured from, horizontally: the arm's
+        base axis, in the parent frame.
+      max_reach_m: The largest horizontal distance of the part's centre from
+        `reach_origin`.
+      max_tilt_degrees: The largest angle between the vertical and the part's
+        axis nearest to it: a cuboid lying on one of its faces is upright.
+  """
+
+  workspace_min: Vec3 | None = None
+  workspace_max: Vec3 | None = None
+  reach_origin: Vec3 = (0.0, 0.0, 0.0)
+  max_reach_m: float | None = None
+  max_tilt_degrees: float | None = None
+
+
+def reach(position: Vec3, origin: Vec3) -> float:
+  """The horizontal distance of `position` from the vertical through
+  `origin`."""
+  return math.hypot(position[0] - origin[0], position[1] - origin[1])
+
+
+def tilt_degrees(orientation: Quat) -> float:
+  """The angle between the vertical and whichever of the part's axes (either
+  way along it) is nearest to it, in degrees: 0 for a cuboid resting on a
+  face, at most about 54.7 (a cube on a corner)."""
+  nearest = max(
+    abs(quat_rotate(orientation, axis)[2])
+    for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+  )
+  return math.degrees(math.acos(min(1.0, nearest)))
+
+
+def target_violations(
+  position: Vec3, orientation: Quat, limits: TargetLimits
+) -> list[str]:
+  """Each limit the part's pose breaks, described; empty if it breaks none."""
+  violations = []
+  if limits.workspace_min is not None and limits.workspace_max is not None:
+    outside = [
+      f"{axis} {value:.3f} not in [{low:.3f}, {high:.3f}]"
+      for axis, value, low, high in zip(
+        "xyz",
+        position,
+        limits.workspace_min,
+        limits.workspace_max,
+        strict=True,
+      )
+      if not low <= value <= high
+    ]
+    if outside:
+      violations.append("outside the workspace: " + ", ".join(outside))
+  if limits.max_reach_m is not None:
+    distance = reach(position, limits.reach_origin)
+    if distance > limits.max_reach_m:
+      violations.append(
+        f"{distance:.3f} m from the arm's base axis, beyond its reach of "
+        f"{limits.max_reach_m:.3f} m"
+      )
+  if limits.max_tilt_degrees is not None:
+    tilt = tilt_degrees(orientation)
+    if tilt > limits.max_tilt_degrees:
+      violations.append(
+        f"tilted {tilt:.1f} deg from upright, more than "
+        f"{limits.max_tilt_degrees:.1f} deg"
+      )
+  return violations

@@ -26,11 +26,13 @@ from intrinsic.math.python import data_types
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.world.python import object_world_resources
 
+from skills.grasp import plan_cuboid_grasp_pb2
 from src.core.config import (
   GripperConfig,
   MachineConfig,
   PoseEstimatorRegistration,
   RobotConfig,
+  TargetLimitsConfig,
   VisionConfig,
   load_app_config,
 )
@@ -45,7 +47,7 @@ from src.hardware.gripper import (
 from src.hardware.known_pose import KnownPoseVision
 from src.hardware.machine import DioCncMachine
 from src.hardware.robot import Robot
-from src.hardware.vision import OrbbecVision
+from src.hardware.vision import OrbbecVision, target_limit_kwargs
 
 
 class SpeedScaleTest(absltest.TestCase):
@@ -966,6 +968,23 @@ class HardwareAdaptersTest(absltest.TestCase):
       estimate.call_args.kwargs["pose_estimator"].package, "ai.omts"
     )
     kwargs = mock_solution.skills.ai.omts.plan_cuboid_grasp.call_args.kwargs
+    # Every parameter the adapter passes is one the skill has.
+    fields = set(
+      plan_cuboid_grasp_pb2.PlanCuboidGraspParams.DESCRIPTOR.fields_by_name
+    )
+    self.assertEmpty(set(kwargs) - fields)
+    # The target limits, as the skill's messages (step 2).
+    self.assertAlmostEqual(kwargs["workspace_min"].x, 0.25)
+    self.assertAlmostEqual(kwargs["workspace_max"].z, 0.20)
+    self.assertEqual(kwargs["max_reach_m"], 0.55)
+    self.assertEqual(kwargs["reach_origin_object"], "rebot")
+    self.assertEqual(kwargs["max_tilt_degrees"], 10.0)
+    # Unset limits are not passed, so they stay off in the skill.
+    self.assertEqual(target_limit_kwargs(None), {})
+    self.assertEqual(
+      target_limit_kwargs(TargetLimitsConfig(max_reach_m=0.5)),
+      {"max_reach_m": 0.5},
+    )
     self.assertEqual(kwargs["camera_name"], "realsense_camera")
     self.assertEqual(kwargs["min_safe_z"], 0.09)
     self.assertEqual(kwargs["approach_tilt_degrees"], 55.0)

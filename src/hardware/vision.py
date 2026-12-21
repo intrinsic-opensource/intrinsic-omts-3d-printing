@@ -20,12 +20,13 @@ from unittest import mock
 from intrinsic.assets import id_utils
 from intrinsic.assets.proto import id_pb2
 from intrinsic.assets.proto.v1 import resolved_dependency_pb2
+from intrinsic.math.proto import point_pb2
 from intrinsic.perception.proto.v1 import pose_estimator_id_pb2
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments, provided
 from intrinsic.solutions import proto_building as pb
 
-from src.core.config import VisionConfig
+from src.core.config import TargetLimitsConfig, VisionConfig
 from src.utils.dynamic_frame_calculator import (
   calculate_and_update_dynamic_frames,
 )
@@ -35,6 +36,32 @@ from src.utils.script_utils import create_dwell_task, load_python_script
 # reads the scene object from (`ResolvedDependency` by instance name).
 _RUNTIME_INSTANCE = "intrinsic_runtime"
 _DEFAULT_PACKAGE = "ai.intrinsic"
+
+
+def target_limit_kwargs(limits: TargetLimitsConfig | None) -> dict:
+  """`ai.omts.plan_cuboid_grasp`'s parameters for `limits`: only those set,
+  so an unset limit stays off in the skill."""
+  if limits is None:
+    return {}
+  kwargs: dict = {}
+  if limits.workspace_min is not None and limits.workspace_max is not None:
+    kwargs["workspace_min"] = point_pb2.Point(
+      x=limits.workspace_min[0],
+      y=limits.workspace_min[1],
+      z=limits.workspace_min[2],
+    )
+    kwargs["workspace_max"] = point_pb2.Point(
+      x=limits.workspace_max[0],
+      y=limits.workspace_max[1],
+      z=limits.workspace_max[2],
+    )
+  if limits.max_reach_m is not None:
+    kwargs["max_reach_m"] = limits.max_reach_m
+  if limits.reach_origin_object:
+    kwargs["reach_origin_object"] = limits.reach_origin_object
+  if limits.max_tilt_degrees is not None:
+    kwargs["max_tilt_degrees"] = limits.max_tilt_degrees
+  return kwargs
 
 
 def _asset_id(asset_id: str) -> id_pb2.Id:
@@ -142,6 +169,7 @@ class OrbbecVision(VisionInterface):
     self._min_safe_z = config.min_safe_z
     self._registration = config.registration
     self._frame_calculator = config.frame_calculator
+    self._target_limits = config.target_limits
     self._log_debug_data = log_debug_data
 
     # Resolve resource handles strictly by configured name
@@ -347,6 +375,7 @@ class OrbbecVision(VisionInterface):
       publish_grasp_frames=publish_grasp_frames,
       approach_tilt_degrees=approach_tilt_degrees,
       yaw_symmetry_degrees=yaw_symmetry_degrees,
+      **target_limit_kwargs(self._target_limits),
     )
     return bt.Task(
       action=action, name=self._frame_task_name(publish_grasp_frames)

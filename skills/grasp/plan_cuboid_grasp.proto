@@ -16,6 +16,7 @@ syntax = "proto3";
 
 package omts.grasp;
 
+import "intrinsic/math/proto/point.proto";
 import "intrinsic/math/proto/pose.proto";
 
 message PlanCuboidGraspParams {
@@ -63,6 +64,26 @@ message PlanCuboidGraspParams {
   // How far the part can turn about the vertical and look the same: 180 (a
   // box, the default) or 90 (a square footprint).
   optional double yaw_symmetry_degrees = 13;
+
+  // Where the part may be for the arm to grasp it, in `parent_object`. An
+  // estimate outside these fails the skill before any frame is written, so a
+  // perception retry estimates again: the wrong object, or a part the arm
+  // can't hold. Each is off when unset.
+  //
+  // The part's centre must lie in the box between these corners (both or
+  // neither).
+  intrinsic_proto.Point workspace_min = 14;
+  intrinsic_proto.Point workspace_max = 15;
+
+  // The largest horizontal distance, in metres, of the part's centre from the
+  // vertical through `reach_origin_object`'s origin: the arm's base. The
+  // parent's origin if the object is unset.
+  optional double max_reach_m = 16;
+  string reach_origin_object = 17;
+
+  // The largest angle, in degrees, between the vertical and the part's axis
+  // nearest to it: 0 for a cuboid resting on one of its faces.
+  optional double max_tilt_degrees = 18;
 }
 
 message PlanCuboidGraspResult {

@@ -14,9 +14,11 @@
 
 """plan_cuboid_grasp against a fake world."""
 
+import math
 import types
 
 from absl.testing import absltest
+from intrinsic.math.proto import point_pb2
 from intrinsic.math.python import data_types
 from intrinsic.math.python import proto_conversion as conv
 from intrinsic.skills.python import skill_interface
@@ -87,6 +89,10 @@ def _world(camera_offset=(0.1, 0.2, 1.5), root_frames=(), tool=None):
     gripper=gripper,
     rebot_printed_part=part,
   )
+
+
+def _point(x, y, z) -> point_pb2.Point:
+  return point_pb2.Point(x=x, y=y, z=z)
 
 
 def _params(**overrides) -> pb.PlanCuboidGraspParams:
@@ -308,6 +314,102 @@ class PlanCuboidGraspTest(absltest.TestCase):
     self.assertAlmostEqual(
       grasp.update_transform.a_t_b.position.x, preview.parent_t_grasp.position.x
     )
+
+  def _limited(self, part_at, orientation=(0.0, 0.0, 0.0, 1.0), **limits):
+    """The skill run on a part at `part_at` in root (the camera at the
+    origin), with `limits` set; the world it wrote to."""
+    world = _world(camera_offset=(0.0, 0.0, 0.0))
+    world.poses["rebot"] = _pose((0.0, 0.0, 0.0))
+    world._objects["rebot"] = _Node("rebot")  # pylint: disable=protected-access
+    params = _params(
+      camera_t_target=conv.pose_to_proto(_pose(part_at, orientation)),
+      **limits,
+    )
+    return world, params
+
+  def test_a_part_inside_the_limits_is_planned(self):
+    world, params = self._limited(
+      (0.45, 0.30, 0.11),
+      workspace_min=_point(0.25, 0.226, 0.09),
+      workspace_max=_point(0.584, 0.488, 0.20),
+      max_reach_m=0.55,
+      reach_origin_object="rebot",
+      max_tilt_degrees=10.0,
+    )
+    _run(world, params)
+    self.assertLen(world.created, 2)
+
+  def test_an_estimate_outside_the_limits_is_refused_before_any_write(self):
+    # A quarter turn about x: still on a face, so upright.
+    on_its_side = (math.sin(math.pi / 4), 0.0, 0.0, math.cos(math.pi / 4))
+    tilted = (math.sin(math.radians(15)), 0.0, 0.0, math.cos(math.radians(15)))
+    box = {
+      "workspace_min": _point(0.25, 0.226, 0.09),
+      "workspace_max": _point(0.584, 0.488, 0.20),
+    }
+    for name, part_at, orientation, limits, refused in (
+      # The print at the back of the printer that 7e's estimator chose.
+      ("behind the bed", (0.81, 0.30, 0.12), None, box, True),
+      ("on the table", (0.45, 0.30, 0.02), None, box, True),
+      ("in reach", (0.45, 0.30, 0.11), None, {"max_reach_m": 0.55}, False),
+      ("out of reach", (0.55, 0.30, 0.11), None, {"max_reach_m": 0.55}, True),
+      (
+        "on a face",
+        (0.45, 0.3, 0.1),
+        on_its_side,
+        {"max_tilt_degrees": 10.0},
+        False,
+      ),
+      ("tilted", (0.45, 0.3, 0.1), tilted, {"max_tilt_degrees": 10.0}, True),
+    ):
+      with self.subTest(name):
+        world, params = self._limited(
+          part_at, orientation or (0.0, 0.0, 0.0, 1.0), **limits
+        )
+        if refused:
+          self.assertEqual(_error_code(world, params), skill.TARGET_REFUSED)
+          # Neither the part nor the frames moved.
+          self.assertEmpty(world.created)
+          self.assertEmpty(world.updated)
+        else:
+          _run(world, params)
+          self.assertLen(world.created, 2)
+
+  def test_reach_is_measured_from_the_origin_object(self):
+    world, params = self._limited(
+      (0.60, 0.0, 0.11), max_reach_m=0.55, reach_origin_object="rebot"
+    )
+    world.poses["rebot"] = _pose((0.10, 0.0, 0.0))
+    _run(world, params)  # 0.50 m from the base, though 0.60 from root.
+    self.assertLen(world.created, 2)
+
+  def test_bad_limits_are_refused(self):
+    for name, limits in (
+      ("one corner", {"workspace_min": _point(0, 0, 0)}),
+      (
+        "corners swapped",
+        {
+          "workspace_min": _point(1, 1, 1),
+          "workspace_max": _point(0, 0, 0),
+        },
+      ),
+      (
+        "NaN corner",
+        {
+          "workspace_min": _point(math.nan, 0, 0),
+          "workspace_max": _point(1, 1, 1),
+        },
+      ),
+      ("zero reach", {"max_reach_m": 0.0}),
+      ("negative tilt", {"max_tilt_degrees": -1.0}),
+    ):
+      with self.subTest(name):
+        world, params = self._limited((0.45, 0.3, 0.11), **limits)
+        self.assertEqual(_error_code(world, params), skill.INVALID_INPUT)
+    world, params = self._limited(
+      (0.45, 0.3, 0.11), max_reach_m=0.5, reach_origin_object="nothing"
+    )
+    self.assertEqual(_error_code(world, params), skill.MISSING_WORLD_ENTITY)
 
 
 if __name__ == "__main__":

@@ -42,6 +42,27 @@ vision:
     confidence_threshold: 0.25
     visibility_threshold: 0.15
     refinement_iters: 5
+  # Where the cube may be for the arm to take it (step 2 of
+  # research/REAL_ARM_CLUSTER_PICK.md). An estimate outside these fails the
+  # grasp skill, so the perception step estimates again, before the arm moves.
+  target_limits:
+    # The bed inside the printer's enclosure: models/printer/safe_box.json's
+    # box (the printer's frame) at the measured placement,
+    # configs/rebot/real_arm/printer.updates.pbtxt (origin (0.4565, 0.35),
+    # yaw +90 deg). In 7e, from home, the estimator chose a print at the
+    # back of the printer, 0.81 m out; that is outside this box.
+    # Update with the placement.
+    workspace_min: [0.250, 0.226, 0.09]
+    workspace_max: [0.584, 0.488, 0.20]
+    # The shoulder's load grows with reach (7e, the model: about 8 N.m at
+    # 0.50 m, 10 at 0.555, 14 at 0.68). The RS06 holds 8 N.m indefinitely and
+    # 11 N.m for about 200 s; a pick passes through the grasp in about 20 s.
+    # 7e's full cycle took the cube at 0.535 m (10.4 N.m at the grasp), and a
+    # grasp at 0.674 m (14.5 N.m) tripped joint2 after 40 s.
+    max_reach_m: 0.55
+    reach_origin_object: "rebot"
+    # The cube stands on a face; 7e's estimates were square within 1-2 deg.
+    max_tilt_degrees: 10.0
 
 grasp:
   # 7e's full cycles on the bed ran at 55 deg (75 deg is for the printed part

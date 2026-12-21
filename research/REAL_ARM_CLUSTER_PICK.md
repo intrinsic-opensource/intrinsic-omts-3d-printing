@@ -141,6 +141,30 @@ any move, instead of at the approach.
 the bed: the tree re-estimates, then fails before any arm move, with the
 skill's reason in the executive's log. The cube back at 0.50 m: the pick runs.
 
+*Limits done in code (2026-12-21), not run:* `plan_cuboid_grasp` takes
+`workspace_min` / `workspace_max`, `max_reach_m` with `reach_origin_object`,
+and `max_tilt_degrees`. The pure checks are `grasp_math.target_violations`,
+and the skill fails with `TARGET_REFUSED` (2104), all broken limits in one
+message, before it writes the part or a frame. The config section is
+`vision.target_limits`, and it needs `frame_calculator: skill`, because the
+script doesn't check them. Both the camera and the known-pose adapters pass
+it. The real perception config's values:
+
+* The workspace is `models/printer/safe_box.json`'s box at the measured
+  placement (`real_arm/printer.updates.pbtxt`, origin (0.4565, 0.35), yaw
+  +90°): x 0.250–0.584, y 0.226–0.488, z 0.09–0.20 m. It moves with the
+  printer, so update it with each new placement.
+* The reach limit is 0.55 m, not the 0.50 first planned. 7e's full cycle took
+  the cube at 0.535 m (10.4 N·m at the grasp, about 20 s, inside the RS06's
+  11 N·m for 200 s), and the trip was at 0.674 m. 0.55 m is about 10 N·m in
+  7e's model. With the printer where it is, that leaves the back of the bed
+  (about 0.68 m) out of reach, as 7e found.
+* The tilt limit is 10° (7e: 1–2°).
+
+`test_hardware_adapters` now checks that every keyword the adapter passes to
+`plan_cuboid_grasp` is a field of its parameter message. That stands in for
+the manifest contract test, which covers only `omts_solution`.
+
 ### Step 3: Jaws that report what they did
 
 * `ai.omts.open_icon_jaws`: instead of a fixed 0.5 s settle, poll the sensed

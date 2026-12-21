@@ -42,6 +42,7 @@ from src.core import grasp_math
 INVALID_INPUT = 2101
 MISSING_WORLD_ENTITY = 2102
 TARGET_TOO_LOW = 2103
+TARGET_REFUSED = 2104
 
 
 def _optional(params, field, default):
@@ -65,6 +66,59 @@ def _node(owner, name: str, what: str):
     raise skill_interface.SkillError(
       MISSING_WORLD_ENTITY, f"{what} '{name}' is not in the world"
     ) from exc
+
+
+def _point(params, field: str) -> grasp_math.Vec3 | None:
+  if not params.HasField(field):
+    return None
+  point = getattr(params, field)
+  values = (float(point.x), float(point.y), float(point.z))
+  if not all(math.isfinite(v) for v in values):
+    raise skill_interface.SkillError(INVALID_INPUT, f"{field} must be finite")
+  return values
+
+
+def _positive(params, field: str) -> float | None:
+  value = _optional(params, field, None)
+  if value is not None and not (math.isfinite(value) and value > 0.0):
+    raise skill_interface.SkillError(
+      INVALID_INPUT, f"{field} must be a positive number"
+    )
+  return value
+
+
+def _limits(params, world, parent) -> grasp_math.TargetLimits:
+  """The target limits the parameters set; all off if none."""
+  low = _point(params, "workspace_min")
+  high = _point(params, "workspace_max")
+  if (low is None) != (high is None):
+    raise skill_interface.SkillError(
+      INVALID_INPUT, "workspace_min and workspace_max go together"
+    )
+  if low is not None and any(a > b for a, b in zip(low, high, strict=True)):
+    raise skill_interface.SkillError(
+      INVALID_INPUT, "workspace_min must not exceed workspace_max"
+    )
+  max_tilt = _optional(params, "max_tilt_degrees", None)
+  if max_tilt is not None and not (
+    math.isfinite(max_tilt) and 0.0 <= max_tilt <= 90.0
+  ):
+    raise skill_interface.SkillError(
+      INVALID_INPUT, "max_tilt_degrees must be in [0, 90]"
+    )
+  origin = (0.0, 0.0, 0.0)
+  if params.reach_origin_object:
+    node = _node(world, params.reach_origin_object, "Reach origin object")
+    origin = tuple(
+      float(v) for v in world.get_transform(parent, node).translation
+    )
+  return grasp_math.TargetLimits(
+    workspace_min=low,
+    workspace_max=high,
+    reach_origin=origin,
+    max_reach_m=_positive(params, "max_reach_m"),
+    max_tilt_degrees=max_tilt,
+  )
 
 
 def _quat(pose: data_types.Pose3) -> grasp_math.Quat:
@@ -187,6 +241,15 @@ class PlanCuboidGrasp(skill_interface.Skill):
         TARGET_TOO_LOW,
         f"The part's height {position[2]:.4f} m is below the minimum safe "
         f"height {params.min_safe_z:.4f} m",
+      )
+    violations = grasp_math.target_violations(
+      position, _quat(parent_t_target), _limits(params, world, parent)
+    )
+    if violations:
+      raise skill_interface.SkillError(
+        TARGET_REFUSED,
+        f"The part at ({position[0]:.3f}, {position[1]:.3f}, "
+        f"{position[2]:.3f}) m is refused: " + "; ".join(violations),
       )
 
     if params.target_scene_object_id:

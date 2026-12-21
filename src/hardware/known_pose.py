@@ -28,7 +28,7 @@ from intrinsic.math.python import proto_conversion as math_proto_conversion
 from intrinsic.solutions import behavior_tree as bt
 
 from src.core.config import VisionConfig
-from src.hardware.vision import VisionInterface
+from src.hardware.vision import VisionInterface, target_limit_kwargs
 
 
 def _world_object(world: Any, object_id: str) -> Any:
@@ -53,6 +53,7 @@ class KnownPoseVision(VisionInterface):
     self._solution = solution
     self._scene_object_id = config.scene_object_id
     self._min_safe_z = config.min_safe_z
+    self._target_limits = config.target_limits
 
   def build_capture_image_task(self, name: str | None = None) -> bt.Node:
     raise ValueError("The known-pose infeed has no camera to capture from.")
@@ -97,6 +98,7 @@ class KnownPoseVision(VisionInterface):
       publish_grasp_frames=publish_grasp_frames,
       approach_tilt_degrees=approach_tilt_degrees,
       yaw_symmetry_degrees=yaw_symmetry_degrees,
+      **target_limit_kwargs(self._target_limits),
     )
     return bt.Task(
       action=action,

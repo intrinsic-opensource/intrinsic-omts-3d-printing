@@ -162,6 +162,60 @@ class ConfigTest(absltest.TestCase):
       real.cycle,
     )
 
+  def test_target_limits(self):
+    limits = load_app_config(
+      "configs/rebot/app_config_real_perception.yaml"
+    ).vision.target_limits
+    self.assertIsNotNone(limits)
+    self.assertEqual(limits.workspace_min, (0.25, 0.226, 0.09))
+    self.assertEqual(limits.workspace_max, (0.584, 0.488, 0.2))
+    self.assertEqual(limits.max_reach_m, 0.55)
+    self.assertEqual(limits.reach_origin_object, "rebot")
+    self.assertEqual(limits.max_tilt_degrees, 10.0)
+    # No other cell sets them.
+    for path in (
+      "configs/rebot/app_config.yaml",
+      "configs/rebot/app_config_real.yaml",
+      "configs/omts/app_config.yaml",
+    ):
+      self.assertIsNone(load_app_config(path).vision.target_limits, path)
+
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
+    )
+    for name, limits, pattern in (
+      ("one corner", {"workspace_min": [0, 0, 0]}, "go together"),
+      (
+        "two numbers",
+        {"workspace_min": [0, 0], "workspace_max": [1, 1]},
+        "three finite numbers",
+      ),
+      (
+        "swapped",
+        {"workspace_min": [1, 1, 1], "workspace_max": [0, 0, 0]},
+        "must not exceed",
+      ),
+      ("zero reach", {"max_reach_m": 0}, "positive"),
+      ("tilt", {"max_tilt_degrees": 95}, r"\[0, 90\]"),
+    ):
+      with self.subTest(name):
+        bad = dict(raw, vision=dict(raw["vision"], target_limits=limits))
+        path = self.create_tempfile(content=yaml.safe_dump(bad)).full_path
+        with self.assertRaisesRegex(ValueError, pattern):
+          load_app_config(path)
+    # The script does not check them, so they need the skill.
+    bad = dict(
+      raw,
+      vision=dict(
+        raw["vision"],
+        frame_calculator="script",
+        target_limits={"max_reach_m": 0.5},
+      ),
+    )
+    path = self.create_tempfile(content=yaml.safe_dump(bad)).full_path
+    with self.assertRaisesRegex(ValueError, "frame_calculator: skill"):
+      load_app_config(path)
+
   def test_base_merges_mappings_and_replaces_everything_else(self):
     folder = pathlib.Path(self.create_tempdir().full_path)
     base = yaml.safe_load(

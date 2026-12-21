@@ -8,7 +8,10 @@ package(default_visibility = ["//visibility:public"])
 proto_library(
     name = "plan_cuboid_grasp_proto",
     srcs = ["plan_cuboid_grasp.proto"],
-    deps = ["@intrinsic_apis//intrinsic/math/proto:pose_proto"],
+    deps = [
+        "@intrinsic_apis//intrinsic/math/proto:point_proto",
+        "@intrinsic_apis//intrinsic/math/proto:pose_proto",
+    ],
 )
 
 py_proto_library(

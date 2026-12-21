@@ -305,6 +305,7 @@ py_test(
     srcs = ["test_hardware_adapters.py"],
     data = ["//configs:all_configs"],
     deps = [
+        "//skills/grasp:plan_cuboid_grasp_py_pb2",
         "//src/core:config",
         "//src/core:types",
         "//src/hardware:gripper",
@@ -680,6 +681,7 @@ py_test(
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
         "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/math/proto:point_py_pb2",
     ],
 )
 

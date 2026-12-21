@@ -208,6 +208,76 @@ class PoseEstimatorRegistration:
 
 
 @dataclasses.dataclass(frozen=True)
+class TargetLimitsConfig:
+  """Where an estimated part may be for the arm to grasp it, in
+  `frames.parent_object` (`ai.omts.plan_cuboid_grasp` refuses it otherwise, so
+  the perception retry estimates again). Each limit is off when unset.
+
+  Attributes:
+      workspace_min: Corner (x, y, z) the part's centre must be at or above.
+      workspace_max: Corner (x, y, z) the part's centre must be at or below.
+        Both corners or neither.
+      max_reach_m: Largest horizontal distance of the part's centre from the
+        vertical through `reach_origin_object`.
+      reach_origin_object: World object at the arm's base; empty for the
+        parent object's origin.
+      max_tilt_degrees: Largest angle between the vertical and the part's axis
+        nearest to it (0 for a cuboid on a face).
+  """
+
+  workspace_min: tuple[float, float, float] | None = None
+  workspace_max: tuple[float, float, float] | None = None
+  max_reach_m: float | None = None
+  reach_origin_object: str = ""
+  max_tilt_degrees: float | None = None
+
+  def __post_init__(self) -> None:
+    corners = (self.workspace_min, self.workspace_max)
+    if (corners[0] is None) != (corners[1] is None):
+      raise ValueError(
+        "vision.target_limits: workspace_min and workspace_max go together."
+      )
+    for name, corner in zip(
+      ("workspace_min", "workspace_max"), corners, strict=True
+    ):
+      if corner is not None and not (
+        len(corner) == 3
+        and _is_number_tuple(corner)
+        and _is_finite_tuple(corner)
+      ):
+        raise ValueError(
+          f"vision.target_limits.{name} must be three finite numbers, got "
+          f"{corner!r}."
+        )
+    if corners[0] is not None and any(
+      a > b for a, b in zip(corners[0], corners[1], strict=True)
+    ):
+      raise ValueError(
+        "vision.target_limits.workspace_min must not exceed workspace_max."
+      )
+    if self.max_reach_m is not None and not (
+      _is_number(self.max_reach_m)
+      and math.isfinite(self.max_reach_m)
+      and self.max_reach_m > 0
+    ):
+      raise ValueError(
+        "vision.target_limits.max_reach_m must be a positive number, got "
+        f"{self.max_reach_m!r}."
+      )
+    if self.max_tilt_degrees is not None and not (
+      _is_number(self.max_tilt_degrees) and 0 <= self.max_tilt_degrees <= 90
+    ):
+      raise ValueError(
+        "vision.target_limits.max_tilt_degrees must be in [0, 90], got "
+        f"{self.max_tilt_degrees!r}."
+      )
+    if not isinstance(self.reach_origin_object, str):
+      raise ValueError(
+        "vision.target_limits.reach_origin_object must be a string."
+      )
+
+
+@dataclasses.dataclass(frozen=True)
 class VisionConfig:
   """Configuration for 3D perception and pose estimation.
 
@@ -233,6 +303,9 @@ class VisionConfig:
         `src/utils/dynamic_frame_calculator.py`) or `'skill'` (the
         `ai.omts.plan_cuboid_grasp` skill, `skills/grasp/`). The skill must be
         in the solution's assets; both give the same frames.
+      target_limits: Optional. Where the estimated part may be for the arm to
+        grasp it; the skill refuses it otherwise. Needs `frame_calculator:
+        skill` (the script does not check them).
   """
 
   camera_name: str
@@ -245,12 +318,18 @@ class VisionConfig:
   min_safe_z: float
   registration: PoseEstimatorRegistration | None = None
   frame_calculator: str = "script"
+  target_limits: TargetLimitsConfig | None = None
 
   def __post_init__(self) -> None:
     if self.frame_calculator not in FRAME_CALCULATORS:
       raise ValueError(
         f"vision.frame_calculator must be one of {FRAME_CALCULATORS}, got "
         f"{self.frame_calculator!r}"
+      )
+    if self.target_limits is not None and self.frame_calculator != "skill":
+      raise ValueError(
+        "vision.target_limits needs vision.frame_calculator: skill; the "
+        "script does not check them."
       )
 
 
@@ -1018,6 +1097,12 @@ def _construct_section(
     section_dict["registration"] = PoseEstimatorRegistration(
       **section_dict["registration"]
     )
+  if section_name == "vision" and section_dict.get("target_limits") is not None:
+    limits = dict(section_dict["target_limits"])
+    for corner in ("workspace_min", "workspace_max"):
+      if isinstance(limits.get(corner), list):
+        limits[corner] = tuple(limits[corner])
+    section_dict["target_limits"] = TargetLimitsConfig(**limits)
   if section_name == "vision" and isinstance(
     section_dict.get("sensor_ids"), list
   ):
