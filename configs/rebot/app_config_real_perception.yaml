@@ -52,6 +52,10 @@ vision:
   # A skill, not a PythonScript: the code-execution pod that runs scripts
   # restarted twice during 7e.
   frame_calculator: "skill"
+  # In 7e the estimator hung once after "Extracted depth map" and its pod was
+  # deleted by hand. An estimate takes about 6 s, so after 60 s the executive
+  # fails the call and the perception retry estimates again (step 5).
+  estimate_timeout_s: 60
   # A deploy removes the registration; the tree registers it before the arm
   # moves. "object on a table" found nothing on the bed in 7e (best score
   # 0.12); "black cube" found the cube at 0.98.

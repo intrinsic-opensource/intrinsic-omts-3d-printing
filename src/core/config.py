@@ -370,6 +370,10 @@ class VisionConfig:
       target_limits: Optional. Where the estimated part may be for the arm to
         grasp it; the skill refuses it otherwise. Needs `frame_calculator:
         skill` (the script does not check them).
+      estimate_timeout_s: Optional. Seconds after which the executive fails
+        the pose estimate (the call's `execute_timeout`), so a hung estimator
+        fails into the perception retry instead of holding the cycle; unset
+        for the skill's own timeout.
   """
 
   camera_name: str
@@ -383,8 +387,16 @@ class VisionConfig:
   registration: PoseEstimatorRegistration | None = None
   frame_calculator: str = "script"
   target_limits: TargetLimitsConfig | None = None
+  estimate_timeout_s: float | None = None
 
   def __post_init__(self) -> None:
+    timeout = self.estimate_timeout_s
+    if timeout is not None and not (
+      _is_number(timeout) and math.isfinite(timeout) and timeout > 0.0
+    ):
+      raise ValueError(
+        f"vision.estimate_timeout_s must be a positive number, got {timeout!r}."
+      )
     if self.frame_calculator not in FRAME_CALCULATORS:
       raise ValueError(
         f"vision.frame_calculator must be one of {FRAME_CALCULATORS}, got "

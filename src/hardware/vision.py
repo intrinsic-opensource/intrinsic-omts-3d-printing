@@ -15,6 +15,7 @@
 """Vision and 3D camera hardware interfaces and Orbbec SBL implementation."""
 
 import abc
+import datetime
 from unittest import mock
 
 from intrinsic.assets import id_utils
@@ -169,6 +170,7 @@ class OrbbecVision(VisionInterface):
     self._min_safe_z = config.min_safe_z
     self._registration = config.registration
     self._frame_calculator = config.frame_calculator
+    self._estimate_timeout_s = config.estimate_timeout_s
     self._target_limits = config.target_limits
     self._log_debug_data = log_debug_data
 
@@ -293,6 +295,12 @@ class OrbbecVision(VisionInterface):
       min_num_instances=self._min_num_instances,
       log_debug_data=self._log_debug_data,
     )
+    if self._estimate_timeout_s is not None:
+      # The executive fails the call after this, so a hung estimator (7e)
+      # fails into the retry below instead of holding the cycle.
+      estimate_action.execute_timeout = datetime.timedelta(
+        seconds=self._estimate_timeout_s
+      )
     estimate_task = bt.Task(
       action=estimate_action, name="2. Estimate 6D Workpiece Poses"
     )

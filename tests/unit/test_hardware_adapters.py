@@ -14,6 +14,7 @@
 
 """Unit tests for stateless hardware adapters (Robot, Grippers, DioCncMachine, OrbbecVision)."""
 
+import datetime
 import inspect
 import types
 from unittest import mock
@@ -1017,6 +1018,12 @@ class HardwareAdaptersTest(absltest.TestCase):
     self.assertEqual(
       estimate.call_args.kwargs["pose_estimator"].package, "ai.omts"
     )
+    # A hung estimate fails after the config's timeout, into the retry
+    # (step 5); the SDK's actions carry it in their call's proto.
+    self.assertEqual(
+      estimate.return_value.execute_timeout, datetime.timedelta(seconds=60)
+    )
+    self.assertIsInstance(bt.ActionBase.execute_timeout, property)
     kwargs = mock_solution.skills.ai.omts.plan_cuboid_grasp.call_args.kwargs
     # Every parameter the adapter passes is one the skill has.
     fields = set(

@@ -304,6 +304,26 @@ perception config.
 retries and finishes once the pod is back, or fails cleanly after its tries,
 without leaving the arm anywhere but `view`.
 
+*Timeout done in code (2026-12-21), not run:* `vision.estimate_timeout_s` sets
+the estimate call's `execute_timeout` (`BehaviorCall.skill_execution_options`,
+through the SDK action's `execute_timeout`). The executive checks it, so no
+`bt.Parallel` or timer is needed. A timeout fails the estimate, and the
+`Retry` around capture, estimate and plan applies. The real perception config
+sets 60 s; an estimate took about 6 s (HANDOFF.md, 5h). Still to confirm on the
+cell:
+
+* whether the executive cancels a hung estimate, or only stops waiting for it;
+* whether the next try reaches a working estimator, or the same hung pod.
+
+If it reaches the hung pod, the tries run out and the pick fails at `view`.
+That's cleaner than a hang, but a person still deletes the pod.
+
+*Agreement check: not done.* Estimates repeated within 1.5 mm in 7d, and step
+2's limits already refuse a wrong object outside the workspace or out of
+reach, as in 7e. A second estimate would add about 6 s a pick, and would catch
+only a wrong object inside the limits. That's left for later, if a run shows
+the need.
+
 ### Step 6: The tree lives on the cluster
 
 Install the cell's tree as a process asset, so it runs without `omts_app`
@@ -356,7 +376,8 @@ host process running; the cube is picked and released at A.
 * Is `move_robot`'s planning failure from the pre-grasp to `home` (7e) a
   collision on the request? Step 4 avoids it by going through `view`, but the
   cause is unconfirmed.
-* Does `estimate_pose_multi_view` honour an execution timeout (step 5)?
+* Does the executive cancel a hung `estimate_pose_multi_view` at its
+  `execute_timeout`, or only stop waiting for it (step 5)?
 * Does `enable_gripper` work with the reBot's jaws as an ICON part, or only
   with pinch-gripper services (step 3)?
 * What paused C3 (process assets), and does it still apply (step 6)?

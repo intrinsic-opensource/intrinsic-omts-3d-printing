@@ -205,6 +205,28 @@ class ConfigTest(absltest.TestCase):
         with self.assertRaisesRegex((ValueError, TypeError), pattern):
           load_app_config(path)
 
+  def test_estimate_timeout(self):
+    self.assertEqual(
+      load_app_config(
+        "configs/rebot/app_config_real_perception.yaml"
+      ).vision.estimate_timeout_s,
+      60,
+    )
+    self.assertIsNone(
+      load_app_config("configs/rebot/app_config.yaml").vision.estimate_timeout_s
+    )
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")
+    )
+    for bad_value in (0, -5, "60", float("inf"), True):
+      with self.subTest(value=bad_value):
+        bad = dict(
+          raw, vision=dict(raw["vision"], estimate_timeout_s=bad_value)
+        )
+        path = self.create_tempfile(content=yaml.safe_dump(bad)).full_path
+        with self.assertRaisesRegex(ValueError, "estimate_timeout_s"):
+          load_app_config(path)
+
   def test_target_limits(self):
     limits = load_app_config(
       "configs/rebot/app_config_real_perception.yaml"
