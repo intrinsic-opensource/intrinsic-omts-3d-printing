@@ -610,6 +610,16 @@ grasp was explored and discarded (REAL_ARM_DOOR.md). The release at the door ope
 Gazebo's door reads 89.65 deg after it (the `gz` CLI, gz-jetty, is now
 installed).
 
+State 2026-12-21, real arm (REAL_ARM_DOOR.md, "Real arm"): 8c, 8e and 8f
+pass, 8d skipped. The real arm opens the real door to its 90 deg stop, at
+speed scale 0.25 and 0.5 (60 s for the whole tree). The real config's marker
+sits 8.5 mm in front of the CAD's, so the located printer lands on the tape
+pose. Open: after a long grip the jaws stall 0.6 mm short of their open
+setpoint, and the next close then breaks the jaws' velocity limit and shuts
+ICON down (workaround: move the jaws 40 then 50 mm before a run; the code fix
+is noted); the swing's first waypoints are marginal for IK at some
+placements; 8g (the door, then the part); the PR.
+
 ### Later, not planned now
 
 * Perception with the Orbbec camera (the D415 is step 7).
