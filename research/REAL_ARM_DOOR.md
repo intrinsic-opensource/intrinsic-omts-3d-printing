@@ -296,15 +296,38 @@ passive hinge, door closed); the deploy and the simulation reset pass. Logs:
   door); from about 45 deg only from behind the door's plane; at 90 deg
   square from behind is reachable and clear (RADIAL ends 21 deg past it). No
   radial origin does it (12 tried: those that end square lose reach at 25-75
-  deg), so the arc skill got a cap: `orientation.max_grip_turn_deg`
-  (RADIAL only), the most the grip turns on the part since the grasp; past
-  it the tool turns with the part. `door.max_grip_turn_deg: 162` in both
-  door sections (the grasp is 17.7 deg off square): with the skill's own
-  frames, the tool ends at azimuth 89.7 deg (square: 90), every waypoint is
-  reachable and the body is at least 29.8 mm clear (uncapped: hits from 82.5
-  deg). Scripts: scratchpad `orient_sweep.py`, `origin_sweep.py`,
-  `clamp_sweep.py`, `cap_check.py`; figure
+  deg), so the arc skill got an end angle:
+  `orientation.end_angle_to_radius_deg` (RADIAL only), the tool's azimuth
+  relative to the part's radius (pivot out to the grip) where the grip's
+  turn on the part ends; past it the tool turns with the part. First
+  committed as a turn cap counted from the grasp (162 deg), which inherits
+  placement errors: with the printer 3 cm off sideways and 3 deg turned the
+  grasp is 36 deg off square and the swing ended 18 deg past square, the
+  body 2.4 mm into the handle again. Now set by the door alone:
+  `door.end_angle_to_radius_deg: -87` in both door sections (square to the
+  door from behind its plane: 90 deg clockwise of the hinge-to-bar line,
+  less the bar's 24 mm offset from the door, 2.96 deg). With the skill's own
+  frames: nominal, the tool ends at azimuth 89.7 deg (square: 90), every
+  waypoint reachable, the body at least 29.8 mm clear (uncapped: hits from
+  82.5 deg); with the printer 3 cm and 3 deg off (8 corners) it ends within
+  0.04 deg of square, the body at least 29.2 mm clear (isolated single
+  waypoints the offline IK misses, fewer with more attempts). Scripts:
+  scratchpad `orient_sweep.py`, `origin_sweep.py`, `clamp_sweep.py`,
+  `cap_check.py`, `offset_rel.py`, `offset_abs.py`, `end_check.py`; figure
   `~/omts-tools/figures/door_real_cell/door_body_on_rail.png`.
+- **Square grasp: explored and discarded (2026-12-21).** The grasp is 17.7
+  deg off square (RADIAL from the base axis). Exactly square is reachable
+  and twice as far from the singularity at the grasp (sigma 0.059 against
+  0.030), but its only arm pose (joint5 about -1.2) cannot follow the swing:
+  a 2.9 rad reconfiguration within the first 5 deg, whatever the aim
+  profile. The singularity near 40 deg of swing (the wrist over the base
+  axis when the bar is about 0.20 m out) is crossed by every aim with a
+  level gripper (best sigma about 0.01; RADIAL 0.001, with a 1.34 rad wrist
+  step at 37.5 deg, which Gazebo executed); a grasp about 10 deg from square
+  with a tuned aim profile crosses it with wrist steps under 0.35 rad, but
+  that profile is placement-specific. Revisit only if the real arm's wrist
+  flip near 40 deg is a problem. Scripts: `profiles.py`, `dp_profile.py`,
+  `beam.py`, `family_track.py`.
 - **Gazebo, full run with the cap** (`full_90_cap162.log`, redeployed for
   the skill): the whole tree succeeds: locate, approach, close, swing to 90
   deg, release (50 mm in the belief), retreat and home; belief door 90.
@@ -461,6 +484,7 @@ arm's application limits times the factor, per move.
    `stop_after` point (14). In progress 2026-12-18 ("Gazebo pass", above):
    locate and approach pass (option A, ANY home); the full tree to 90 deg
    passes (2026-12-21) with the gripper ending square to the door
-   (`max_grip_turn_deg`) and a 50 mm release; Gazebo's door at 89.65 deg.
+   (`end_angle_to_radius_deg`) and a 50 mm release; Gazebo's door at 89.65
+   deg.
 6. Hardware, with the user at the e-stop: 8b to 8g, plan notes after each.
 7. The PR, once 8f works (18).

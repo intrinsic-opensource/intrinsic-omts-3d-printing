@@ -600,9 +600,11 @@ approach as joint moves through points on its line, past a singularity at
 the grasp; home and look moves routed with ANY); the full swing reaches 90
 deg. Uncapped, from about 82 deg the gripper's body (its 184 mm jaw slide
 rail) meets the stock handle's rail, in the real geometry too; the arc skill
-now caps the grip's turn on the bar (`max_grip_turn_deg: 162`), so the
-gripper ends square to the door, every waypoint reachable and the body at
-least 29.8 mm clear offline. The release at the door opens 50 mm
+now ends the grip's turn on the bar at an angle set by the door
+(`end_angle_to_radius_deg: -87`), so the gripper ends square to the door
+wherever the printer stands; offline every waypoint reachable and the body
+at least 29 mm clear, also with the printer 3 cm and 3 deg off. A square
+grasp was explored and discarded (REAL_ARM_DOOR.md). The release at the door opens 50 mm
 (`door.open_width_m`; in the sim only the belief fingers). The full tree to
 90 deg passes in Gazebo (2026-12-21; REAL_ARM_DOOR.md, "Gazebo pass"):
 Gazebo's door reads 89.65 deg after it (the `gz` CLI, gz-jetty, is now
