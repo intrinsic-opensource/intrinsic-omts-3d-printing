@@ -155,9 +155,15 @@ door:
   camera_name: "realsense_camera"
   rgb_sensor: "rgb"
   marker_size_m: 0.074
+  # The marker's pose in the printer's frame. y is the CAD's 0.2457 plus
+  # 8.5 mm (towards the front, the robot): on the real arm (2026-12-21, 8c)
+  # three locates put the printer 8.5-8.7 mm closer to the robot than the tape
+  # pose (within 0.6 mm of each other), and the 12 deg pull flexed the arm by
+  # about that much. Measured from look_joints only; the cause (the plate's
+  # place, the marker's printed size or the camera's mount) is not known.
   markers:
     - id: 1
-      position: [-0.10295, 0.2457, 0.476]
+      position: [-0.10295, 0.2542, 0.476]
       quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
   # To the stop in one swing (decision 1): no shorter swings, so a swing that
   # cannot be planned fails the tree before the arm closes on the bar.

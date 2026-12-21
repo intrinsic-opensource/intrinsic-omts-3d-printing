@@ -1038,8 +1038,19 @@ class DoorConfigTest(absltest.TestCase):
         "fallback_deg",
         "close_width_m",
         "home_joint_configuration",
+        "markers",
       },
     )
+    # The real marker 8.5 mm towards the front of the CAD's, measured on the
+    # arm; nothing else about it differs.
+    (sim_marker,), (real_marker,) = sim.markers, real.markers
+    self.assertAlmostEqual(
+      real_marker.position[1] - sim_marker.position[1], 0.0085
+    )
+    self.assertEqual(real_marker.position[0], sim_marker.position[0])
+    self.assertEqual(real_marker.position[2], sim_marker.position[2])
+    self.assertEqual(real_marker.id, sim_marker.id)
+    self.assertEqual(real_marker.quaternion, sim_marker.quaternion)
     self.assertEqual(real.camera_name, "realsense_camera")
     self.assertEqual(real.fallback_deg, ())
     self.assertEqual(real.close_width_m, 0.010)
