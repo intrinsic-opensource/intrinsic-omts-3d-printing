@@ -483,6 +483,31 @@ and the pick are two runs one after the other, not yet one tree.
   printer. Loads: joint2 peaked at 11.4 N·m at the grasp (10.4-11 for about
   6-8 s), 4-9 while carrying; joint3 up to 9; the rest under 3. Torques in
   `~/omts-tools/door_sim/real_pick8g_c_torque.csv`.
+- **Run 4, the pick again: passes.** 79 s, no faults (the cube already
+  registered, so the start is shorter); joint2 peaked at 11.35 N·m, over 10
+  for about 5 s; the jaws held 39.6 mm and opened cleanly at A.
+- **The door, then the pick, one after the other: passes twice.** A script
+  runs home, the door tree (`open_door_bt --door_is_closed --allow_real
+  --speed_scale 0.5`), then `omts_app` as above, stopping at the first
+  failed step. Both times the door reached its stop and the cube dropped on
+  the table.
+  - First, with a jaw cycle (40, then 50 mm) before the door and again
+    between the door and the pick: door 57 s, pick 75 s. The arm stood still
+    about 25 s between the two: each jaw step was its own process
+    (connect, build, one-node tree), about 7 s for under 2 s of motion.
+  - Second, with no jaw steps (the door tree opens the jaws itself, with
+    `open_icon_jaws` from ICON's setpoint): door 58 s, pick 74 s, 2 min 22 s
+    from home to home; about 5 s between the two (`omts_app` starting and
+    the registration). After the door's grip the jaws came back at 50.0 mm
+    with no load, as in every run at speed scale 0.5 (four now), so the jaw
+    cycle is dropped at that speed.
+  - Loads over a sequence: joint2 peaked at 12.3-13.0 N·m (door pull and
+    grasp), over 10 N·m for 12-13 s in all; joint3 up to 10; the rest under
+    3.5. Within the RS06's stall ratings (11 N·m 200 s, 17 N·m 15 s), but they
+    add up over repeated cycles.
+  - Between sequences the door is closed by hand with the arm turned away
+    from the printer: joint1 -2.356, the other joints at home (toward 0
+    faces the printer).
 - **To do:** the jaw skill should back off to the sensed width when the jaws
   do not reach the target (today ICON keeps pushing at the cap), next to the
   close-from-setpoint fix above; the capture's camera pose into
@@ -644,6 +669,7 @@ arm's application limits times the factor, per move.
    door opens to its 90 deg stop, also at speed scale 0.5. Open: the jaws' stall after a grip
    (workaround: cycle them before each run; code to do). 2026-12-21, later
    ("the part with the door open", above): with the door open, the cube
-   picked from the bed and dropped at A in the air, then home; the door and
-   the part are still two runs, not one tree.
+   picked from the bed and dropped at A in the air, then home; then the door
+   and the pick one after the other, twice (2 min 22 s, about 5 s between
+   them). Still two runs, not one tree.
 7. The PR, once 8f works (18).

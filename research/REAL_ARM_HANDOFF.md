@@ -626,7 +626,11 @@ box's floor), drops it in the air at A in front of the printer and goes home
 (`cycle.home_joint_configuration`), 97 s, no faults. Found on the way: the
 grasp frames use the camera's pose when the frame step runs, so the arm must
 hold `view` until then; the claw motor stalled opening at its 0.5 N·m cap
-and resisted by hand with the solution stopped, until a power cycle.
+and resisted by hand with the solution stopped, until a power cycle. Then
+the door and the pick one after the other (the door tree, then `omts_app`),
+twice: door opened to its stop, cube dropped on the table, 2 min 22 s from
+home to home, no jaw cycle needed at speed scale 0.5; joint2 peaks at about
+13 N·m. Next: one tree for both.
 
 ### Later, not planned now
 
