@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""open_icon_jaws against a fake ICON client and world."""
+"""move_icon_jaws against a fake ICON client and world."""
 
 import types
 from unittest import mock
@@ -21,8 +21,8 @@ from absl.testing import absltest
 from intrinsic.assets.proto.v1 import resolved_dependency_pb2
 from intrinsic.skills.python import skill_interface
 
-from skills.gripper import open_icon_jaws as skill
-from skills.gripper import open_icon_jaws_pb2 as pb
+from skills.gripper import move_icon_jaws as skill
+from skills.gripper import move_icon_jaws_pb2 as pb
 
 
 class _Session:
@@ -46,14 +46,14 @@ class _Session:
 
 
 class _Client:
-  """ICON with one part; `sensed` is what its joints report afterwards, or
-  `readings`, one per status read, the last one repeated."""
+  """ICON with one part; `sensed` is what its joints report afterwards and
+  `setpoint` its last setpoint (the sensed values if not given)."""
 
   def __init__(
-    self, sensed=None, done=True, part="gripper", num_joints=2, readings=()
+    self, sensed, done=True, part="gripper", num_joints=2, setpoint=None
   ):
-    self.readings = list(readings) or [sensed]
-    self.status_reads = 0
+    self.sensed = sensed
+    self.setpoint = sensed if setpoint is None else setpoint
     self.done = done
     self.actions = []
     self.timeouts = []
@@ -75,9 +75,10 @@ class _Client:
     return _Session(self)
 
   def get_status(self):
-    sensed = self.readings[min(self.status_reads, len(self.readings) - 1)]
-    self.status_reads += 1
-    states = [types.SimpleNamespace(position_sensed=v) for v in sensed]
+    states = [
+      types.SimpleNamespace(position_sensed=v, position_commanded_last_cycle=c)
+      for v, c in zip(self.sensed, self.setpoint, strict=True)
+    ]
     return types.SimpleNamespace(
       part_status={self._part: types.SimpleNamespace(joint_states=states)}
     )
@@ -101,34 +102,36 @@ def _params(**overrides):
   fields["icon"] = resolved_dependency_pb2.ResolvedDependency(name="icon")
   fields["width_m"] = 0.070
   fields.update(overrides)
-  return pb.OpenIconJawsParams(**fields)
+  return pb.MoveIconJawsParams(**fields)
 
 
-class OpenIconJawsTest(absltest.TestCase):
+class MoveIconJawsTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
     self.enter_context(mock.patch.object(skill.time, "sleep"))
 
-  def _execute(self, client, world, params):
-    context = types.SimpleNamespace(object_world=world)
+  def _execute(self, client, params, world=None):
+    context = types.SimpleNamespace(object_world=world or _World())
     with mock.patch.object(
       skill.resolved_dependency_utils,
       "connect_to_icon_resolved_dependency",
       return_value=types.SimpleNamespace(client=client),
     ) as connect:
-      result = skill.OpenIconJaws().execute(
+      result = skill.MoveIconJaws().execute(
         types.SimpleNamespace(params=params), context
       )
     connect.assert_called_once_with(params.icon)
     return result
 
-  def test_opens_from_icon_and_syncs_the_world(self):
-    client = _Client(sensed=[-0.0349, -0.0351])
+  def test_moves_from_icon_point_to_point(self):
+    # The claw parked short of the goal: sensed 69.6 mm, ICON's setpoint 70.
+    client = _Client(sensed=[-0.0348, -0.0348], setpoint=[-0.035, -0.035])
     world = _World()
 
-    result = self._execute(client, world, _params(timeout_s=5.0))
+    result = self._execute(client, _params(timeout_s=5.0), world)
 
-    self.assertAlmostEqual(result.sensed_width_m, 0.070)
+    self.assertAlmostEqual(result.sensed_width_m, 0.0696)
+    self.assertAlmostEqual(result.setpoint_width_m, 0.070)
     self.assertEqual(client.sessions, [["gripper"]])
     (action,) = client.actions
     self.assertEqual(action.proto.action_type_name, skill._ACTION)
@@ -139,70 +142,58 @@ class OpenIconJawsTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(goal.goal_velocity.joints, [0.0, 0.0])
     self.assertEqual(action.proto.part_name, "gripper")
     self.assertEqual(client.timeouts, [5.0])
-    # The world takes what ICON senses, not the goal.
-    self.assertEqual(world.written, [(world.gripper, [-0.0349, -0.0351])])
+    # ICON keeps the belief fingers in step: the skill writes nothing.
+    self.assertEqual(world.written, [])
 
   def test_goal_per_finger(self):
     self.assertEqual(skill.finger_goal(0.07, 2), [-0.035, -0.035])
     self.assertEqual(skill.finger_goal(0.07, 1), [-0.07])
     self.assertAlmostEqual(skill.sensed_width([-0.03, -0.031]), 0.061)
 
-  def test_one_joint_part_on_two_fingers(self):
-    client = _Client(sensed=[-0.035], num_joints=1)
-    world = _World()
-    self._execute(client, world, _params(width_m=0.035))
-    self.assertEqual(world.written, [(world.gripper, [-0.035, -0.035])])
-
-  def test_short_of_the_width_fails_after_syncing(self):
-    client = _Client(sensed=[-0.030, -0.030])
-    world = _World()
+  def test_short_of_the_width_fails(self):
+    client = _Client(sensed=[-0.030, -0.030], setpoint=[-0.035, -0.035])
     with self.assertRaisesRegex(skill_interface.SkillError, "60.0 mm apart"):
-      self._execute(client, world, _params())
-    self.assertLen(world.written, 1)
+      self._execute(client, _params())
 
-  def test_unfinished_move_fails_short_of_the_width(self):
-    client = _Client(sensed=[-0.030, -0.030], done=False)
-    with self.assertRaisesRegex(
-      skill_interface.SkillError, "stopped there; ICON's move did not finish"
-    ):
-      self._execute(client, _World(), _params())
+  def test_a_close_onto_a_part_may_stop_short(self):
+    # The 40 mm cube, closed to 36 (2026-12-22): the fingers stop on it at
+    # 41.2 mm (ICON's map) and the setpoint sits inside it.
+    client = _Client(sensed=[-0.0206, -0.0206], setpoint=[-0.018, -0.018])
 
-  def test_waits_for_jaws_that_arrive_after_icon_reports_done(self):
-    """Step 7e: the move reported done at 40.7 mm, and the jaws reached 70.2
-    mm a moment later. The open succeeds once they are there."""
-    widths = [0.0407, 0.048, 0.056, 0.063, 0.068, 0.0702]
-    client = _Client(readings=[[-w / 2, -w / 2] for w in widths])
-    world = _World()
-    result = self._execute(client, world, _params())
-    self.assertAlmostEqual(result.sensed_width_m, 0.0702)
-    self.assertEqual(world.written, [(world.gripper, [-0.0351, -0.0351])])
+    result = self._execute(client, _params(width_m=0.036, may_stop_short=True))
 
-  def test_jaws_still_moving_at_the_timeout_fail(self):
-    # 1 mm more each read, never reaching 70 mm within 1 s of reads.
-    widths = [0.030 + 0.001 * i for i in range(20)]
-    client = _Client(readings=[[-w / 2, -w / 2] for w in widths])
-    with self.assertRaisesRegex(skill_interface.SkillError, "still moving"):
-      self._execute(client, _World(), _params(timeout_s=1.0))
+    self.assertAlmostEqual(result.sensed_width_m, 0.0412)
+    self.assertAlmostEqual(result.setpoint_width_m, 0.036)
+
+  def test_a_close_to_zero_is_allowed(self):
+    client = _Client(sensed=[0.0, 0.0])
+    result = self._execute(client, _params(width_m=0.0, may_stop_short=True))
+    self.assertAlmostEqual(result.sensed_width_m, 0.0)
+
+  def test_unfinished_move_fails_even_if_it_may_stop_short(self):
+    client = _Client(sensed=[-0.035, -0.035], done=False)
+    with self.assertRaisesRegex(skill_interface.SkillError, "did not finish"):
+      self._execute(client, _params(may_stop_short=True))
 
   def test_unknown_part(self):
     client = _Client(sensed=[0.0, 0.0], part="other")
     with self.assertRaisesRegex(skill_interface.SkillError, "no part"):
-      self._execute(client, _World(), _params())
+      self._execute(client, _params())
     self.assertEqual(client.sessions, [])
 
   def test_bad_parameters(self):
     for params, message in (
       (_params(gripper_part=""), "gripper_part"),
-      (pb.OpenIconJawsParams(gripper_part="g", gripper_object="g"), "icon"),
-      (_params(width_m=0.0), "width_m"),
+      (pb.MoveIconJawsParams(gripper_part="g", gripper_object="g"), "icon"),
+      (_params(width_m=-0.001), "width_m"),
       (_params(tolerance_m=0.0), "tolerance_m"),
       (_params(timeout_s=-1.0), "timeout_s"),
     ):
       with self.assertRaisesRegex(skill_interface.SkillError, message):
-        self._execute(_Client(sensed=[0.0, 0.0]), _World(), params)
+        self._execute(_Client(sensed=[0.0, 0.0]), params)
 
   def test_footprint_reserves_the_gripper(self):
-    footprint = skill.OpenIconJaws().get_footprint(
+    footprint = skill.MoveIconJaws().get_footprint(
       types.SimpleNamespace(params=_params()), None
     )
     (reservation,) = footprint.object_reservation
@@ -213,7 +204,7 @@ class OpenIconJawsTest(absltest.TestCase):
     context = mock.MagicMock()
     context.object_world = world
 
-    result = skill.OpenIconJaws().preview(
+    result = skill.MoveIconJaws().preview(
       types.SimpleNamespace(params=_params()), context
     )
 

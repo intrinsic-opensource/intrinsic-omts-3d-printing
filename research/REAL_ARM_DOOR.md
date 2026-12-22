@@ -336,6 +336,184 @@ passive hinge, door closed); the deploy and the simulation reset pass. Logs:
 - **Still open:** the swing is checked against the moving door only offline
   (the planner sees the closed door).
 
+## Real arm (2026-12-21): 8c, 8e and 8f pass
+
+The real solution (`--//:rebot_hardware=real --//:camera=realsense
+--//:realsense_driver`, mockup bed, safe box, door closed), `open_door_bt
+--config=configs/rebot/app_config_real.yaml --door_is_closed --allow_real`,
+speed scale 0.25. Logs and 20 Hz joint/torque traces (ICON's
+`torque_sensed`): `~/omts-tools/door_sim/real_*`. Before the deploy joint1
+read -1.5455 at rest (rest pose -1.5708, inside the 0.15 envelope). Gazebo
+first, with `end_angle_to_radius_deg` -87: the whole tree passes, Gazebo's
+door at 89.66 deg.
+
+- **8c, locate (two runs):** the printer 8.5 and 8.7 mm closer to the robot
+  than the tape pose (root x), y within 0.5 mm, yaw within 0.2 deg; the runs
+  agree to 0.6 mm and 0.2 deg. 8d was skipped.
+- **8e, 12 deg:** passes. The door opened 12 deg, the magnet shut it after
+  the release; the bar did not slip. Closing on the bar loaded joint1 by 1.2
+  N·m and joint5 by 1.0 N·m (the bar off-centre between the fingers; the
+  bar's wide face was towards the robot); at 12 deg the door held about
+  2 N·m on joint2 (5-7 N at the bar), gone on release. The owner saw the arm
+  flex by about the 10 mm x offset; the joints' compliance took it.
+  joint1/joint5 zigzag near the grasp (the wrist over the base axis).
+- **8f, 90 deg:** run 1 refused: `preplan_motion` found no IK for one
+  waypoint (planner log "IK reached max attempts"); offline at the located
+  pose the 5 deg waypoint has no IK even with 300 attempts, at the tape pose
+  all do. The tree released, backed off and went home. Run 2 (the same
+  request) planned and swung, but the handle came off the door about 10 s
+  into the pull (the jaws closed from 16 to 10 mm, their reading flipped).
+- **The marker moved 8.5 mm in the real config:** `app_config_real.yaml`'s
+  marker y 0.2457 -> 0.2542 (towards the front), so the located printer
+  lands on the tape pose. The cause is not known (the plate's place, the
+  printed marker's size, the camera's mount); measured from `look_joints`
+  only.
+- **8f with the marker moved (runs 3 and 6 of the six 90 deg runs pass):** the whole tree,
+  the door at its 90 deg stop and staying there; the grip holds (16 mm on the
+  bar throughout). Gripping: joint1 within 1.7 N·m, joint5 within 1.2,
+  joint6 under 0.4; joint2/3 up to 12/10 N·m, gravity at the stretched end
+  pose (the same after release). The wrist flip near 40 deg ran at under
+  0.27 rad/s. After the handle was put back the locate reads 1-2 mm in x but
+  5.6 mm in y and 1.2 deg in yaw from the tape, steady over runs 3 to 6: the
+  handle's plate is probably not where it was.
+- **ICON shut down twice on the jaws' close (runs 4 and 5):** after a long grip and release the jaws stop 0.6 mm short of
+  their 50 mm setpoint (49.4 mm by ICON's map, load -9 to -15, 47.5 mm by
+  caliper: the map overstates above 40 mm, `b601_rs_claws.local.cfg`), and
+  stay there. The next close (`move_gripper_joints`, planned from the belief
+  = the sensed width) then runs 0.15% over the jaws' velocity limit
+  (8.957 against 8.944 mm/s per finger); ICON's move checker fails it, the
+  jaws' safety action fails the same check, and ICON's main loop shuts down
+  (`Safety Action for one or more Parts failed`; the arm module deactivated,
+  the arm held at the grasp). Recovery: `inctl icon clear-faults` (twice),
+  `inctl icon enable`, `sync_joints_from_icon --write`, then the tree's own
+  back-off from the grasp and home (`move_to_joint home` refuses: its straight
+  joint path goes through the handle). Moving the jaws 40 then 50 mm with
+  `ai.omts.open_icon_jaws` clears the stall (50.04 mm, load about 0); it
+  comes back after each long grip (run 6 ended at 49.6 mm, loaded).
+  **Workaround:** cycle the jaws (40 mm, then 50 mm) before each run.
+  **To do (code):** close the door's jaws from ICON's setpoint, as
+  `open_icon_jaws` opens them (`IconJawsGripper.build_close_task` uses
+  `move_gripper_joints`, planned from the belief), or set the belief fingers
+  to the setpoint rather than the sensed width after an open; and plan the
+  jaws a few percent under ICON's limit, which today equals the world's
+  system limit (`rebot_gripper_limits.updates.pbtxt`), so rounding alone can
+  break it.
+- **8f at twice the speed (`--speed_scale 0.5`, two runs, both pass):** the
+  whole tree in 59-60 s against 99 s at 0.25, the bar gripped 20-23 s, joint
+  speeds up to 0.43 rad/s; the door at its 90 deg stop. The loads barely
+  change: joint1 within 2.0 N·m and joint5 within 1.5 while gripping (0.5
+  N·m more than at 0.25), joint2/3 about the same (gravity). Both times the
+  jaws opened to 50.0 mm after the release with no load: no stall after the
+  shorter grip (two runs; the jaws are still checked before each run).
+- **Also to do:** the swing's first waypoints near the grasp are marginal for
+  IK at some placements (5 deg, above): tune the start of the arc or raise
+  the planner's IK attempts; the arc's start in the wrist-over-base
+  singularity zigzags joint1/joint5.
+
+## Real arm (2026-12-21, later): the part with the door open
+
+8g's second half, on the same deployment as the door runs: with the door at
+its stop (opened by the tree, left open), `omts_app
+--config=configs/rebot/app_config_real.yaml --num_cycles=1` picks the cube
+from the bed and drops it in the air in front of the printer. The door tree
+and the pick are two runs one after the other, not yet one tree.
+
+- **The deployment:** the door deploy plus `--//:perception_models` (the
+  pose estimator's pod crash-looped without them) and `--//:test_parts` (the
+  cube's scene object, `ai.intrinsic.test_cuboid_40x40x40`). On a real
+  deployment `control_door` will not write the belief door, so after a
+  redeploy the belief door is set open with the world API (printer joints
+  `[0, 0]`); the planner needs it.
+- **The cycle (config):** `vision` is the D415 with the cube's estimator
+  (`infeed_mode: perception`, registration with the prompt "black cube");
+  `cycle.stop_after: "load"` ends it at the release; the new
+  `cycle.home_joint_configuration: "home"` adds a move home (`ANY`) at the
+  end of each cycle. Sequence: register, view, close (clear view), capture,
+  estimate and set the grasp frames at view, open to 70 mm, pre-grasp, grasp
+  (tilt 55), close, lift, A, release, back out, home.
+- **A in the air (`configs/rebot/real_arm/a_frames.updates.pbtxt`):** the
+  part's release point 68 mm in front of the printer's face and 236 mm from
+  the open door, the approach 60 deg from vertical; `machine_approach` and
+  `pre_place_vise` 0.1 m apart above `place_vise`, all three reachable with
+  0.64 / 0.41 / 0.34 rad from the joint limits (`kin.py`). The jaws open
+  there and the cube drops to the table.
+- **The dry run (`--simulation_mode=fast_preview`):**
+  `ai.omts.register_pose_estimator` refuses previews (it changes the
+  cluster), and the preview's estimate is empty, so the grasp was previewed
+  from the cube's belief pose (the real estimate) with a scratch copy of the
+  config in `known_pose`. At tilt 75 every IK solution of the grasp put
+  `gripper_end` into the printer's `base_link`: the safe box's floor is at
+  z 100 mm and the D415 puts the cube's bottom near 89 mm from `view`. At
+  tilt 55 (as in the hand-run cycles of 2026-12-18) the whole cycle plans;
+  the config now says 55. A preview on the real deployment leaves its end
+  state in the belief world: the cube was put back and the joints synced
+  (`sync_joints_from_icon --write`) after each.
+- **Run 1, moving home during the estimate: refused.** The first version ran
+  the estimate in a `bt.Parallel` with a move home. `plan_cuboid_grasp`
+  composes the estimate (camera frame) with the camera's pose when it runs,
+  not at the capture, so the cube came out 95 mm low (z 0.014 m) and
+  `min_safe_z` refused it three times (the perception Retry: three captures).
+  The option was removed; the arm holds `view` until the grasp frames are
+  set (about 12 s). To move during the estimate, the skill would need the
+  capture's camera pose (`CaptureData.world_t_camera`) passed in.
+- **Run 2, the jaws stalled opening: failed at the open.** Capture, estimate
+  and frames worked; the open from 35.8 mm stopped at 59.8 mm (ICON's width)
+  at about -25 load, the claw motor's 0.5 N·m cap, and ICON kept pushing
+  until the jaws were moved to 55 mm. A step probe opened them freely to 63
+  mm and stalled at 65.5. A scratch slow-open script then drove them nearly
+  closed (a units mistake in the script: goal widths 1000 times too small),
+  and the skill's re-open stalled at 15 mm. With the solution stopped, the
+  arm powered and `chain_cli probe`'s torque-off sent, every joint moved
+  freely by hand but the claw resisted strongly; a power cycle cleared it.
+  `chain_cli monitor` then: claw motor 37 deg C, no faults. ICON read 15 mm
+  just before the stop, `chain_cli probe` 4.043 rad (about 72 mm on the
+  width line) two minutes later with nothing commanding: unexplained; the
+  likeliest reading is that the claw motor kept driving on its own after
+  ICON exited.
+- **The claw's width line reads high above 40 mm** (fitted over 0-40 mm,
+  `b601_rs_claws.local.cfg`): ICON 79.05 mm at 4.411 rad against 76 mm by
+  caliper, so ICON's 70 mm open is about 66-67 mm.
+- **Restart:** `inctl solution stop`, then the same deploy command. ICON
+  came up enabled (no fault to clear); joints synced, belief door set open.
+  A jaw cycle 70 / 50 / 70 mm with `open_icon_jaws` passed with low load.
+- **Run 3: passes.** "Execution successful", no faults, 97 s: 21 s
+  registration at rest, view at 34 s, grasp at 58 s (the jaws held 39.4 mm:
+  the cube in them), release at A at 78 s (the jaws opened to 70.2 mm
+  cleanly), home at 95 s. The cube dropped onto the table in front of the
+  printer. Loads: joint2 peaked at 11.4 N·m at the grasp (10.4-11 for about
+  6-8 s), 4-9 while carrying; joint3 up to 9; the rest under 3. Torques in
+  `~/omts-tools/door_sim/real_pick8g_c_torque.csv`.
+- **Run 4, the pick again: passes.** 79 s, no faults (the cube already
+  registered, so the start is shorter); joint2 peaked at 11.35 N·m, over 10
+  for about 5 s; the jaws held 39.6 mm and opened cleanly at A.
+- **The door, then the pick, one after the other: passes twice.** A script
+  runs home, the door tree (`open_door_bt --door_is_closed --allow_real
+  --speed_scale 0.5`), then `omts_app` as above, stopping at the first
+  failed step. Both times the door reached its stop and the cube dropped on
+  the table.
+  - First, with a jaw cycle (40, then 50 mm) before the door and again
+    between the door and the pick: door 57 s, pick 75 s. The arm stood still
+    about 25 s between the two: each jaw step was its own process
+    (connect, build, one-node tree), about 7 s for under 2 s of motion.
+  - Second, with no jaw steps (the door tree opens the jaws itself, with
+    `open_icon_jaws` from ICON's setpoint): door 58 s, pick 74 s, 2 min 22 s
+    from home to home; about 5 s between the two (`omts_app` starting and
+    the registration). After the door's grip the jaws came back at 50.0 mm
+    with no load, as in every run at speed scale 0.5 (four now), so the jaw
+    cycle is dropped at that speed.
+  - Loads over a sequence: joint2 peaked at 12.3-13.0 N·m (door pull and
+    grasp), over 10 N·m for 12-13 s in all; joint3 up to 10; the rest under
+    3.5. Within the RS06's stall ratings (11 N·m 200 s, 17 N·m 15 s), but they
+    add up over repeated cycles.
+  - Between sequences the door is closed by hand with the arm turned away
+    from the printer: joint1 -2.356, the other joints at home (toward 0
+    faces the printer).
+- **To do:** the jaw skill should back off to the sensed width when the jaws
+  do not reach the target (today ICON keeps pushing at the cap), next to the
+  close-from-setpoint fix above; the capture's camera pose into
+  `plan_cuboid_grasp` if the arm is to go home during the estimate; 8g as one
+  tree (door, then the part).
+
 ## Risks
 
 * **A rigid arc against a real hinge.** ICON drives positions; if the model's
@@ -487,4 +665,11 @@ arm's application limits times the factor, per move.
    (`end_angle_to_radius_deg`) and a 50 mm release; Gazebo's door at 89.65
    deg.
 6. Hardware, with the user at the e-stop: 8b to 8g, plan notes after each.
+   2026-12-21 ("Real arm", above): 8c, 8e and 8f pass (8d skipped); the
+   door opens to its 90 deg stop, also at speed scale 0.5. Open: the jaws' stall after a grip
+   (workaround: cycle them before each run; code to do). 2026-12-21, later
+   ("the part with the door open", above): with the door open, the cube
+   picked from the bed and dropped at A in the air, then home; then the door
+   and the pick one after the other, twice (2 min 22 s, about 5 s between
+   them). Still two runs, not one tree.
 7. The PR, once 8f works (18).

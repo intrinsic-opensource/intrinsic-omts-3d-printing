@@ -15,12 +15,12 @@
 """Skill: wait for ICON jaws to stop, and check they hold the part.
 
 Step 3 of research/REAL_ARM_CLUSTER_PICK.md. After the close onto a part
-(`ai.intrinsic.move_gripper_joints`, which reports done before the real jaws
-stop), this reads the sensed width until it stops changing, sets the belief
-world's finger joints to it, and fails unless it is the part's: in step 7e the
-jaws stopped on the 40 mm cube at 38.8 to 40.2 mm, and closed to 36 mm on
-nothing. It replaces 7e's 5 s waits and finger reads by hand. It commands
-nothing, so it is safe after any close.
+(`ai.omts.move_icon_jaws` with `may_stop_short`, which does not check where
+the fingers stopped), this reads the sensed width until it stops changing and
+fails unless it is the part's: in step 7e the jaws stopped on the 40 mm cube at
+38.8 to 40.2 mm, and closed to 36 mm on nothing. It replaces 7e's 5 s waits and
+finger reads by hand. It commands nothing and writes nothing (ICON keeps the
+belief fingers in step), so it is safe after any close.
 """
 
 import math
@@ -29,11 +29,9 @@ import time
 from intrinsic.icon.equipment import resolved_dependency_utils
 from intrinsic.skills.proto import footprint_pb2
 from intrinsic.skills.python import skill_interface
-from intrinsic.world.proto import object_world_refs_pb2
 
 from skills.gripper import check_icon_jaws_pb2 as pb
-from skills.gripper import jaw_wait
-from skills.gripper.open_icon_jaws import fit_to_object, sensed_width
+from skills.gripper import icon_jaws, jaw_wait
 
 INVALID_INPUT = 2311
 NOT_HELD = 2312
@@ -42,11 +40,7 @@ _DEFAULT_TIMEOUT_S = 15.0
 
 
 def _check(params: pb.CheckIconJawsParams) -> None:
-  missing = [
-    name
-    for name in ("gripper_part", "gripper_object")
-    if not getattr(params, name)
-  ]
+  missing = [] if params.gripper_part else ["gripper_part"]
   if not params.HasField("icon"):
     missing.insert(0, "icon")
   if missing:
@@ -89,20 +83,10 @@ class CheckIconJaws(skill_interface.Skill):
   """Waits for ICON jaws to stop and checks the width they stopped at."""
 
   def get_footprint(self, request, context) -> footprint_pb2.Footprint:
-    return footprint_pb2.Footprint(
-      object_reservation=[
-        footprint_pb2.ObjectWorldReservation(
-          type=footprint_pb2.ObjectWorldReservation.WRITE,
-          object=object_world_refs_pb2.ObjectReferenceByName(
-            object_name=request.params.gripper_object
-          ),
-        )
-      ]
-    )
+    return footprint_pb2.Footprint()
 
   def preview(self, request, context) -> pb.CheckIconJawsResult:
-    """A hold at the middle of the range; nothing recorded, as the close
-    before it has already put the fingers at its goal."""
+    """A hold at the middle of the range; nothing recorded."""
     params = request.params
     _check(params)
     return pb.CheckIconJawsResult(
@@ -114,41 +98,27 @@ class CheckIconJaws(skill_interface.Skill):
     request: skill_interface.ExecuteRequest[pb.CheckIconJawsParams],
     context: skill_interface.ExecuteContext,
   ) -> pb.CheckIconJawsResult:
+    del context  # reads ICON only
     params = request.params
     _check(params)
     part = params.gripper_part
-    world = context.object_world
-    gripper = world.get_kinematic_object(params.gripper_object)
     client = resolved_dependency_utils.connect_to_icon_resolved_dependency(
       params.icon
     ).client
-    status = client.get_status().part_status
-    if part not in status:
+    if part not in client.get_status().part_status:
       raise skill_interface.SkillError(
         INVALID_INPUT, f"The ICON module has no part '{part}'"
       )
 
-    def read_sensed() -> list[float]:
-      return [
-        js.position_sensed
-        for js in client.get_status().part_status[part].joint_states
-      ]
+    def read_width() -> float:
+      return icon_jaws.width_of(icon_jaws.read_fingers(client, part)[1])
 
     timeout = (
       params.timeout_s if params.HasField("timeout_s") else _DEFAULT_TIMEOUT_S
     )
-    _, ended = jaw_wait.wait_for_jaws(
-      lambda: sensed_width(read_sensed()),
-      jaw_wait.Wait(timeout_s=timeout),
-      sleep=time.sleep,
+    width, ended = jaw_wait.wait_for_jaws(
+      read_width, jaw_wait.Wait(timeout_s=timeout), sleep=time.sleep
     )
-    sensed = read_sensed()
-    # The world follows the jaws, held or not.
-    world.update_joint_positions(
-      gripper,
-      fit_to_object(sensed, len(gripper.joint_positions), INVALID_INPUT),
-    )
-    width = sensed_width(sensed)
     if ended is jaw_wait.Ended.TIMED_OUT:
       raise skill_interface.SkillError(
         NOT_HELD,

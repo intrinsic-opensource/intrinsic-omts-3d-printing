@@ -1,0 +1,33 @@
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+id { package: "ai.omts" name: "move_icon_jaws" }
+display_name: "Move ICON jaws"
+vendor { display_name: "OMTS" }
+documentation { description: "Moves jaws that are a part of an ICON module to a width with ICON's point_to_point_move, which starts from ICON's own last setpoint, then checks the sensed width (unless may_stop_short, for a close onto a part). Every jaw move of the reBot goes through it: ai.intrinsic.move_gripper_joints starts from the belief fingers, which ICON keeps at the sensed width, and the claw parks off its setpoint (inside a held part, or short after a move), a gap ICON refuses to close, faulting." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 30 }
+  python_config {
+    skill_module: "skills.gripper.move_icon_jaws"
+    proto_module: "skills.gripper.move_icon_jaws_pb2"
+    create_skill: "skills.gripper.move_icon_jaws.MoveIconJaws"
+  }
+}
+parameter { message_full_name: "omts.gripper.MoveIconJawsParams" }
+return_type { message_full_name: "omts.gripper.MoveIconJawsResult" }
+status_info { code: 2301 title: "Invalid move_icon_jaws parameters" }
+status_info { code: 2302 title: "The jaws did not reach the width" }

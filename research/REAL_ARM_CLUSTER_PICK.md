@@ -92,7 +92,10 @@ tree. The 7e workarounds (the 5 s waits, parking the cube) are gone or
 replaced by the config. G3 is still open, so watch the jaws.
 
 *Done in code (2026-12-21), not run on the arm or in sim* (no arm, and the
-cluster was busy):
+cluster was busy). *Superseded on 2026-12-22:* `feat/rebot-real-door` made
+`app_config_real.yaml` itself the D415 perception pick (run on the arm, then
+home), so `app_config_real_perception.yaml` now holds only steps 2 to 5's
+safeguards:
 
 * The config holds only what differs from `app_config_real.yaml`. A config
   can now name a `base:` file: its sections are merged over the base's, key
@@ -208,18 +211,19 @@ pose), the grasp check fails and the arm backs out.
   is within tolerance of the goal, or hasn't changed by more than 0.5 mm for
   0.5 s, or the timeout runs out. It counts polls (0.1 s apart), so tests
   drive it with lists of widths.
-* **Open:** `open_icon_jaws` waits that way inside ICON's session, where it
-  used to sleep 0.5 s. It succeeds when the jaws are at the width, even if
-  ICON's move reported unfinished. A test replays 7e's 40.7 → 70.2 mm.
+* **Moves: replaced by `feat/rebot-real-door` (merged 2026-12-22).** That
+  branch moves every jaw, open and close, with `ai.omts.move_icon_jaws`:
+  ICON's point-to-point move from ICON's own setpoint, because
+  `move_gripper_joints` started from the sensed width and faulted ICON
+  (`REAL_ARM_DOOR_CLOSE.md`, C6). The open checks the sensed width after it;
+  the close (`may_stop_short`) doesn't. It ran on the arm. This step's wait
+  in the old open skill went with it.
 * **Hold check:** `ai.omts.check_icon_jaws` is a new skill, installed with
-  `--//:rebot_hardware=real`. It commands nothing: it waits for the jaws to
-  stop, syncs the belief fingers, and fails (`NOT_HELD`, 2312) under
-  `min_width_m` ("nothing between the jaws") or over `max_width_m` ("something
-  else, or they jammed").
-* **The close is unchanged.** It is still `move_gripper_joints`, which worked
-  in 7e. A point-to-point close onto a part would never reach its goal, and
-  what ICON does when its session then ends is unknown, so the check reads
-  and doesn't command.
+  `--//:rebot_hardware=real`. It commands and writes nothing (ICON keeps the
+  belief fingers in step, overwriting a write within 0.2 s): it waits for the
+  jaws to stop and fails (`NOT_HELD`, 2312) under `min_width_m` ("nothing
+  between the jaws") or over `max_width_m` ("something else, or they
+  jammed"). It is what checks the close.
 * **In the pick:** `GripperInterface.build_check_hold_task` returns `None`
   unless the gripper can tell. `IconJawsGripper` builds the check when
   `gripper.hold_min_width_m` and `hold_max_width_m` are set; the config

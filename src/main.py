@@ -149,9 +149,7 @@ def run_machine_tending_pipeline(
   )
   solution = deployments.connect(address=solution_address)
 
-  gripper = build_gripper(
-    solution, config.gripper, excluded_objects=(config.cycle.workpiece_id,)
-  )
+  gripper = build_gripper(solution, config.gripper)
 
   robot = Robot(
     solution=solution,

@@ -1,18 +1,12 @@
-# omts_app config for the real reBot finding the 40 mm cube with its wrist
-# D415 (step 1 of research/REAL_ARM_CLUSTER_PICK.md, step 7f of
-# research/REAL_ARM_PERCEPTION.md). The solution is built with
-# --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver
-# --//:test_parts (research/REBOT_OMTS_APP.md, "Deploy for the real arm").
-#
-# Only what differs from app_config_real.yaml is here; everything else (the
-# jaws, the speed scale, the frames, the release at A, the door section) comes
-# from it. The cycle is the same: pick at B, release at A, no return.
-#
-# The whole pick runs as one tree on the cluster: register the estimator, move
-# to the view, capture, estimate, plan the grasp (ai.omts.plan_cuboid_grasp,
-# which puts the camera-frame estimate in root), open, approach, close, lift,
-# release at A. Step 7e did these steps with host tools (register_box,
-# estimate_box, grasp_hover, move_to_frame, control_gripper).
+# omts_app config for the real reBot's perception pick, run entirely on the
+# cluster (research/REAL_ARM_CLUSTER_PICK.md, steps 2 to 5). The pick itself
+# (the wrist D415, the cube's estimator and its registration, tilt 55, release
+# at A, then home) is app_config_real.yaml's; this adds only the safeguards
+# that replace what step 7e did by hand: the joint sync, the target limits, the
+# pre-plan, the hold check, the way out and the estimate's timeout. The
+# solution is built with --//:rebot_hardware=real --//:camera=realsense
+# --//:realsense_driver --//:test_parts (research/REBOT_OMTS_APP.md, "Deploy
+# for the real arm").
 
 base: "app_config_real.yaml"
 
@@ -36,35 +30,10 @@ gripper:
   hold_max_width_m: 0.042
 
 vision:
-  camera_name: "realsense_camera"
-  # The cube's own estimator: 7e registered it with the "black cube" prompt,
-  # under its own id because registering again under an existing id keeps
-  # the old settings.
-  pose_estimator_id: "ai.omts.test_cuboid_40x40x40_cube_estimator"
-  scene_object_id: "ai.intrinsic.test_cuboid_40x40x40"
-  # The D415's colour and its depth aligned to colour, in metres.
-  sensor_ids: [1, 2]
-  infeed_mode: "perception"
-  # The mockup bed's top is at about 0.09 to 0.10 m from the view (7e), so the
-  # cube's centre is at about 0.11 to 0.12. Anything lower, such as a cube on
-  # the table, is refused.
-  min_safe_z: 0.09
-  # A skill, not a PythonScript: the code-execution pod that runs scripts
-  # restarted twice during 7e.
-  frame_calculator: "skill"
   # In 7e the estimator hung once after "Extracted depth map" and its pod was
   # deleted by hand. An estimate takes about 6 s, so after 60 s the executive
   # fails the call and the perception retry estimates again (step 5).
   estimate_timeout_s: 60
-  # A deploy removes the registration; the tree registers it before the arm
-  # moves. "object on a table" found nothing on the bed in 7e (best score
-  # 0.12); "black cube" found the cube at 0.98.
-  registration:
-    train_service_name: "train_service"
-    text_prompt: "black cube"
-    confidence_threshold: 0.25
-    visibility_threshold: 0.15
-    refinement_iters: 5
   # Where the cube may be for the arm to take it (step 2 of
   # research/REAL_ARM_CLUSTER_PICK.md). An estimate outside these fails the
   # grasp skill, so the perception step estimates again, before the arm moves.
@@ -88,10 +57,6 @@ vision:
     max_tilt_degrees: 10.0
 
 grasp:
-  # 7e's full cycles on the bed ran at 55 deg (75 deg is for the printed part
-  # near the front rail): the shoulder held 8.8 N.m at the pre-grasp and 10.4
-  # at the grasp for the cube 0.535 m from the base's axis.
-  approach_tilt_degrees: 55.0
   # Plan the whole pick before the arm leaves the view, with the jaws open
   # (step 2). In 7e the planner refused grasps partway in (the LINEAR move in
   # against the printer's collision boxes), with the arm already at the
@@ -102,6 +67,3 @@ grasp:
   # the pick (step 4). In 7e this was done by hand, and home straight from the
   # bed failed to plan.
   back_out_on_failure: true
-
-cycle:
-  workpiece_id: "test_cuboid_40x40x40"

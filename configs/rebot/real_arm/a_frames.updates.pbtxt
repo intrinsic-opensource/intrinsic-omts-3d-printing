@@ -1,25 +1,34 @@
 # proto-file: intrinsic/world/public/proto/object_world_updates.proto
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 #
-# A, the set-down spot, for the real arm's cell (applied after
-# configs/rebot/scene.updates.pbtxt in the --//:rebot_hardware=real build only;
-# the sim cell keeps its A). Moved 2026-12-15 so the release clears the bench's
-# E-stop: at 90 deg from the arm's forward axis (+y, the arm's left) instead of
-# 130 deg, the part's centre still 0.55 m from the base axis. The three frames
-# are the sim cell's, turned -40 deg about the base's z axis; the approach stays
-# radial, 75 deg from vertical. 15 mm higher than the sim cell's A (the part's
-# centre 30 mm above the table, released in the air): at the sim cell's 15 mm
-# the gripper went below the table's level at the release, the arm's last few
-# mm of error being more than the release's margin. Closer does not reach: at
-# 0.45 and 0.4 m no IK solution puts the gripper at pre_place_vise with that
-# tilt (the wrist would sit low against the base).
+# A, where the real arm lets go of the part, for the real arm's cell (applied
+# after configs/rebot/scene.updates.pbtxt in the --//:rebot_hardware=real build
+# only; the sim cell keeps its A). Since 2026-12-21: a drop in front of the
+# printer. The part (a printed cube) is let go in the air and falls to the
+# table; the jaws open at place_vise.
+#
+# Before, A was at +y (the arm's left), the part's centre 0.55 m out and 30 mm
+# over the table: since step 8 the printer's door opens to 90 deg there, and
+# at x = 0 the open door stands at y 0.543, on that release.
+#
+# Solved offline (research/tools kin.py, 2026-12-21) for the printer at its
+# tape pose (front face at x 0.25, its centre 0.35 to the left) with the door
+# open: the fingertips at (0.12, 0.30, 0.13), the approach 60 deg from vertical
+# pointing away from the base (azimuth 68.2 deg), the jaws' rail level, the
+# roll of `view` (joint6 reaches only that one). The cube's bottom about 10 cm
+# over the table; it lands about 13 cm in front of the printer's front face,
+# within the printer's width. pre_place_vise is 5 cm back along the approach,
+# machine_approach 10 cm above it. Joints 0.34 rad (place_vise), 0.41
+# (pre_place_vise) and 0.64 (machine_approach) from their limits; the gripper
+# 68 mm in front of the printer's front face and 236 mm from the open door.
+# The release, seen in RViz (~/omts-tools/rviz_ghost/run_release_a.sh).
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }
     node_b { by_name { frame { object_name: "root" frame_name: "machine_approach" } } }
     a_t_b {
-      position { x: 0.0 y: 0.4728 z: 0.1507 }
-      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+      position { x: 0.1039 y: 0.2598 z: 0.255 }
+      orientation { x: 0.717127 y: 0.485519 z: 0.414034 w: -0.280314 }
     }
   }
 }
@@ -28,8 +37,8 @@ updates {
     node_a { by_name { object { object_name: "root" } } }
     node_b { by_name { frame { object_name: "root" frame_name: "pre_place_vise" } } }
     a_t_b {
-      position { x: 0.0 y: 0.4728 z: 0.0507 }
-      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+      position { x: 0.1039 y: 0.2598 z: 0.155 }
+      orientation { x: 0.717127 y: 0.485519 z: 0.414034 w: -0.280314 }
     }
   }
 }
@@ -38,8 +47,8 @@ updates {
     node_a { by_name { object { object_name: "root" } } }
     node_b { by_name { frame { object_name: "root" frame_name: "place_vise" } } }
     a_t_b {
-      position { x: 0.0 y: 0.55 z: 0.03 }
-      orientation { x: -0.560986 y: -0.560985 z: -0.43046 w: 0.430459 }
+      position { x: 0.12 y: 0.30 z: 0.13 }
+      orientation { x: 0.717127 y: 0.485519 z: 0.414034 w: -0.280314 }
     }
   }
 }

@@ -36,7 +36,11 @@ class _Client:
   def get_status(self):
     width = self.widths[min(max(self.reads - 1, 0), len(self.widths) - 1)]
     self.reads += 1
-    states = [types.SimpleNamespace(position_sensed=-width / 2)] * 2
+    states = [
+      types.SimpleNamespace(
+        position_sensed=-width / 2, position_commanded_last_cycle=-0.018
+      )
+    ] * 2
     return types.SimpleNamespace(
       part_status={"gripper": types.SimpleNamespace(joint_states=states)}
     )
@@ -59,7 +63,6 @@ def _params(**overrides):
   fields = {
     "icon": resolved_dependency_pb2.ResolvedDependency(name="icon"),
     "gripper_part": "gripper",
-    "gripper_object": "gripper",
     "min_width_m": 0.0375,
     "max_width_m": 0.042,
   }
@@ -96,8 +99,8 @@ class CheckIconJawsTest(absltest.TestCase):
     world = _World()
     result = self._execute(client, world, _params())
     self.assertAlmostEqual(result.sensed_width_m, 0.0394)
-    (written,) = world.written
-    self.assertSequenceAlmostEqual(written[1], [-0.0197, -0.0197])
+    # ICON keeps the belief fingers in step; the check writes nothing.
+    self.assertEmpty(world.written)
     # It waited for them to stop rather than reading at once.
     self.assertGreater(self.sleep.call_count, 5)
 
@@ -117,11 +120,15 @@ class CheckIconJawsTest(absltest.TestCase):
     with self.assertRaisesRegex(skill_interface.SkillError, "still moving"):
       self._execute(client, _World(), _params(timeout_s=1.0))
 
-  def test_the_world_follows_the_jaws_even_when_they_hold_nothing(self):
+  def test_writes_nothing_even_when_they_hold_nothing(self):
     world = _World()
     with self.assertRaises(skill_interface.SkillError):
       self._execute(_Client([0.036]), world, _params())
-    self.assertLen(world.written, 1)
+    self.assertEmpty(world.written)
+    footprint = skill.CheckIconJaws().get_footprint(
+      types.SimpleNamespace(params=_params()), None
+    )
+    self.assertEmpty(footprint.object_reservation)
 
   def test_bad_parameters(self):
     for overrides in (

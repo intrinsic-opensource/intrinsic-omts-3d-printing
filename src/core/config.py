@@ -466,6 +466,10 @@ class CycleConfig:
       stop_after: Optional last stage of each cycle (one of `CYCLE_STAGES`);
         the cycle ends after it. `None` runs the whole cycle. `omts_app
         --stop_after` overrides it.
+      home_joint_configuration: Optional named joint configuration of the arm
+        (e.g. `'home'`) to move to at the end of each cycle, after its last
+        stage (`ANY`). `None` ends the cycle where its last stage leaves the
+        arm.
   """
 
   num_cycles: int
@@ -483,12 +487,21 @@ class CycleConfig:
   place_press_meters: float = 0.0
   workpiece_support_objects: tuple[str, ...] = ()
   stop_after: str | None = None
+  home_joint_configuration: str | None = None
 
   def __post_init__(self) -> None:
     if self.stop_after is not None and self.stop_after not in CYCLE_STAGES:
       raise ValueError(
         f"cycle.stop_after must be one of {CYCLE_STAGES}, got "
         f"{self.stop_after!r}"
+      )
+    if self.home_joint_configuration is not None and (
+      not isinstance(self.home_joint_configuration, str)
+      or not self.home_joint_configuration
+    ):
+      raise ValueError(
+        "cycle.home_joint_configuration must be a named joint configuration,"
+        f" got {self.home_joint_configuration!r}"
       )
 
 
@@ -771,6 +784,12 @@ class DoorConfig:
       home_joint_configuration: Named joint configuration of the arm the tree
         ends at, after its last back-off, on success and on every failure
         that releases the handle. None ends where the back-off does.
+      close_release_deg: The closing tree's release angle, degrees open: it
+        pushes the door back from `target_deg` to here and lets go. Must be
+        on one of the arc's waypoints (a multiple of
+        `target_deg / num_waypoints`), or 0 (<prefix>_grasp, the door
+        closed), and below `target_deg`. The real cell releases above 0 and
+        lets its magnet shut the door; the simulation (no magnet) at 0.
   """
 
   printer_object_name: str
@@ -801,6 +820,7 @@ class DoorConfig:
   close_width_m: float | None = None
   open_width_m: float | None = None
   home_joint_configuration: str | None = None
+  close_release_deg: float = 0.0
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -891,6 +911,18 @@ class DoorConfig:
         f"door.joint_tightness_rad must be positive, got "
         f"{self.joint_tightness_rad}."
       )
+    release = self.close_release_deg
+    if not 0.0 <= release < self.target_deg:
+      raise ValueError(
+        "door.close_release_deg must be in [0, door.target_deg), got "
+        f"{release} (target {self.target_deg})."
+      )
+    steps = release * self.num_waypoints / self.target_deg
+    if abs(steps - round(steps)) > 1e-6:
+      raise ValueError(
+        "door.close_release_deg must be on one of the arc's waypoints (a "
+        f"multiple of {step:g} deg), got {release}."
+      )
     if (
       not self.frame_prefix
       or not self.frame_prefix[0].isalpha()
@@ -933,6 +965,7 @@ class DoorConfig:
       "azimuth_deg",
       "pitch_deg",
       "joint_tightness_rad",
+      "close_release_deg",
     ):
       value = getattr(self, name)
       if not _is_number(value):

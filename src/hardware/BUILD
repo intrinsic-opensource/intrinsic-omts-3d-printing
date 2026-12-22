@@ -49,13 +49,11 @@ py_library(
     name = "gripper",
     srcs = ["gripper.py"],
     deps = [
-        ":robot",
         "//src/core:config",
         "//src/utils:math_utils",
         "//src/utils:script_utils",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
         "@intrinsic_apis//intrinsic/hardware/gripper/eoat:eoat_service_py_pb2",
-        "@intrinsic_apis//intrinsic/skills/proto:skills_py_pb2",
     ],
 )
 

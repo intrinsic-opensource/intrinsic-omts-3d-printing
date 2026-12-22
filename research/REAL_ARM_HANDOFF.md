@@ -610,6 +610,50 @@ grasp was explored and discarded (REAL_ARM_DOOR.md). The release at the door ope
 Gazebo's door reads 89.65 deg after it (the `gz` CLI, gz-jetty, is now
 installed).
 
+State 2026-12-21, real arm (REAL_ARM_DOOR.md, "Real arm"): 8c, 8e and 8f
+pass, 8d skipped. The real arm opens the real door to its 90 deg stop, at
+speed scale 0.25 and 0.5 (60 s for the whole tree). The real config's marker
+sits 8.5 mm in front of the CAD's, so the located printer lands on the tape
+pose. Open: after a long grip the jaws stall 0.6 mm short of their open
+setpoint, and the next close then breaks the jaws' velocity limit and shuts
+ICON down (workaround: move the jaws 40 then 50 mm before a run; the code fix
+is noted); the swing's first waypoints are marginal for IK at some
+placements; 8g as one tree; the PR. Later the same day, with the door left
+open on the same deployment (REAL_ARM_DOOR.md, "the part with the door
+open"): `omts_app` with `app_config_real.yaml` registers the cube,
+estimates it from `view`, picks it at tilt 55 (75 collides with the safe
+box's floor), drops it in the air at A in front of the printer and goes home
+(`cycle.home_joint_configuration`), 97 s, no faults. Found on the way: the
+grasp frames use the camera's pose when the frame step runs, so the arm must
+hold `view` until then; the claw motor stalled opening at its 0.5 N·m cap
+and resisted by hand with the solution stopped, until a power cycle. Then
+the door and the pick one after the other (the door tree, then `omts_app`),
+twice: door opened to its stop, cube dropped on the table, 2 min 22 s from
+home to home, no jaw cycle needed at speed scale 0.5; joint2 peaks at about
+13 N·m. Next: one tree for both.
+
+### Step 9: The real arm closes the printer door (done 2026-12-21, C6 open)
+
+The door-opening tree in reverse: the same grasp on the bar at the 90 deg
+stop, the opening's waypoints run backwards down to 20 deg, then release and
+let the magnet shut the door. This relaxes "pull only" to "push only along the
+closing arc"; the owner accepts that the handle may come off, and other
+options follow if it does. Plan, differences from opening and steps C0-C6:
+`research/REAL_ARM_DOOR_CLOSE.md`. Done: C0 (the magnet shuts the door from
+20-40 deg), C1 (`tools/printer/close_door_bt`, `door.close_release_deg` 20)
+and C2 (Gazebo: closes and goes home in about 30 s; 0 deg hits the wrist
+singularity, 30 deg blocks home) and C5 (the real arm at speed 0.5: the
+door shut fully by the magnet from 20 deg, the handle stayed on, 57 s; C3
+and C4 skipped). C6 as a sequence passes (open, pick, close in 3 min 36 s,
+with a jaw cycle before each tree: without it ICON faulted on the jaws'
+velocity limit at the opening's grasp; REAL_ARM_DOOR_CLOSE.md C6); with the
+cycle only at the start it faulted again at the pick's first jaw move. Since
+2026-12-22 every jaw move goes through ICON's point_to_point_move
+(`ai.omts.move_icon_jaws`; ICON keeps the belief fingers at the sensed width,
+so `move_gripper_joints` cannot be made to start at ICON's setpoint;
+REAL_ARM_DOOR_CLOSE.md C6). Next: C6 without the jaw cycles on the arm, then
+open, pick and close as one tree.
+
 ### Later, not planned now
 
 * Perception with the Orbbec camera (the D415 is step 7).

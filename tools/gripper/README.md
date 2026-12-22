@@ -1,8 +1,8 @@
 # Gripper Control CLI (`tools/gripper/`)
 
 Command-line and interactive utility for testing and actuating Robotiq, DIO,
-pinch (`control_pinch_gripper`) or ICON-part (`move_gripper_joints`, the real
-reBot's jaws) end-effector grippers via SBL skills.
+pinch (`control_pinch_gripper`) or ICON-part (`ai.omts.move_icon_jaws`, the
+real reBot's jaws) end-effector grippers via SBL skills.
 
 ## CLI Target
 

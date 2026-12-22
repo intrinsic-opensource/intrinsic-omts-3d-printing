@@ -106,6 +106,31 @@ py_binary(
     ],
 )
 
+py_library(
+    name = "close_door_bt_lib",
+    srcs = ["close_door_bt.py"],
+    deps = [
+        ":open_door_bt_lib",
+        ":sync_door_lib",
+        "//src/behaviors:open_door",
+        "//src/core:config",
+        "//src/hardware:robot",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
+    ],
+)
+
+py_binary(
+    name = "close_door_bt",
+    srcs = ["close_door_bt.py"],
+    data = ["//configs:all_configs"],
+    main = "close_door_bt.py",
+    deps = [
+        ":close_door_bt_lib",
+    ],
+)
+
 py_binary(
     name = "watch_printers_bt",
     srcs = ["watch_printers_bt.py"],

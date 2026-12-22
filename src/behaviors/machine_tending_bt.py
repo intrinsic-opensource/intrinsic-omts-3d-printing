@@ -58,6 +58,8 @@ def build_machine_tending_behavior_tree(
      vise jaws, and linear extraction.
   5. Infeed return: optional blended transit, compliant placement on table,
      release, world detachment, linear retract, and return to view frame.
+  With `config.cycle.home_joint_configuration`, each cycle (whole, or cut
+  short by `stop_after`) ends with a move there (`ANY`).
   6. Wraps the cycle sequence in `bt.Loop` when `num_cycles > 1` (finite) or
      `num_cycles <= 0` (continuous).
   7. If the config syncs joints from ICON (the real arm), and if the vision
@@ -185,6 +187,18 @@ def build_machine_tending_behavior_tree(
       stages = stages[: CYCLE_STAGES.index(stop_after) + 1]
     cycle_sequence = bt.Sequence(
       name="Single Machine Tending Cycle", children=stages
+    )
+
+  home = config.cycle.home_joint_configuration
+  if home is not None:
+    cycle_sequence = bt.Sequence(
+      name=f"Cycle, then {home}",
+      children=[
+        cycle_sequence,
+        robot.build_move_joint_task(
+          home, name=f"Move to {home} (End of Cycle)", motion_type="ANY"
+        ),
+      ],
     )
 
   root_node: bt.Node

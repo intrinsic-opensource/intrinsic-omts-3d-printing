@@ -236,3 +236,8 @@ door:
   # real_cell layout also names `home`; the sim's own `home` (every joint 0)
   # reaches into the printer's side there.
   home_joint_configuration: "park_left"
+  # The closing tree (tools/printer:close_door_bt) pushes the door back from
+  # its 90 deg stop to here and lets go, as on the real cell (no magnet here:
+  # Gazebo's door stays near 20 deg). 0 fails the retreat at the wrist
+  # singularity, 30 blocks home (research/REAL_ARM_DOOR_CLOSE.md, C2).
+  close_release_deg: 20.0

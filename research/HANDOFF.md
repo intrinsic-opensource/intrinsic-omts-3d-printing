@@ -2189,11 +2189,14 @@ printed or fitted; the door geometry is the original Core One STEP.
   hinge pin (section 1) and the pane changes (section 2) are not applied.
 * **Config:** `door.target_deg` 130, 52 waypoints (2.5 deg), fallbacks 115,
   90 and 60 deg. Setup tool: default marker 74 mm (5f.12).
-* **Pull only, no lift:** the arm only ever pulls the bar; it never pushes it
-  towards the printer, never lifts it, never brushes the plate and never
-  closes the door. The tree keeps to it (opening arc about the vertical hinge
-  axis, level grasp and back-offs with `pitch_deg` 0, back-offs along tool
-  -Z; `src/behaviors/open_door.py`,
+* **Pull to open, no lift:** opening, the arm only ever pulls the bar; it
+  never pushes it towards the printer, never lifts it and never brushes the
+  plate. Closing (`build_close_door_tree`, `research/REAL_ARM_DOOR_CLOSE.md`)
+  pushes the bar only along the opening's arc, in reverse, and releases it
+  short of closed (`door.close_release_deg`) for the magnet to finish. The
+  trees keep to it (opening arc about the vertical hinge axis, level grasp
+  and back-offs with `pitch_deg` 0, back-offs along tool -Z;
+  `src/behaviors/open_door.py`,
   `test_opening_pulls_the_bar_away_from_the_printer`). Not modelled: the push
   or lift damage, the ~30 N force limit.
 * **Verified in simulation (2026-12-10):** `demo_open_door.sh 130`: exit 0,

@@ -20,33 +20,37 @@ package omts.gripper;
 import "intrinsic/assets/proto/field_metadata.proto";
 import "intrinsic/assets/proto/v1/resolved_dependency.proto";
 
-message OpenIconJawsParams {
+// Moves jaws that are a part of an ICON module to a width with ICON's
+// point_to_point_move, which starts from ICON's own setpoint.
+message MoveIconJawsParams {
   // The ICON instance whose part the jaws are.
   intrinsic_proto.assets.v1.ResolvedDependency icon = 6
       [(intrinsic_proto.assets.field_metadata).dependency = {
         requires: "grpc://intrinsic_proto.icon.v1.IconApi"
         skill_annotations: { always_provide_connection_info: true }
       }];
-
   // The ICON part of the jaws (for example `gripper`): one joint per finger,
   // each at -width / count, zero where the fingers touch.
   string gripper_part = 1;
-
-  // The belief-world object of the jaws, whose finger joints are set to the
-  // sensed positions afterwards.
+  // The belief-world object of the jaws (reserved while they move; ICON keeps
+  // its finger joints in step with the sensed ones).
   string gripper_object = 2;
-
-  // The width to open to, between the fingers, in metres.
+  // The width to move to, between the fingers, in metres.
   double width_m = 3;
-
-  // How far the sensed width may end from `width_m`; default 0.003 m.
+  // How far the sensed width may end from `width_m`; default 0.003 m. Not
+  // checked with `may_stop_short`.
   optional double tolerance_m = 4;
-
   // How long the move may take; default 10 s.
   optional double timeout_s = 5;
+  // A close onto something: the fingers may stop on it short of `width_m`,
+  // pressing with the module's grip, so the sensed width is not checked (a
+  // grasp check is the caller's).
+  bool may_stop_short = 7;
 }
 
-message OpenIconJawsResult {
+message MoveIconJawsResult {
   // The width between the fingers after the move, as ICON senses it.
   double sensed_width_m = 1;
+  // The width at ICON's setpoint after the move (`width_m` once it finished).
+  double setpoint_width_m = 2;
 }

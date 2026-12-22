@@ -730,7 +730,7 @@ class BehaviorsTest(absltest.TestCase):
   def test_real_arm_perception_cycle_is_one_tree(self):
     """Step 1 of research/REAL_ARM_CLUSTER_PICK.md: what step 7e did with host
     tools, as one tree: register, view, estimate and plan, open, pick,
-    release at A, and nothing after."""
+    release at A, then home."""
     config = load_app_config("configs/rebot/app_config_real_perception.yaml")
     cube = config.cycle.workpiece_id
     self.vision.build_registration_task.return_value = bt.Sequence(
@@ -754,10 +754,16 @@ class BehaviorsTest(absltest.TestCase):
       [
         "0. Sync World Joints from ICON",
         "0. Register Pose Estimator",
-        "Single Machine Tending Cycle",
+        "Cycle, then home",
       ],
     )
-    cycle = tree.root.children[2]
+    # The real arm's cycle ends at home (app_config_real.yaml).
+    cycle_then_home = tree.root.children[2]
+    self.assertEqual(
+      [child.name for child in cycle_then_home.children],
+      ["Single Machine Tending Cycle", "Move to home (End of Cycle)"],
+    )
+    cycle = cycle_then_home.children[0]
     self.assertEqual(
       [child.name for child in cycle.children],
       ["1. Infeed Pick Subtree", "2. Load Machine Subtree"],
@@ -1054,6 +1060,33 @@ class BehaviorsTest(absltest.TestCase):
           )
         else:
           self.assertEqual(tree.root.name, "Sync Joints, then Tend")
+
+  def test_the_cycle_ends_at_home_when_the_config_says(self):
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    infeed_strategy = PerceptionInfeedStrategy(
+      config=config.vision, view_frame_name=config.frames.view_frame
+    )
+    for num_cycles in (1, 3):
+      tree = build_machine_tending_behavior_tree(
+        robot=self.robot,
+        gripper=self.gripper,
+        machine=None,
+        vision=self.vision,
+        infeed_strategy=infeed_strategy,
+        config=config,
+        num_cycles_override=num_cycles,
+      )
+      cycle = tree.root
+      if isinstance(cycle, bt.Sequence) and cycle.name != "Cycle, then home":
+        cycle = cycle.children[-1]
+      if isinstance(cycle, bt.Loop):
+        cycle = cycle.do_child
+      self.assertEqual(cycle.name, "Cycle, then home", num_cycles)
+      self.assertEqual(
+        [child.name for child in cycle.children][-1],
+        "Move to home (End of Cycle)",
+        num_cycles,
+      )
 
   def test_registration_runs_once_before_the_cycles_and_any_motion(self):
     self.vision.build_registration_task.return_value = bt.Sequence(

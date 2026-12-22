@@ -28,9 +28,9 @@ message CheckIconJawsParams {
       }];
   // The ICON part of the jaws (for example `gripper`).
   string gripper_part = 2;
-  // The belief-world object of the jaws, whose finger joints are set to the
-  // sensed positions once the jaws have stopped.
-  string gripper_object = 3;
+  // Was the belief-world object of the jaws; ICON keeps its fingers in step.
+  reserved 3;
+  reserved "gripper_object";
   // The jaws hold the part when they stop between these widths, in metres:
   // narrower, they closed on nothing; wider, on something else, or they
   // jammed.

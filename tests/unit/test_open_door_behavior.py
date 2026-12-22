@@ -56,7 +56,7 @@ from src.hardware.gripper import (
 )
 from src.hardware.robot import Robot
 from src.utils.math_utils import create_transform_node_ref
-from tools.printer import open_door_bt
+from tools.printer import close_door_bt, open_door_bt
 
 _REBOT_CONFIG = "configs/rebot/app_config.yaml"
 _CONTACT = [("gripper", "printer/crank_handle")]
@@ -914,7 +914,6 @@ class DoorGripperTest(absltest.TestCase):
     self.assertIsInstance(gripper, IconJawsGripper)
     self.assertEqual(gripper._close_width, 0.010)
     self.assertEqual(gripper._open_width, 0.050)
-    self.assertEqual(gripper._excluded_objects, ("printer/crank_handle",))
 
   def test_without_door_widths_the_gripper_keeps_its_own(self):
     door_cfg = dataclasses.replace(self.config.door, open_width_m=None)
@@ -1038,13 +1037,28 @@ class DoorConfigTest(absltest.TestCase):
         "fallback_deg",
         "close_width_m",
         "home_joint_configuration",
+        "markers",
       },
     )
+    # The real marker 8.5 mm towards the front of the CAD's, measured on the
+    # arm; nothing else about it differs.
+    (sim_marker,), (real_marker,) = sim.markers, real.markers
+    self.assertAlmostEqual(
+      real_marker.position[1] - sim_marker.position[1], 0.0085
+    )
+    self.assertEqual(real_marker.position[0], sim_marker.position[0])
+    self.assertEqual(real_marker.position[2], sim_marker.position[2])
+    self.assertEqual(real_marker.id, sim_marker.id)
+    self.assertEqual(real_marker.quaternion, sim_marker.quaternion)
     self.assertEqual(real.camera_name, "realsense_camera")
     self.assertEqual(real.fallback_deg, ())
     self.assertEqual(real.close_width_m, 0.010)
     self.assertEqual(real.home_joint_configuration, "home")
     self.assertEqual(real.open_width_m, sim.open_width_m)
+    # Both let go at 20 deg: the real door's magnet shuts it from 20-40 deg;
+    # in sim 0 hits the wrist singularity and 30 blocks home.
+    self.assertEqual(sim.close_release_deg, 20.0)
+    self.assertEqual(real.close_release_deg, 20.0)
 
   def test_cells_without_a_door_section_have_none(self):
     for cell in ("omts", "lab_bb_01"):
@@ -1785,6 +1799,399 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
     cfg = dataclasses.replace(self.door_cfg, handle_entity_name="crank_handel")
     with self.assertRaisesRegex(ValueError, "no entity 'crank_handel'"):
       open_door.build_open_door_tree(self.solution, robot, _mock_gripper(), cfg)
+
+
+def _close_swing_calls(robot: mock.MagicMock) -> list[Any]:
+  """The robot's blended-move calls that are closing swings."""
+  return [
+    c
+    for c in robot.build_move_blended_cartesian_task.call_args_list
+    if c.kwargs["name"].startswith("Door: swing closed to")
+  ]
+
+
+def _belief_door_writes(solution: mock.MagicMock) -> list[float]:
+  """The belief door angles (deg open) the tree's update_world calls write."""
+  angles = []
+  for c in solution.skills.ai.intrinsic.update_world.call_args_list:
+    update = c.kwargs["update"]
+    if update.HasField("update_object_joint"):
+      angles.append(
+        round(
+          math.degrees(1.5708 - update.update_object_joint.joint_position), 6
+        )
+      )
+  return angles
+
+
+class CloseDoorTreeTest(absltest.TestCase):
+  """The closing tree: the opening's grasp at the stop, its arc backwards."""
+
+  def setUp(self):
+    super().setUp()
+    self.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door, home_joint_configuration=None
+    )
+    self.real_cfg = dataclasses.replace(
+      load_app_config("configs/rebot/app_config_real.yaml").door,
+      home_joint_configuration=None,
+    )
+    self.solution = _fake_solution()
+    self.robot = _mock_robot()
+    self.gripper = _mock_gripper()
+
+  def _build(self, door_cfg=None, **kwargs) -> bt.Sequence:
+    return open_door.build_close_door_tree(
+      self.solution,
+      self.robot,
+      self.gripper,
+      door_cfg or self.door_cfg,
+      **kwargs,
+    )
+
+  def test_top_level_steps_in_order(self):
+    root = self._build()
+    self.assertEqual(root.name, "Close the printer door")
+    self.assertEqual(
+      [child.name for child in root.children],
+      [
+        "Door: open the gripper",
+        "Door: the opening's arc frames, the arm still",
+        "Door: move to the closing pre-grasp (ANY)",
+        "Door: move to the grasp (4 points, JOINT)",
+        "Door: close on the handle",
+        "Door: swing closed to 20 deg if it can be planned",
+        "Door: release the handle",
+        "Door: retreat 6.0 cm (-Z tool)",
+      ],
+    )
+    # No look and no locate: at the stop the marker faces sideways.
+    self.solution.skills.ai.omts.detect_aruco_markers.assert_not_called()
+    self.robot.build_move_joint_task.assert_not_called()
+
+  def test_frames_are_the_openings_generated_with_the_belief_door_closed(self):
+    root = self._build()
+    frames_step = root.children[1]
+    self.assertEqual(
+      [child.name for child in frames_step.children],
+      [
+        "Door: belief door closed, for the frames",
+        "Door: generate the arc frames (90 deg, 36 waypoints)",
+        "Door: belief door back at 90 deg",
+      ],
+    )
+    # The skill reads the grip point from the belief door: closed for the
+    # call, the frames are exactly the opening's.
+    arc = self.solution.skills.ai.omts.generate_arc_frames.call_args.kwargs
+    self.assertEqual(arc["total_angle_deg"], -90.0)
+    self.assertEqual(arc["num_waypoints"], 36)
+    # closed, back at the stop, then the release angle after the swing
+    self.assertEqual(_belief_door_writes(self.solution), [0.0, 90.0, 20.0])
+
+  def test_the_grasp_is_the_openings_last_waypoint_from_its_retreat(self):
+    self._build()
+    (pregrasp,) = self.robot.build_move_cartesian_task.call_args_list
+    self.assertEqual(pregrasp.kwargs["target_frame_name"], "door_arc_retreat")
+    self.assertEqual(pregrasp.kwargs["target_object_name"], "root")
+    self.assertEqual(pregrasp.kwargs["motion_type"], "ANY")
+    # The pre-grasp does not touch the handle: fully checked.
+    self.assertIsNone(pregrasp.kwargs.get("excluded_collision_pairs"))
+    approach = self.robot.build_move_blended_cartesian_task.call_args_list[0]
+    self.assertEqual(approach.args[0], [("root", "door_arc_wp_35")] * 4)
+    self.assertEqual(approach.kwargs["motion_type"], "JOINT")
+    self.assertEqual(approach.kwargs["excluded_collision_pairs"], _CONTACT)
+    self.assertIsNone(approach.kwargs["target_frame_offsets"][-1])
+
+  def test_the_swing_runs_the_openings_waypoints_backwards(self):
+    for cfg, last, count in (
+      (self.real_cfg, "door_arc_wp_07", 28),  # let go at 20 deg
+      (
+        dataclasses.replace(self.door_cfg, close_release_deg=0.0),
+        "door_arc_grasp",
+        36,
+      ),  # pushed shut
+    ):
+      with self.subTest(release=cfg.close_release_deg):
+        self.robot = _mock_robot()
+        self._build(cfg)
+        (swing,) = _close_swing_calls(self.robot)
+        frames = swing.args[0]
+        self.assertLen(frames, count)
+        self.assertEqual(frames[0], ("root", "door_arc_wp_34"))
+        self.assertEqual(frames[-1], ("root", last))
+        self.assertEqual(swing.kwargs["motion_type"], "JOINT")
+        self.assertEqual(swing.kwargs["excluded_collision_pairs"], _CONTACT)
+        self.assertEqual(swing.kwargs["joint_tightness_rad"], 0.05)
+
+  def test_close_swing_frames(self):
+    def frames(target, n, release):
+      cfg = dataclasses.replace(
+        self.door_cfg,
+        target_deg=target,
+        num_waypoints=n,
+        fallback_deg=(),
+        close_release_deg=release,
+      )
+      return open_door.close_swing_frames(cfg)
+
+    self.assertEqual(
+      frames(90.0, 36, 85.0), ["door_arc_wp_34", "door_arc_wp_33"]
+    )
+    self.assertEqual(frames(90.0, 36, 87.5), ["door_arc_wp_34"])
+    # waypoints at 10 and 20 deg; the grasp at 20
+    self.assertEqual(frames(20.0, 2, 0.0), ["door_arc_wp_00", "door_arc_grasp"])
+    self.assertEqual(frames(20.0, 2, 10.0), ["door_arc_wp_00"])
+    self.assertEqual(frames(10.0, 1, 0.0), ["door_arc_grasp"])
+    self.assertEqual(
+      open_door.close_grasp_frame_name(self.door_cfg), "door_arc_wp_35"
+    )
+
+  def test_the_swing_runs_only_if_its_preplan_succeeds(self):
+    root = self._build(self.real_cfg)
+    branch = root.children[5]
+    self.assertIsInstance(branch, bt.Branch)
+    self.assertEqual(
+      branch.name, "Door: swing closed to 20 deg if it can be planned"
+    )
+    (preplan,) = self.robot.build_preplan_task.call_args_list
+    swing = branch.then_child.tries[0].node.children[0]
+    self.assertIs(preplan.args[0], swing)
+    self.assertEqual(
+      branch.if_condition.tree.root.name,
+      "Door: plan the swing closed to 20 deg",
+    )
+    # A failure while running: release, back off along -Z, fail.
+    give_up = branch.then_child.tries[1].node
+    self.assertEqual(
+      [child.name for child in give_up.children],
+      [
+        "Door: release the handle (closing swing failed)",
+        "Door: back off the handle (closing swing failed)",
+        "Door: not closed (closing swing failed)",
+      ],
+    )
+    # Nothing plannable: back from the closing grasp through the approach's
+    # points, the door untouched.
+    nothing = branch.else_child
+    self.assertEqual(
+      [child.name for child in nothing.children],
+      [
+        "Door: release the handle (no closing swing plannable)",
+        "Door: back off the handle (no closing swing plannable)",
+        "Door: not closed (no closing swing plannable)",
+      ],
+    )
+    (back_off,) = [
+      c
+      for c in self.robot.build_move_blended_cartesian_task.call_args_list
+      if c.kwargs["name"]
+      == "Door: back off the handle (no closing swing plannable)"
+    ]
+    self.assertEqual(back_off.args[0], [("root", "door_arc_wp_35")] * 4)
+    self.assertEqual(
+      [o[0][2] for o in back_off.kwargs["target_frame_offsets"]],
+      [-0.015, -0.03, -0.045, -0.06],
+    )
+
+  def test_stop_after_approach_backs_off_open_and_goes_home(self):
+    cfg = dataclasses.replace(self.door_cfg, home_joint_configuration="home")
+    root = self._build(cfg, stop_after="approach")
+    self.assertEqual(
+      [child.name for child in root.children][2:],
+      [
+        "Door: move to the closing pre-grasp (ANY)",
+        "Door: move to the grasp (4 points, JOINT)",
+        "Door: back off the handle (stop after approach)",
+        "Door: go home (stop after approach)",
+      ],
+    )
+    self.gripper.build_close_task.assert_not_called()
+    self.assertEmpty(_close_swing_calls(self.robot))
+    _, back_off = self.robot.build_move_blended_cartesian_task.call_args_list
+    self.assertEqual(back_off.args[0], [("root", "door_arc_wp_35")] * 4)
+
+  def test_the_whole_tree_ends_at_home(self):
+    cfg = dataclasses.replace(self.door_cfg, home_joint_configuration="home")
+    root = self._build(cfg)
+    self.assertEqual(root.children[-1].name, "Door: go home")
+    home = self.robot.build_move_joint_task.call_args_list[-1]
+    self.assertEqual(home.kwargs["motion_type"], "ANY")
+
+  def test_an_unknown_stop_point_is_refused(self):
+    with self.assertRaisesRegex(ValueError, "stop_after"):
+      self._build(stop_after="locate")
+
+  def test_the_opening_tree_is_unchanged_by_the_shared_helpers(self):
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, self.door_cfg
+    )
+    self.assertEqual(root.children[-1].name, "Door: retreat 6.0 cm (-Z tool)")
+    approach = self.robot.build_move_blended_cartesian_task.call_args_list[0]
+    self.assertEqual(approach.args[0], [("root", "door_arc_grasp")] * 4)
+
+
+class CloseReleaseConfigTest(absltest.TestCase):
+  def setUp(self):
+    super().setUp()
+    self.door_cfg = load_app_config(_REBOT_CONFIG).door
+
+  def test_the_release_must_be_a_waypoint_below_the_target(self):
+    for release in (0.0, 2.5, 10.0, 87.5):
+      with self.subTest(release=release):
+        cfg = dataclasses.replace(self.door_cfg, close_release_deg=release)
+        self.assertEqual(cfg.close_release_deg, release)
+    for release, message in (
+      (-2.5, "close_release_deg must be in"),
+      (90.0, "close_release_deg must be in"),
+      (11.0, "on one of the arc's waypoints"),
+      (float("nan"), "close_release_deg must be finite"),
+      ("10", "close_release_deg must be a number"),
+    ):
+      with self.subTest(release=release):
+        with self.assertRaisesRegex(ValueError, message):
+          dataclasses.replace(self.door_cfg, close_release_deg=release)
+
+
+class CloseDoorRunnerTest(absltest.TestCase):
+  def setUp(self):
+    super().setUp()
+    self.solution = _fake_solution()
+    # Open at its stop before the run, at the release angle after it.
+    printer = _FakePrinter(90.0)
+    self.solution.world.get_kinematic_object.return_value = printer
+
+    def run(tree):
+      del tree
+      printer.joint_positions = _FakePrinter(20.0).joint_positions
+
+    self.solution.executive.run.side_effect = run
+    self.printer = printer
+    patcher = mock.patch.object(
+      close_door_bt.deployments, "connect", return_value=self.solution
+    )
+    self.connect = patcher.start()
+    self.addCleanup(patcher.stop)
+    gazebo = mock.patch.object(
+      close_door_bt.sync_door,
+      "gazebo_door_deg",
+      side_effect=lambda *args, **kwargs: math.degrees(
+        1.5708 - printer.joint_positions[0]
+      ),
+    )
+    gazebo.start()
+    self.addCleanup(gazebo.stop)
+
+  def _main(self, *argv: str) -> tuple[int, str]:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+      code = close_door_bt.main(list(argv))
+    return code, out.getvalue()
+
+  def test_run_closes_and_reports_against_the_release(self):
+    code, out = self._main()
+    self.assertEqual(code, 0)
+    self.solution.executive.run.assert_called_once()
+    self.assertIn("Belief door angle: 20.0 deg (release at 20)", out)
+
+  def test_a_door_not_at_its_stop_is_refused(self):
+    self.printer.joint_positions = _FakePrinter(40.0).joint_positions
+    code, out = self._main()
+    self.assertEqual(code, close_door_bt.EXIT_REFUSED)
+    self.solution.executive.run.assert_not_called()
+    self.assertIn("40.0 deg open", out)
+
+  def test_a_real_cell_needs_both_flags(self):
+    self.solution.is_simulated = False
+    for flags in ((), ("--allow_real",), ("--door_is_open",)):
+      with self.subTest(flags=flags):
+        code, _ = self._main(*flags)
+        self.assertEqual(code, close_door_bt.EXIT_REFUSED)
+    self.solution.executive.run.assert_not_called()
+    code, out = self._main("--allow_real", "--door_is_open")
+    self.assertEqual(code, 0)
+    self.assertIn("going by --door_is_open", out)
+
+  def test_release_override_and_a_door_left_above_it(self):
+    def run(tree):
+      del tree
+      self.printer.joint_positions = _FakePrinter(85.0).joint_positions
+
+    self.solution.executive.run.side_effect = run
+    code, out = self._main("--release_deg", "80")
+    self.assertEqual(code, close_door_bt.EXIT_ABOVE_RELEASE)
+    self.assertIn("release at 80", out)
+    code, out = self._main("--release_deg", "81")
+    self.assertEqual(code, close_door_bt.EXIT_SETUP_FAILED)
+    self.assertIn("waypoints", out)
+
+  def test_stop_after_approach_skips_the_report(self):
+    code, out = self._main("--stop_after", "approach")
+    self.assertEqual(code, 0)
+    self.assertIn("Stopped after 'approach', as asked.", out)
+    self.assertNotIn("Belief door angle", out)
+
+  def test_no_run_prints_the_outline(self):
+    code, out = self._main("--no_run")
+    self.assertEqual(code, 0)
+    self.solution.executive.run.assert_not_called()
+    self.assertIn(
+      "Door: swing closed to 20 deg if it can be planned [branch]", out
+    )
+
+  def test_bad_flags_exit_before_connecting(self):
+    for flags in (("--speed_scale", "0"), ("--open_tol_deg", "9")):
+      with self.subTest(flags=flags):
+        code, _ = self._main(*flags)
+        self.assertEqual(code, close_door_bt.EXIT_BAD_ARGS)
+    self.connect.assert_not_called()
+
+
+class CloseDoorTreeWithRealSkillsTest(absltest.TestCase):
+  """The closing tree against the skills' real parameter schemas."""
+
+  def test_every_call_is_a_deployed_skill_with_valid_parameters(self):
+    solution = _RealSkillSolution(_asset_infos())
+    door_cfg = dataclasses.replace(
+      load_app_config("configs/rebot/app_config_real.yaml").door,
+      home_joint_configuration=None,
+    )
+    robot = Robot(
+      solution=solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+    tree = bt.BehaviorTree(
+      name="close",
+      root=open_door.build_close_door_tree(
+        solution, robot, _mock_gripper(), door_cfg
+      ),
+    )
+    tree.validate_id_uniqueness()
+    calls = [
+      node.task.call_behavior
+      for node in _all_nodes(tree.proto.root)
+      if node.HasField("task") and node.task.HasField("call_behavior")
+    ]
+    self.assertEqual(
+      {call.skill_id for call in calls},
+      {
+        "ai.intrinsic.update_world",
+        "ai.omts.generate_arc_frames",
+        "ai.intrinsic.move_robot",
+        "ai.intrinsic.preplan_motion",
+      },
+    )
+    for call in calls:
+      params = solution.skill_infos[call.skill_id].create_param_message()
+      self.assertTrue(call.parameters.Unpack(params))
+      if call.skill_id == "ai.intrinsic.move_robot":
+        for segment in params.motion_segments:
+          self.assertFalse(
+            segment.collision_settings.disable_collision_checking
+          )
 
 
 def _all_nodes(

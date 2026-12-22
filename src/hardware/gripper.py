@@ -15,15 +15,12 @@
 """Gripper hardware interfaces and implementations."""
 
 import abc
-from collections.abc import Sequence
 from typing import Any
 
 from intrinsic.hardware.gripper.eoat import eoat_service_pb2
-from intrinsic.skills.proto import skills_pb2
 from intrinsic.solutions import behavior_tree as bt
 
 from src.core.config import GripperConfig
-from src.hardware.robot import build_exclusion_collision_settings
 from src.utils.math_utils import resolve_adio_resource
 from src.utils.script_utils import create_dwell_task
 
@@ -275,34 +272,25 @@ class IconJawsGripper(GripperInterface):
 
   On the real reBot B601-RS the jaws are the seventh motor of the arm's
   actuator chain, which ICON exposes as a `gripper` arm part with one joint per
-  finger, each at -width / 2 (zero where they touch). Close moves that part to
-  a width through `ai.intrinsic.move_gripper_joints`, which plans in the belief
-  world against the gripper object and so keeps its finger joints in step. The
-  module bounds the grip itself (its effort limit), so a close to a width inside
-  a held part's stops on the part's faces and presses with that limit.
+  finger, each at -width / 2 (zero where they touch). The module bounds the
+  grip itself (its effort limit), so a close to a width inside a held part's
+  stops on the part's faces and presses with that limit.
 
-  Open goes through `ai.omts.open_icon_jaws` instead: after a close onto a part
-  ICON's setpoint sits inside the width the belief world holds, and an open
-  planned from the belief breaks the jaws' velocity limit from ICON's setpoint,
-  which ICON refuses (deactivating the module). The skill moves from ICON's
-  setpoint and then sets the belief fingers to the sensed width.
+  Every move, open or close, goes through `ai.omts.move_icon_jaws`: ICON's
+  point_to_point_move, which starts from ICON's own setpoint. Not
+  `ai.intrinsic.move_gripper_joints`, which starts from the belief fingers
+  (ICON keeps them at the sensed width) while the claw sits off its setpoint
+  (inside a held part, or parked short after a move): ICON refuses that gap
+  and faults (skills/gripper/move_icon_jaws.py). The move checks no
+  collisions; a close's fingers stop on whatever is between them.
   """
 
-  def __init__(
-    self,
-    solution: Any,
-    config: GripperConfig,
-    excluded_objects: Sequence[str] = (),
-  ) -> None:
+  def __init__(self, solution: Any, config: GripperConfig) -> None:
     """Initializes the ICON jaws adapter from GripperConfig.
 
     Args:
         solution: Connected SBL deployment instance.
         config: Scoped GripperConfig of type `'icon_jaws'`.
-        excluded_objects: World objects the fingers may touch (the workpiece).
-          The skill checks the goal against the world, and a close to a width
-          inside the part puts the fingers in it; only these contacts are
-          excluded.
 
     Raises:
         ValueError: If a required `'icon_jaws'` field is missing.
@@ -330,67 +318,50 @@ class IconJawsGripper(GripperInterface):
       and config.hold_max_width_m is not None
       else None
     )
-    self._excluded_objects = tuple(excluded_objects)
-    self._skill = solution.skills.ai.intrinsic.move_gripper_joints
 
-  @staticmethod
-  def finger_goal(width_m: float) -> skills_pb2.VectorNdValue:
-    """The two fingers' joint positions for a width between them."""
-    return skills_pb2.VectorNdValue(value=[-width_m / 2.0, -width_m / 2.0])
-
-  def build_width_task(self, width_m: float, name: str) -> bt.Node:
-    """Builds a task moving the jaws to `width_m` between the fingers."""
-    kwargs = {}
-    collision_settings = build_exclusion_collision_settings(
-      self._solution,
-      [(self._object_name, other) for other in self._excluded_objects],
-    )
-    if collision_settings is not None:
-      kwargs["collision_settings"] = collision_settings
-    action = self._skill(
-      gripper_resource=self._solution.resources[self._icon_name],
-      gripper=self._solution.world.get_object(self._object_name),
+  def build_width_task(
+    self, width_m: float, name: str, *, may_stop_short: bool
+  ) -> bt.Node:
+    """Builds a task moving the jaws to `width_m` between the fingers, from
+    ICON's setpoint. With `may_stop_short` (a close onto a part) the sensed
+    width is not checked."""
+    action = self._solution.skills.ai.omts.move_icon_jaws(
+      icon=self._solution.resources[self._icon_name],
       gripper_part=self._part,
-      goal_position=self.finger_goal(width_m),
-      **kwargs,
+      gripper_object=self._object_name,
+      width_m=width_m,
+      may_stop_short=may_stop_short,
     )
     return bt.Task(action=action, name=name)
 
   def build_open_task(self, name: str | None = None) -> bt.Node:
-    """Builds a behavior tree task opening the jaws to the open width, from
-    ICON's setpoint (`ai.omts.open_icon_jaws`)."""
-    # Looked up here, not in __init__: a close alone works on a deployment
-    # without the skill.
-    action = self._solution.skills.ai.omts.open_icon_jaws(
-      icon=self._solution.resources[self._icon_name],
-      gripper_part=self._part,
-      gripper_object=self._object_name,
-      width_m=self._open_width,
-    )
-    return bt.Task(
-      action=action,
-      name=name or f"Open Jaws to {self._open_width * 1000:.0f} mm",
+    """Builds a task opening the jaws to the open width (checked)."""
+    return self.build_width_task(
+      self._open_width,
+      name or f"Open Jaws to {self._open_width * 1000:.0f} mm",
+      may_stop_short=False,
     )
 
   def build_close_task(self, name: str | None = None) -> bt.Node:
-    """Builds a behavior tree task closing the jaws to the close width."""
+    """Builds a task closing the jaws to the close width; they may stop on a
+    part short of it."""
     return self.build_width_task(
       self._close_width,
       name or f"Close Jaws to {self._close_width * 1000:.0f} mm",
+      may_stop_short=True,
     )
 
   def build_check_hold_task(self, name: str | None = None) -> bt.Node | None:
     """Waits for the jaws to stop and fails unless they stopped on the part
     (`ai.omts.check_icon_jaws`, between `gripper.hold_min_width_m` and
     `hold_max_width_m`); None if the config sets no range. The close
-    reports done before the real jaws stop, so this also replaces a wait."""
+    (`may_stop_short`) does not check where the fingers stopped."""
     if self._hold is None:
       return None
     low, high = self._hold
     action = self._solution.skills.ai.omts.check_icon_jaws(
       icon=self._solution.resources[self._icon_name],
       gripper_part=self._part,
-      gripper_object=self._object_name,
       min_width_m=low,
       max_width_m=high,
     )
@@ -401,19 +372,12 @@ class IconJawsGripper(GripperInterface):
     )
 
 
-def build_gripper(
-  solution: Any,
-  config: GripperConfig,
-  excluded_objects: Sequence[str] = (),
-) -> GripperInterface:
+def build_gripper(solution: Any, config: GripperConfig) -> GripperInterface:
   """The gripper adapter for `config.type`, the one every entry point uses.
 
   Args:
       solution: Connected SBL deployment instance.
       config: The cell's gripper configuration.
-      excluded_objects: `'icon_jaws'` only: world objects (or
-        `'object/entity'`) the fingers may touch when they close, as the part
-        held or the door handle's bar; ignored by the other types.
 
   Returns:
       `DioGripper` (`'dio'`), `PinchGripper` (`'pinch'`), `IconJawsGripper`
@@ -424,7 +388,5 @@ def build_gripper(
   if config.type == "pinch":
     return PinchGripper(solution=solution, config=config)
   if config.type == "icon_jaws":
-    return IconJawsGripper(
-      solution=solution, config=config, excluded_objects=excluded_objects
-    )
+    return IconJawsGripper(solution=solution, config=config)
   return RobotiqGripper(solution=solution, config=config)

@@ -406,10 +406,10 @@ intrinsic_solution(
         # cell takes only its geometry, and there is no simulator.
         ":rebot_hardware_real": [
             "//models/rebot_b601_rs_gripper:rebot_b601_rs_gripper_scene_object",
-            # The jaws by width, on ICON's gripper part (IconJawsGripper).
-            "@intrinsic-core//intrinsic_control/intrinsic/icon/skills:move_gripper_joints_skill",
-            # The open, from ICON's setpoint (IconJawsGripper).
-            "//skills/gripper:open_icon_jaws_skill",
+            # Every jaw move, from ICON's setpoint (IconJawsGripper;
+            # skills/gripper/move_icon_jaws.py says why not
+            # move_gripper_joints).
+            "//skills/gripper:move_icon_jaws_skill",
             # After a close, that the jaws stopped on the part
             # (IconJawsGripper.build_check_hold_task).
             "//skills/gripper:check_icon_jaws_skill",
@@ -513,8 +513,8 @@ intrinsic_solution(
         },
         no_match_error = _REBOT_REALSENSE_NEEDS,
     ) + select({
-        # The real arm's A, moved clear of the bench's E-stop, and its home
-        # off the shoulder's stop.
+        # The real arm's A, in the air in front of the printer (the part is
+        # dropped there), and its home off the shoulder's stop.
         ":rebot_hardware_real": [
             "//configs:rebot/real_arm/a_frames.updates.pbtxt",
             "//configs:rebot/real_arm/named_configurations.updates.pbtxt",
