@@ -358,9 +358,37 @@ It's left until a stored process proves itself on the cell. Things to check
 there:
 
 * whether the stored tree keeps the estimate's `execute_timeout` (step 5);
-* whether the tree finds the `view` frame and the skills in the frontend, as
-  it does when run from the host;
-* whether `bt.Fail` from the back-out shows as the process failing.
+* ~~whether the tree finds its frames and skills when started on the
+  cluster~~ (yes, the demo below);
+* ~~whether a failure shows as the process failing~~ (yes, FAILED; the
+  back-out's own `bt.Fail` is not yet run).
+
+*Step 6 demo in Gazebo (2026-12-22):* on a single-node simulation cluster
+with the known-pose sim config (below), `omts_app --save_process=ai.omts.rebot_pick`
+stored the tree. `inctl asset list` showed it, and `inctl process get` read it
+back: 515 lines, with the pre-plan, the back-out's `Fallback` and `Pick
+Failed`, and no `PythonScript` node.
+
+* **Run:** one SDK call, `executive.run_async(solution.processes[id])`,
+  submitted it and returned at once. With no host process attached, the
+  operation went RUNNING to SUCCEEDED in about 40 s, and the part ended at
+  `outfeed_0` (6 mm from its place frame).
+* **Failure:** with the door closed, the same process failed in 3 s:
+  `preplan_motion` refused the pick, the operation ended FAILED, and the arm
+  stayed at `park_left`.
+
+So a stored process keeps its frames, skills and collision rules, and a
+refused pick shows as the process failing. Still open:
+
+* **Starting it:** `inctl` has no command that starts a process, and the
+  local cluster has no frontend, so starting one takes a call to the
+  executive. An `omts_app --run_process=<id>` that only submits would do it.
+* **Baked-in values:** the known-pose tree holds the part's pose from when it
+  was stored. The perception tree estimates it each run, so it has no such
+  limit.
+* **The estimate's `execute_timeout`** in a stored tree (no estimator in this
+  cluster).
+* **Deploys:** a deploy still removes the process.
 
 ### In simulation (2026-12-22)
 
