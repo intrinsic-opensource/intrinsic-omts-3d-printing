@@ -2353,8 +2353,13 @@ swing writes its angle), the camera's handle angle before closing, the
 release angle after the closing arc, shut once let go (self-closing hinge);
 the checks against Gazebo (restore agreement, part pose, rise, hold, place)
 are skipped and said so. It is required on a real deployment and rehearses
-that run in simulation. Verified: unit tests only (the rehearsal on the
-cluster is pending: k3s was down). Open: the reBot ICON hardware module, the
+that run in simulation. Rehearsed on the local cluster (2026-12-22, unload
+cell, `--real_arm --skip_status`, Gazebo never read): every step passed,
+exit 0: door assumed 115 deg after opening, the camera's handle 113.9 deg
+(bar agreeing within 0.00 deg) taken as the door, closing arc planned with
+47 waypoints, door assumed 6 deg at the release and 0 once let go. Gazebo,
+read only afterwards: door -0.0 deg (belief 0.0), the cube at (0.301,
+-0.505, 0.020) m, 5.5 mm from outfeed spot 0, resting. Open: the reBot ICON hardware module, the
 real D415 perception, and what a real failure leaves (a door that did not
 follow the arm is not seen until the camera looks for the handle).
 

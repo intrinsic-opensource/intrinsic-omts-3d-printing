@@ -310,8 +310,9 @@ assumed:
 It is required on a real deployment (without it the tool refuses one) and
 works in simulation too, to rehearse that run: the arm moves in Gazebo, but
 the flow does not read it. `--test_door_drift_deg` is refused with it. What
-has run: the flow's unit tests in this mode (`test_unload_flow`); not yet
-the rehearsal on the cluster, nor anything on the real arm. The real arm needs the reBot's ICON hardware
+has run: the flow's unit tests in this mode, and one rehearsal in simulation
+(exit 0; afterwards Gazebo showed the door shut and the cube 5.5 mm from its
+outfeed spot, research/HANDOFF.md 5i). Nothing ran on the real arm. The real arm needs the reBot's ICON hardware
 module in the deployment and the real D415 perception (`locate_known_part` and
 `locate_door_handle` on real depth images, research/HANDOFF.md 5f.11). The
 first real run is planned only with a part the perception is set up for (one
