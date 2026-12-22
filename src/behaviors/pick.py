@@ -56,7 +56,10 @@ def build_pick_from_infeed_subtree(
      along tool -Z (`create_seated_approach_tasks`).
   7. Close gripper to grasp part and attach workpiece entity to gripper in the
      belief world.
-  8. Retract arm linearly back up to `pre_grasp` (`LINEAR`).
+  8. Retract arm linearly back up to `pre_grasp` (`LINEAR`), or, with
+     `cycle.post_grasp_lift_meters`, lift the part straight up that far in
+     `parent_object` to the post-grasp pose (`LINEAR`), pulling a printed part
+     off its bed instead of dragging it along a tilted approach.
 
   Args:
       robot: Robot controller adapter.
@@ -207,6 +210,29 @@ def build_pick_from_infeed_subtree(
     )
   )
 
+  post_grasp_lift = config.cycle.post_grasp_lift_meters
+  if post_grasp_lift > 0.0:
+    leave_grasp = robot.build_move_relative_cartesian_task(
+      translation=(0.0, 0.0, post_grasp_lift),
+      motion_type="LINEAR",
+      excluded_collision_pairs=post_attach_collision_pairs,
+      reference_object=parent_object,
+      name=(
+        f"Lift to Post-Grasp ({post_grasp_lift * 100:.1f} cm up in"
+        f" {parent_object})"
+      ),
+    )
+  else:
+    leave_grasp = create_move_to_frame_task(
+      robot=robot,
+      frame_name=pregrasp_frame_name,
+      parent_object=parent_object,
+      motion_type="LINEAR",
+      excluded_collision_pairs=post_attach_collision_pairs,
+      task_name=(
+        f"Retract to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
+      ),
+    )
   tasks.extend(
     [
       gripper.build_close_task(name="Close Gripper (Grasp Part)"),
@@ -214,17 +240,7 @@ def build_pick_from_infeed_subtree(
         object_name=workpiece_object_name,
         name=f"Attach {workpiece_object_name} to Gripper",
       ),
-      create_move_to_frame_task(
-        robot=robot,
-        frame_name=pregrasp_frame_name,
-        parent_object=parent_object,
-        motion_type="LINEAR",
-        excluded_collision_pairs=post_attach_collision_pairs,
-        task_name=(
-          "Retract to Dynamic Pre-Grasp"
-          f" ({parent_object}/{pregrasp_frame_name})"
-        ),
-      ),
+      leave_grasp,
     ]
   )
 

@@ -551,8 +551,14 @@ class Robot:
     motion_type: str = "LINEAR",
     excluded_collision_pairs: Sequence[tuple[str, str]] | None = None,
     name: str | None = None,
+    reference_object: str | None = None,
   ) -> bt.Node:
-    """Builds a relative Cartesian motion task along tool frames using RelativePoseEquality."""
+    """Builds a relative Cartesian motion task using RelativePoseEquality.
+
+    The translation is along the tool frame's axes at the start of the motion,
+    or, with `reference_object`, along that world object's axes (e.g. `root`
+    for straight up whatever the tool's orientation).
+    """
     task_name = (
       name
       or f"Move relative ({translation[0]:.3f}, {translation[1]:.3f}, {translation[2]:.3f}) [{motion_type}]"
@@ -567,6 +573,10 @@ class Robot:
         orientation=quaternion_pb2.Quaternion(x=0.0, y=0.0, z=0.0, w=1.0),
       ),
     )
+    if reference_object is not None:
+      relative_cartesian_pose.reference_frame.CopyFrom(
+        create_transform_node_ref(reference_object)
+      )
     segment_kwargs: dict[str, Any] = {
       "relative_cartesian_pose": relative_cartesian_pose,
       "motion_type": self._motion_type_enum(motion_type),

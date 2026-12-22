@@ -150,6 +150,29 @@ class ConfigTest(absltest.TestCase):
         ):
           load_app_config(path)
 
+  def test_the_post_grasp_lift_is_optional_and_never_negative(self):
+    self.assertEqual(
+      load_app_config(
+        "configs/rebot/app_config.yaml"
+      ).cycle.post_grasp_lift_meters,
+      0.0,
+    )
+    self.assertAlmostEqual(
+      load_app_config(
+        "configs/rebot/app_config_real.yaml"
+      ).cycle.post_grasp_lift_meters,
+      0.10,
+    )
+    raw = yaml.safe_load(
+      pathlib.Path("configs/rebot/app_config_real.yaml").read_text(
+        encoding="utf-8"
+      )
+    )
+    raw["cycle"]["post_grasp_lift_meters"] = -0.1
+    path = self.create_tempfile(content=yaml.safe_dump(raw)).full_path
+    with self.assertRaisesRegex(ValueError, "cycle.post_grasp_lift_meters"):
+      load_app_config(path)
+
   def test_cycle_stop_after_must_be_a_stage(self):
     raw = yaml.safe_load(
       pathlib.Path("configs/rebot/app_config.yaml").read_text(encoding="utf-8")

@@ -133,6 +133,10 @@ cycle:
   stop_after: "load"
   # Then home: the load stage ends above A.
   home_joint_configuration: "home"
+  # After the grasp, lift the part 10 cm straight up (the post-grasp pose):
+  # it pulls a printed part off the bed, where the tilted retract to
+  # pre_grasp would drag it sideways.
+  post_grasp_lift_meters: 0.10
 
 # Opening the real printer's door by its handle (design G, the 74 mm marker id 1
 # on its plate; research/REAL_ARM_DOOR.md), with //tools/printer:open_door_bt;

@@ -289,6 +289,30 @@ class BehaviorsTest(absltest.TestCase):
       name="Infeed Pick: Linear Retract (1.5 cm, -Z Tool)",
     )
 
+  def test_the_pick_lifts_the_part_straight_up_after_the_grasp(self):
+    """With a post-grasp lift, the held part leaves the grasp straight up in
+    the parent frame, not back along the tilted approach."""
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    pick_subtree = build_pick_from_infeed_subtree(
+      robot=self.robot,
+      gripper=self.gripper,
+      vision=self.vision,
+      infeed_strategy=self.infeed_strategy,
+      config=config,
+    )
+    lift = self.robot.build_move_relative_cartesian_task.call_args
+    self.assertEqual(lift.kwargs["translation"], (0.0, 0.0, 0.10))
+    self.assertEqual(lift.kwargs["reference_object"], "root")
+    self.assertEqual(lift.kwargs["motion_type"], "LINEAR")
+    self.assertIn(
+      ("gripper", "test_cuboid_40x40x40"),
+      lift.kwargs["excluded_collision_pairs"],
+    )
+    names = [child.name for child in pick_subtree.children]
+    self.assertEqual(names[-1], "Lift to Post-Grasp (10.0 cm up in root)")
+    self.assertEqual(names[-3], "Close Gripper (Grasp Part)")
+    self.assertFalse(any("Retract to Dynamic Pre-Grasp" in n for n in names))
+
   def test_build_infeed_pick_subtree_runs_grasp_planner_after_perception(self):
     planner = _FakeGraspPlanner()
 

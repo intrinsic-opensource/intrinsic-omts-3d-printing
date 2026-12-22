@@ -315,6 +315,10 @@ class CycleConfig:
         (e.g. `'home'`) to move to at the end of each cycle, after its last
         stage (`ANY`). `None` ends the cycle where its last stage leaves the
         arm.
+      post_grasp_lift_meters: How far the pick lifts the held part straight
+        up (`frames.parent_object`'s +Z, `LINEAR`) from the grasp pose, to
+        the post-grasp pose, before the next stage; it pulls a printed part
+        off its bed. `0` retracts to `pre_grasp` along the approach instead.
   """
 
   num_cycles: int
@@ -333,8 +337,14 @@ class CycleConfig:
   workpiece_support_objects: tuple[str, ...] = ()
   stop_after: str | None = None
   home_joint_configuration: str | None = None
+  post_grasp_lift_meters: float = 0.0
 
   def __post_init__(self) -> None:
+    if self.post_grasp_lift_meters < 0.0:
+      raise ValueError(
+        "cycle.post_grasp_lift_meters must not be negative, got "
+        f"{self.post_grasp_lift_meters!r}"
+      )
     if self.stop_after is not None and self.stop_after not in CYCLE_STAGES:
       raise ValueError(
         f"cycle.stop_after must be one of {CYCLE_STAGES}, got "
