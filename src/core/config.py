@@ -799,6 +799,13 @@ class DoorConfig:
         `target_deg / num_waypoints`), or 0 (<prefix>_grasp, the door
         closed), and below `target_deg`. The real cell releases above 0 and
         lets its magnet shut the door; the simulation (no magnet) at 0.
+      rest_after_open_deg: Where the hinge leaves the door after the opening
+        tree lets go, degrees open (the real hinge is biased to its 90 deg
+        stop). Written to the belief door after the release and back-off
+        (the belief only: nothing syncs it to Gazebo). None keeps the angle
+        the swing reached.
+      rest_after_close_deg: The same after the closing tree lets go (0: the
+        real cell's magnet shuts the door). None keeps the release angle.
   """
 
   printer_object_name: str
@@ -830,6 +837,8 @@ class DoorConfig:
   open_width_m: float | None = None
   home_joint_configuration: str | None = None
   close_release_deg: float = 0.0
+  rest_after_open_deg: float | None = None
+  rest_after_close_deg: float | None = None
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -932,6 +941,16 @@ class DoorConfig:
         "door.close_release_deg must be on one of the arc's waypoints (a "
         f"multiple of {step:g} deg), got {release}."
       )
+    hinge_range_deg = math.degrees(self.hinge_closed_q)
+    for name in ("rest_after_open_deg", "rest_after_close_deg"):
+      value = getattr(self, name)
+      if value is None:
+        continue
+      if not _is_number(value) or not 0.0 <= value <= hinge_range_deg + 1e-6:
+        raise ValueError(
+          f"door.{name} must be an angle in [0, {hinge_range_deg:g}] deg (the"
+          f" hinge's range), got {value!r}."
+        )
     if (
       not self.frame_prefix
       or not self.frame_prefix[0].isalpha()

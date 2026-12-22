@@ -63,7 +63,11 @@ The tree, in order (skill ids in brackets):
      sees the open door. When no swing's preplan passes, the handle is
      released, the arm backs off and the tree fails.
   7. Release the handle and back off by `door.approach_offset_m` along the
-     tool's -Z [ai.intrinsic.move_robot, relative].
+     tool's -Z [ai.intrinsic.move_robot, relative]. With
+     `door.rest_after_open_deg`, write the belief door there, where the
+     hinge leaves it (the real one is biased to its 90 deg stop)
+     [ai.intrinsic.update_world]; the belief only, Gazebo's door is not
+     synced by it.
   8. With `door.home_joint_configuration`, go home [ai.intrinsic.move_robot,
      joint target, motion type ANY, fully checked]. Every release-and-fail
      path above goes home too, after its back-off and before it fails.
@@ -155,7 +159,8 @@ Closing (`build_close_door_tree`): the door is assumed open at its stop,
      along tool -Z; both go home and fail.
   6. Release, back off along tool -Z, go home. The belief door stays at the
      release angle (the commanded one; on the real cell the magnet closes
-     the rest, unmeasured).
+     the rest, unmeasured), or, with `door.rest_after_close_deg`, is
+     written there after the back-off (0: the magnet shut it).
 Stop points: `approach` (to the grasp with the jaws open, back off, home) and
 `swing` (the whole tree).
 """
@@ -672,6 +677,25 @@ def build_door_cycle_nodes(
   )
 
 
+def build_door_rest_task(
+  solution: Any, door_cfg: DoorConfig, rest_deg: float | None
+) -> list[bt.Node]:
+  """The belief door where the hinge leaves it once the arm has let go and
+  backed off (a list of one), or an empty list for None
+  (`door.rest_after_open_deg`, `door.rest_after_close_deg`). Only the belief
+  world: nothing syncs a belief joint write to Gazebo."""
+  if rest_deg is None:
+    return []
+  return [
+    build_set_belief_door_task(
+      solution,
+      door_cfg,
+      rest_deg,
+      name=f"Door: the hinge leaves the door at {rest_deg:g} deg",
+    )
+  ]
+
+
 def build_go_home_task(
   robot: Robot, door_cfg: DoorConfig, why: str | None = None
 ) -> list[bt.Node]:
@@ -898,6 +922,7 @@ def build_open_door_tree(
         f"Door: retreat {door_cfg.approach_offset_m * 100:.1f} cm (-Z tool)"
       ),
     ),
+    *build_door_rest_task(solution, door_cfg, door_cfg.rest_after_open_deg),
     *build_go_home_task(robot, door_cfg),
   ]
   return bt.Sequence(name=name, children=children)
@@ -1086,6 +1111,7 @@ def build_close_door_tree(
         f"Door: retreat {door_cfg.approach_offset_m * 100:.1f} cm (-Z tool)"
       ),
     ),
+    *build_door_rest_task(solution, door_cfg, door_cfg.rest_after_close_deg),
     *build_go_home_task(robot, door_cfg),
   ]
   return bt.Sequence(name=name, children=children)

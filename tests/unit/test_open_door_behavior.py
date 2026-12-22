@@ -2079,6 +2079,75 @@ class CloseDoorTreeTest(absltest.TestCase):
     self.assertEqual(approach.args[0], [("root", "door_arc_grasp")] * 4)
 
 
+class DoorRestTest(absltest.TestCase):
+  """door.rest_after_open_deg / rest_after_close_deg: the belief door where
+  the real hinge leaves it once the arm has let go and backed off."""
+
+  def setUp(self):
+    super().setUp()
+    self.door_cfg = dataclasses.replace(
+      load_app_config(_REBOT_CONFIG).door,
+      look_joints_fallbacks=(),
+      rest_after_open_deg=90.0,
+      rest_after_close_deg=0.0,
+    )
+    self.solution = _fake_solution()
+    self.robot = _mock_robot()
+    self.gripper = _mock_gripper()
+
+  def _names(self, root):
+    return [child.name for child in root.children]
+
+  def test_opening_sets_the_door_at_its_stop_after_the_back_off(self):
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, self.door_cfg
+    )
+    self.assertEqual(
+      self._names(root)[-4:],
+      [
+        "Door: release the handle",
+        "Door: retreat 6.0 cm (-Z tool)",
+        "Door: the hinge leaves the door at 90 deg",
+        "Door: go park_left",
+      ],
+    )
+    # The swing's own record (90, or a fallback's 60), then the rest.
+    self.assertEqual(_belief_door_writes(self.solution)[-1], 90.0)
+
+  def test_closing_shuts_the_door_after_the_back_off(self):
+    root = open_door.build_close_door_tree(
+      self.solution, self.robot, self.gripper, self.door_cfg
+    )
+    self.assertEqual(
+      self._names(root)[-3:],
+      [
+        "Door: retreat 6.0 cm (-Z tool)",
+        "Door: the hinge leaves the door at 0 deg",
+        "Door: go park_left",
+      ],
+    )
+    # closed for the frames, back at the stop, the release, then shut
+    self.assertEqual(_belief_door_writes(self.solution), [0.0, 90.0, 20.0, 0.0])
+
+  def test_none_keeps_the_trees_as_they_were(self):
+    cfg = dataclasses.replace(
+      self.door_cfg, rest_after_open_deg=None, rest_after_close_deg=None
+    )
+    for build in (
+      open_door.build_open_door_tree,
+      open_door.build_close_door_tree,
+    ):
+      root = build(self.solution, self.robot, self.gripper, cfg)
+      self.assertNotIn("hinge leaves", " ".join(self._names(root)))
+
+  def test_rest_angles_are_checked(self):
+    for name in ("rest_after_open_deg", "rest_after_close_deg"):
+      for bad in (-1.0, 91.0, "90", float("nan")):
+        with self.subTest(name=name, bad=bad):
+          with self.assertRaisesRegex(ValueError, f"door.{name}"):
+            dataclasses.replace(self.door_cfg, **{name: bad})
+
+
 class CloseReleaseConfigTest(absltest.TestCase):
   def setUp(self):
     super().setUp()

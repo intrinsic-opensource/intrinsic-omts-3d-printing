@@ -187,6 +187,36 @@ open. Open questions:
   (about 102 mm, against the belief's 50 mm), or the turned bar;
 * whether the real bar turns the same way during a pull.
 
+### Where the hinge leaves the door (2026-12-22)
+
+The sim does not need to shut or hold the door by physics. The real hinge
+does that: it is biased to its 90° stop, and the magnet shuts the door from
+the 20° release. Two door settings now say so:
+* `door.rest_after_open_deg` (90 in the sim known-pose config);
+* `door.rest_after_close_deg` (0).
+
+Each tree writes its angle to the belief door after it releases the bar and
+backs off. The cycle between them plans against the door at its stop, and the
+belief ends with the door shut.
+
+The writes reach the belief world only. Nothing syncs a belief joint write
+to Gazebo; a sim reset does, but not from a tree. The held hinge
+(`--//models/printer:hinge=held`, Gazebo driving the door to the belief
+joint) was tried and dropped:
+* the arm could not swing the door against it (14° at most);
+* the part stayed in the printer while the tree reported success;
+* the tree's writes did not move it either.
+
+So the sim keeps the passive hinge. The door is judged by the belief, and
+Gazebo's angle is for information.
+
+Run on the cluster as the stored `ai.omts.rebot_cycle`: SUCCEEDED in about
+1 min 35 s.
+* **Gazebo's door:** 0 → 89.1° → 20.1° at the release → 46.1°.
+* **Belief door:** 90° during the cycle, 0° at the end.
+* **Everything else:** the arm and gripper within 0.01 mm, the part on the
+  ground below A.
+
 ## 5. Later
 
 * **Close the door after a failed pick.** A fallback around the cycle that,
@@ -200,5 +230,6 @@ open. Open questions:
   tree.
 * **A belief door during the swings** without `sync_door`, if anything ever
   needs to plan mid-swing.
-* **The reopening after the closing release** (section 4): find what drags
-  the door, and keep the door at the release angle in Gazebo.
+* **The reopening after the closing release** (section 4): Gazebo's door
+  ends near 46° while the belief says shut. It only matters if something
+  reads Gazebo's door, such as a camera check of the door in sim.

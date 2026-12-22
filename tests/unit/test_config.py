@@ -234,7 +234,15 @@ class ConfigTest(absltest.TestCase):
     # The door opened before the cycle and closed after it, by the sim
     # cell's door section; no other config does that yet.
     self.assertTrue(config.cycle.with_door)
-    self.assertEqual(config.door, sim.door)
+    # The sim cell's door section, with the real hinge's rests: its 90 deg
+    # stop after opening, shut by the magnet after closing.
+    self.assertEqual(
+      config.door,
+      dataclasses.replace(
+        sim.door, rest_after_open_deg=90.0, rest_after_close_deg=0.0
+      ),
+    )
+    self.assertIsNone(sim.door.rest_after_open_deg)
     self.assertFalse(sim.cycle.with_door)
     self.assertFalse(real.cycle.with_door)
 

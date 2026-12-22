@@ -43,6 +43,16 @@ grasp:
 # No outfeed line: the load stage lets go of the part at A, as on the real arm.
 outfeed: null
 
+door:
+  # Where the real hinge leaves the door once the arm lets go: at its 90 deg
+  # stop after opening (it is biased there), shut after closing (the magnet,
+  # from the 20 deg release). Written to the belief world only: nothing syncs
+  # it to Gazebo, whose passive door stays where the arm left it (after the
+  # closing release it can swing back to about 45 deg). Judge the door by the
+  # belief; Gazebo's angle is for information.
+  rest_after_open_deg: 90.0
+  rest_after_close_deg: 0.0
+
 cycle:
   # As app_config_real.yaml: A's release is in the air, the part dropping
   # about 10 cm to the ground, so no press; the cycle ends after the release
