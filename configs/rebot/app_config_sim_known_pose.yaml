@@ -1,15 +1,16 @@
 # omts_app config for the reBot sim cell without the pose estimator: the
 # part's pose is read from the belief world (`vision.infeed_mode:
 # known_pose`), as on the real arm before its camera was mounted. For a
-# cluster with no GPU, where the estimator cannot start. Everything else is
-# the sim cell's (`base:`); the pick plans itself before it leaves `view`, and
-# backs out to `view` if it fails partway (research/REAL_ARM_CLUSTER_PICK.md,
-# steps 2 and 4). For the real cell's layout: deploy with
-# --//models/printer:layout=real_cell --//models/printer:bed=mockup
-# --//models/printer:collision=safe_box, then apply printer_real_cell,
-# real_arm/named_configurations and printer_door_open with --reset_sim, and
-# start the arm at the real home (park_left). A cycle passed that way on
-# 2026-12-22: picked from the mockup bed, released at outfeed_0.
+# cluster with no GPU, where the estimator cannot start. The real arm's cycle
+# (app_config_real.yaml): pick on the bed, release at A in the air in front of
+# the printer, then home; the rest is the sim cell's (`base:`). The pick plans
+# itself before it leaves `view`, and backs out to `view` if it fails partway
+# (research/REAL_ARM_CLUSTER_PICK.md, steps 2 and 4). For the real cell's
+# layout: deploy with --//models/printer:layout=real_cell
+# --//models/printer:bed=mockup --//models/printer:collision=safe_box, then
+# apply printer_real_cell, real_arm/named_configurations, real_arm/a_frames
+# and printer_door_open with --reset_sim, and start the arm at the real home
+# (park_left).
 base: "app_config.yaml"
 
 robot:
@@ -28,12 +29,24 @@ vision:
 
 grasp:
   # As on the real arm: at 75 deg every grasp solution puts the gripper into
-  # the safe box's floor under the mockup bed.
+  # the safe box's floor under the mockup bed. A's frames
+  # (real_arm/a_frames.updates.pbtxt) do not depend on it; the sim cell's
+  # outfeed frames assume 75 deg, and at 55 the part was let go 20 deg off
+  # level, one edge in the ground.
   approach_tilt_degrees: 55.0
   preplan: true
   back_out_on_failure: true
 
+# No outfeed line: the load stage lets go of the part at A, as on the real arm.
+outfeed: null
+
 cycle:
+  # As app_config_real.yaml: A's release is in the air, the part dropping
+  # about 10 cm to the ground, so no press; the cycle ends after the release
+  # (no way back to the bed) and goes home (park_left, the real arm's home).
+  place_press_meters: 0.0
+  stop_after: "load"
+  home_joint_configuration: "park_left"
   # known_pose reads the part's pose once, when the tree is built, and refuses
   # a shifted return.
   return_shift: null

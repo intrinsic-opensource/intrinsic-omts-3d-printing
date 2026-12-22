@@ -371,8 +371,8 @@ Failed`, and no `PythonScript` node.
 
 * **Run:** one SDK call, `executive.run_async(solution.processes[id])`,
   submitted it and returned at once. With no host process attached, the
-  operation went RUNNING to SUCCEEDED in about 40 s, and the part ended at
-  `outfeed_0` (6 mm from its place frame).
+  operation went RUNNING to SUCCEEDED in about 40 s. The part was let go at
+  `outfeed_0` (see below for where it came to rest in Gazebo).
 * **Failure:** with the door closed, the same process failed in 3 s:
   `preplan_motion` refused the pick, the operation ended FAILED, and the arm
   stayed at `park_left`.
@@ -390,14 +390,36 @@ refused pick shows as the process failing. Still open:
   cluster).
 * **Deploys:** a deploy still removes the process.
 
+*Belief against Gazebo (2026-12-22):* each object's pose in the belief world,
+and each frame on a link, was compared with Gazebo's live poses (the world's
+`pose/info` topic; its `scene/info` service returns the spawn-time poses).
+Before and after a run, the arm's flange, the gripper, the camera, the door's
+frames and the printer agree within 0.01 mm. Only the part differs, as
+follows.
+
+* **Outfeed (the first runs):** the part was released 20° off level, one edge
+  6 mm into the ground. The outfeed frames assume the sim cell's 75° grasp,
+  and the config grasps at 55°. In Gazebo it settled flat, 8 mm away
+  (12.7 mm from its place frame).
+* **A (the real arm's release, since):** the sim config now lets go at A, in
+  the air in front of the printer. The process ran in 33 s, then home. The
+  belief world keeps the part where it was let go (z 0.131, 5° off level). In
+  Gazebo it fell 116 mm and landed flat on the ground, 2 mm from directly
+  below, its yaw unchanged.
+
+After a drop the belief world does not know where the part is; on the real arm
+the next pick finds it with the camera.
+
 ### In simulation (2026-12-22)
 
 `configs/rebot/app_config_sim_known_pose.yaml` runs the pick without the pose
 estimator (known-pose), with the pre-plan and the way out, in the real
 cell's layout: `--//models/printer:layout=real_cell
 --//models/printer:bed=mockup --//models/printer:collision=safe_box`, the
-door open, the arm at `park_left`. A cycle passed on a cluster without a GPU:
-picked from the mockup bed, released at `outfeed_0`. On the way there the
+door open, the arm at `park_left`, and the real arm's A
+(`real_arm/a_frames.updates.pbtxt`): picked from the mockup bed, let go at A
+and home, the real arm's cycle. It passed on a cluster without a GPU, first
+releasing at `outfeed_0` (20° off level, see above). On the way there the
 pre-plan refused three setups at `view`, before any motion, each time for a
 real reason:
 

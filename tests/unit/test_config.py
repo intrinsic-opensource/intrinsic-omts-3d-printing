@@ -201,7 +201,7 @@ class ConfigTest(absltest.TestCase):
 
   def test_rebot_sim_known_pose_config(self):
     """The sim cell's pick without the pose estimator, in the real cell's
-    layout (mockup bed, safe box), with the real arm's grasp."""
+    layout (mockup bed, safe box), with the real arm's grasp and release."""
     sim = load_app_config("configs/rebot/app_config.yaml")
     real = load_app_config("configs/rebot/app_config_real.yaml")
     config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
@@ -217,10 +217,20 @@ class ConfigTest(absltest.TestCase):
     )
     self.assertTrue(config.grasp.preplan)
     self.assertTrue(config.grasp.back_out_on_failure)
-    # The rest is the sim cell's: its pinch gripper, no sync, the outfeed.
+    # The real arm's release: at A in the air, no outfeed, no press, then
+    # home (park_left, the real arm's home; the sim's own home reaches into
+    # the printer in this layout).
+    self.assertIsNone(config.outfeed)
+    self.assertEqual(config.frames, sim.frames)
+    self.assertEqual(
+      config.frames.place_vise_frame, real.frames.place_vise_frame
+    )
+    self.assertEqual(config.cycle.place_press_meters, 0.0)
+    self.assertEqual(config.cycle.stop_after, real.cycle.stop_after)
+    self.assertEqual(config.cycle.home_joint_configuration, "park_left")
+    # The rest is the sim cell's: its pinch gripper and no sync.
     self.assertEqual(config.gripper, sim.gripper)
     self.assertIsNone(config.robot.sync_joints)
-    self.assertEqual(config.outfeed, sim.outfeed)
 
   def test_sync_joints(self):
     self.assertIsNone(
