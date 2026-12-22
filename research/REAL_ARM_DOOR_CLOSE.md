@@ -190,19 +190,33 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     * Logs: `~/omts-tools/door_sim/c6_173809_*`, `c6_174249_*`.
   * **2026-12-22: every jaw move through `point_to_point_move`
     (`ai.omts.move_icon_jaws`).**
-    * *The setpoint record did not work* (commit effba3f, tried on the arm
-      the same morning): on the real deployment ICON keeps the belief
-      fingers at the sensed width. A direct write of -0.025 per finger read
-      back -0.025 at once and -0.02477 (the sensed value) 0.2 s later, and
-      `sync_icon_jaws` ran without changing them. So
-      `ai.intrinsic.move_gripper_joints` always starts at the sensed width,
-      as strang_prototype_icon's notes say (`research/cube_pick_place/
-      HANDOFF.md`, 2026-12-10), and nothing on the belief side can close the
-      gap. Its source (`move_gripper_joints.cc`) plans from
-      `gripper_object.JointPositions()`. ICON does not jump the gap in one
-      cycle: it catches up at the jaws' full system speed and overshoots it
-      by about 1.5 % (9.05 against 8.94 mm/s), so any gap the tracker must
-      chase faults; 0.03 mm (after an unloaded jaw cycle) did not.
+    * *The setpoint record is a race* (commit effba3f): on the real
+      deployment ICON keeps the belief fingers at the sensed width. A direct
+      write of -0.025 per finger read back -0.025 at once and -0.02477 (the
+      sensed value) 0.2 s later. `ai.intrinsic.move_gripper_joints` plans
+      from `gripper_object.JointPositions()` (`move_gripper_joints.cc`), so
+      it starts at ICON's setpoint only if it reads the belief before ICON
+      overwrites it, as strang_prototype_icon's notes warn
+      (`research/cube_pick_place/HANDOFF.md`, 2026-12-10). ICON does not
+      jump a gap in one cycle: it catches up at the jaws' full system speed
+      and overshoots it by about 1.5 % (9.05 against 8.94 mm/s), so any gap
+      the tracker must chase faults; 0.03 mm (after an unloaded jaw cycle)
+      did not.
+    * *Reproduced without C6* (10:33-10:37, arm at rest, the 40 mm cube
+      held between the pads; logs `~/omts-tools/door_sim/oldrepro_*` and
+      `newrepro_*`): on the effba3f build, a point_to_point_move close onto
+      the cube (setpoint 36.00, sensed 41.36-41.38) then
+      `move_gripper_joints` open to 50:
+      * with `sync_icon_jaws` just before it: no fault, the setpoint ramped
+        from 36.00 at the planned 13 mm/s of width (the sync won the race);
+      * without it (C6's path before effba3f): ICON faulted ("Safety Action
+        for one or more Parts failed"), the setpoint chasing the 5.4 mm gap
+        at 5, 10, 16 mm/s of width in 40 ms; cleared with clear-faults.
+
+      On the 33c9184 build (`move_icon_jaws` only), 3 cycles of close onto
+      the cube and open to 50 through `IconJawsGripper` (C6's tasks): no
+      fault; each open started at the setpoint (36.02-36.06, sensed
+      41.30-41.38) and ramped from 1-3 mm/s.
     * *Measured with the 40 mm cube* (owner holding it between the pads,
       all moves through point_to_point_move, 3 cycles, ICON enabled
       throughout; widths in ICON's map; gap = setpoint - sensed):
