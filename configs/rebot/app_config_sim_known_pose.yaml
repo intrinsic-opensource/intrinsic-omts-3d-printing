@@ -1,16 +1,19 @@
 # omts_app config for the reBot sim cell without the pose estimator: the
 # part's pose is read from the belief world (`vision.infeed_mode:
 # known_pose`), as on the real arm before its camera was mounted. For a
-# cluster with no GPU, where the estimator cannot start. The real arm's cycle
-# (app_config_real.yaml): pick on the bed, release at A in the air in front of
-# the printer, then home; the rest is the sim cell's (`base:`). The pick plans
-# itself before it leaves `view`, and backs out to `view` if it fails partway
+# cluster with no GPU, where the estimator cannot start. One tree opens the
+# printer's door, runs the real arm's cycle (app_config_real.yaml: pick on the
+# bed, release at A in the air in front of the printer, then home) and closes
+# the door (research/CLUSTER_DOOR_CYCLE.md); the rest is the sim cell's
+# (`base:`), its door section included. The pick plans itself before it
+# leaves `view`, and backs out to `view` if it fails partway
 # (research/REAL_ARM_CLUSTER_PICK.md, steps 2 and 4). For the real cell's
-# layout: deploy with --//models/printer:layout=real_cell
-# --//models/printer:bed=mockup --//models/printer:collision=safe_box, then
-# apply printer_real_cell, real_arm/named_configurations, real_arm/a_frames
-# and printer_door_open with --reset_sim, and start the arm at the real home
-# (park_left).
+# layout with a door the arm can swing: deploy with
+# --//models/printer:door=closed --//models/printer:hinge=passive
+# --//models/printer:layout=real_cell --//models/printer:bed=mockup
+# --//models/printer:collision=safe_box, then apply printer_real_cell,
+# real_arm/named_configurations, real_arm/a_frames and printer_door_closed
+# with --reset_sim, and start the arm at the real home (park_left).
 base: "app_config.yaml"
 
 robot:
@@ -50,3 +53,7 @@ cycle:
   # known_pose reads the part's pose once, when the tree is built, and refuses
   # a shifted return.
   return_shift: null
+  # Open the door first (from closed; it locates the printer from its marker)
+  # and close it last, both ending at park_left, where the cycle starts and
+  # ends.
+  with_door: true

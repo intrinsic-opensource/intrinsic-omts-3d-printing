@@ -24,6 +24,7 @@ from intrinsic.solutions import deployments, worlds
 from src.behaviors.machine_tending_bt import (
   build_machine_tending_behavior_tree,
 )
+from src.behaviors.open_door import build_door_cycle_nodes
 from src.core.config import CYCLE_STAGES, AppConfig, load_app_config
 from src.core.infeed import (
   InfeedMode,
@@ -208,6 +209,11 @@ def run_machine_tending_pipeline(
     grasp_planner=grasp_planner,
     outfeed_spot=outfeed_spot,
     stop_after=stop_after,
+    door_nodes=(
+      build_door_cycle_nodes(solution, robot, config)
+      if config.cycle.with_door
+      else None
+    ),
   )
 
   if save_process_id is not None:

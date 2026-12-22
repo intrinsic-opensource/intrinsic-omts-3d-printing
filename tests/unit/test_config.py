@@ -231,6 +231,19 @@ class ConfigTest(absltest.TestCase):
     # The rest is the sim cell's: its pinch gripper and no sync.
     self.assertEqual(config.gripper, sim.gripper)
     self.assertIsNone(config.robot.sync_joints)
+    # The door opened before the cycle and closed after it, by the sim
+    # cell's door section; no other config does that yet.
+    self.assertTrue(config.cycle.with_door)
+    self.assertEqual(config.door, sim.door)
+    self.assertFalse(sim.cycle.with_door)
+    self.assertFalse(real.cycle.with_door)
+
+  def test_with_door_needs_a_door_section_and_a_bool(self):
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    with self.assertRaisesRegex(ValueError, "needs a 'door' section"):
+      dataclasses.replace(config, door=None)
+    with self.assertRaisesRegex(ValueError, "true or false"):
+      dataclasses.replace(config.cycle, with_door="yes")
 
   def test_sync_joints(self):
     self.assertIsNone(

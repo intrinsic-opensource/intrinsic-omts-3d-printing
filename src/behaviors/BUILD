@@ -156,6 +156,7 @@ py_library(
         ":machine_tending_bt",
         ":machining",
         ":motions",
+        ":open_door",
         ":outfeed",
         ":pick",
         ":return_infeed",

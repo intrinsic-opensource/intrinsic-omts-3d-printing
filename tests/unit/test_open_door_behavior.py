@@ -980,6 +980,55 @@ class DoorGripperTest(absltest.TestCase):
     )
 
 
+class DoorCycleNodesTest(absltest.TestCase):
+  """The opening and closing trees around a cycle (cycle.with_door;
+  research/CLUSTER_DOOR_CYCLE.md)."""
+
+  def setUp(self):
+    super().setUp()
+    self.config = load_app_config(
+      "configs/rebot/app_config_sim_known_pose.yaml"
+    )
+    self.solution = _fake_solution()
+    self.robot = _mock_robot()
+
+  def test_both_trees_whole_with_the_doors_gripper(self):
+    gripper = _mock_gripper()
+    with mock.patch.object(
+      open_door, "build_door_gripper", return_value=gripper
+    ) as door_gripper:
+      opening, closing = open_door.build_door_cycle_nodes(
+        self.solution, self.robot, self.config
+      )
+    door_gripper.assert_called_once_with(
+      self.solution, self.config, self.config.door
+    )
+    self.assertEqual(opening.name, open_door.OPEN_DOOR_NAME)
+    self.assertEqual(closing.name, open_door.CLOSE_DOOR_NAME)
+    # The whole trees (stop_after swing), each ending at the door's home,
+    # park_left, where the cycle starts and ends.
+    home = self.config.door.home_joint_configuration
+    self.assertEqual(home, "park_left")
+    self.assertEqual(home, self.config.cycle.home_joint_configuration)
+    for tree in (opening, closing):
+      self.assertEqual(tree.children[-1].name, f"Door: go {home}")
+    self.assertIn(
+      "Door: close on the handle", [c.name for c in opening.children]
+    )
+    self.assertIn(
+      "Door: close on the handle", [c.name for c in closing.children]
+    )
+
+  def test_needs_a_door_section(self):
+    config = dataclasses.replace(
+      self.config,
+      cycle=dataclasses.replace(self.config.cycle, with_door=False),
+      door=None,
+    )
+    with self.assertRaisesRegex(ValueError, "no 'door' section"):
+      open_door.build_door_cycle_nodes(self.solution, self.robot, config)
+
+
 class DoorConfigTest(absltest.TestCase):
   def setUp(self):
     super().setUp()

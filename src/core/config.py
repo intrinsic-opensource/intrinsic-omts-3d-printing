@@ -470,6 +470,10 @@ class CycleConfig:
         (e.g. `'home'`) to move to at the end of each cycle, after its last
         stage (`ANY`). `None` ends the cycle where its last stage leaves the
         arm.
+      with_door: Open the printer's door before the cycles and close it
+        after them, in the same tree (the `door` section's opening and
+        closing trees; research/CLUSTER_DOOR_CYCLE.md). Needs a `door`
+        section.
   """
 
   num_cycles: int
@@ -488,8 +492,13 @@ class CycleConfig:
   workpiece_support_objects: tuple[str, ...] = ()
   stop_after: str | None = None
   home_joint_configuration: str | None = None
+  with_door: bool = False
 
   def __post_init__(self) -> None:
+    if not isinstance(self.with_door, bool):
+      raise ValueError(
+        f"cycle.with_door must be true or false, got {self.with_door!r}"
+      )
     if self.stop_after is not None and self.stop_after not in CYCLE_STAGES:
       raise ValueError(
         f"cycle.stop_after must be one of {CYCLE_STAGES}, got "
@@ -1113,6 +1122,11 @@ class AppConfig:
       raise ValueError(
         "vision.infeed_mode 'known_pose' needs the part returned where it was "
         "picked: remove cycle.return_shift."
+      )
+    if self.cycle.with_door and self.door is None:
+      raise ValueError(
+        "cycle.with_door needs a 'door' section: the door's opening and"
+        " closing trees are built from it."
       )
 
   @property

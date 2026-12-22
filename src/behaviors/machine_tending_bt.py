@@ -43,6 +43,7 @@ def build_machine_tending_behavior_tree(
   tree_name: str = "OMTS Machine Tending Master Cycle",
   outfeed_spot: int = 0,
   stop_after: str | None = None,
+  door_nodes: tuple[bt.Node, bt.Node] | None = None,
 ) -> bt.BehaviorTree:
   """Assembles the complete machine tending sequence into an SBL Behavior Tree.
 
@@ -62,9 +63,11 @@ def build_machine_tending_behavior_tree(
   short by `stop_after`) ends with a move there (`ANY`).
   6. Wraps the cycle sequence in `bt.Loop` when `num_cycles > 1` (finite) or
      `num_cycles <= 0` (continuous).
-  7. If the config syncs joints from ICON (the real arm), and if the vision
+  7. With `door_nodes` (`cycle.with_door`), opens the printer's door before
+     the cycles (or the loop) and closes it after them, once each.
+  8. If the config syncs joints from ICON (the real arm), and if the vision
      adapter has a registration (the reBot cell), runs them once, in that
-     order, before the loop and ahead of any arm motion.
+     order, before everything else and ahead of any arm motion.
 
   Args:
       robot: Robot controller adapter.
@@ -87,14 +90,24 @@ def build_machine_tending_behavior_tree(
         grasp at the infeed and release at the machine (or A) without the way
         back. `None` takes `config.cycle.stop_after` (`None` there too runs
         the whole cycle). Not with an `outfeed` section.
+      door_nodes: The door's opening and closing trees
+        (`open_door.build_door_cycle_nodes`), needed when
+        `config.cycle.with_door` is set and refused otherwise.
 
   Raises:
       ValueError: If `stop_after` is not one of `CYCLE_STAGES`, or is set
-        with an `outfeed` section.
+        with an `outfeed` section; or if `door_nodes` does not match
+        `config.cycle.with_door`.
 
   Returns:
       Executable SBL BehaviorTree instance.
   """
+  if (door_nodes is not None) != config.cycle.with_door:
+    raise ValueError(
+      "door_nodes are for a config with cycle.with_door, and such a config"
+      f" needs them (with_door {config.cycle.with_door}, door_nodes"
+      f" {'given' if door_nodes is not None else 'missing'})"
+    )
   if stop_after is None:
     stop_after = config.cycle.stop_after
   if stop_after is not None and stop_after not in CYCLE_STAGES:
@@ -216,6 +229,16 @@ def build_machine_tending_behavior_tree(
     )
   else:
     root_node = cycle_sequence
+
+  if door_nodes is not None:
+    # Once around the cycles: both door trees start and end at the door's
+    # home, where the cycle starts and (with a home) ends. Any failure fails
+    # the tree; one in the cycle leaves the door open.
+    open_door, close_door = door_nodes
+    root_node = bt.Sequence(
+      name="Open door, tend, close door",
+      children=[open_door, root_node, close_door],
+    )
 
   # Once, before the arm moves. The joint sync first, so every plan starts
   # from where the arm is (after an E-stop, a fault recovery or a hand move).

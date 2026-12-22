@@ -883,6 +883,91 @@ class BehaviorsTest(absltest.TestCase):
     )
     self.robot.build_preplan_task.assert_called_once()
 
+  def _build_door_cycle(self, config, door_nodes, num_cycles=None):
+    return build_machine_tending_behavior_tree(
+      robot=self.robot,
+      gripper=self.gripper,
+      machine=None,
+      vision=self.vision,
+      infeed_strategy=KnownPoseInfeedStrategy(),
+      config=config,
+      num_cycles_override=num_cycles,
+      door_nodes=door_nodes,
+    )
+
+  def test_with_door_opens_before_the_cycles_and_closes_after(self):
+    """research/CLUSTER_DOOR_CYCLE.md: one tree, the door opened once before
+    the cycle (or the loop) and closed once after it."""
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    self.assertTrue(config.cycle.with_door)
+    door_nodes = (
+      bt.Sequence(name="Open the printer door", children=[]),
+      bt.Sequence(name="Close the printer door", children=[]),
+    )
+    tree = self._build_door_cycle(config, door_nodes)
+    self.assertEqual(tree.root.name, "Open door, tend, close door")
+    self.assertEqual(
+      [child.name for child in tree.root.children],
+      [
+        "Open the printer door",
+        "Cycle, then park_left",
+        "Close the printer door",
+      ],
+    )
+    cycle = tree.root.children[1]
+    self.assertEqual(
+      [child.name for child in cycle.children],
+      ["Single Machine Tending Cycle", "Move to park_left (End of Cycle)"],
+    )
+    # Pick and release at A only (cycle.stop_after: load).
+    self.assertLen(cycle.children[0].children, 2)
+    # A loop goes between the door trees, not around them.
+    tree = self._build_door_cycle(config, door_nodes, num_cycles=3)
+    self.assertIsInstance(tree.root.children[1], bt.Loop)
+    self.assertEqual(tree.root.children[0].name, "Open the printer door")
+
+  def test_with_door_comes_after_the_sync_and_registration(self):
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    self.robot.build_sync_joints_task.return_value = bt.Sequence(
+      name="0. Sync World Joints from ICON", children=[]
+    )
+    self.vision.build_registration_task.return_value = bt.Sequence(
+      name="0. Register Pose Estimator", children=[]
+    )
+    tree = self._build_door_cycle(
+      config,
+      (
+        bt.Sequence(name="Open the printer door", children=[]),
+        bt.Sequence(name="Close the printer door", children=[]),
+      ),
+    )
+    self.assertEqual(
+      [child.name for child in tree.root.children],
+      [
+        "0. Sync World Joints from ICON",
+        "0. Register Pose Estimator",
+        "Open door, tend, close door",
+      ],
+    )
+
+  def test_door_nodes_must_match_with_door(self):
+    with_door = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    without = dataclasses.replace(
+      with_door,
+      cycle=dataclasses.replace(with_door.cycle, with_door=False),
+    )
+    nodes = (
+      bt.Sequence(name="Open", children=[]),
+      bt.Sequence(name="Close", children=[]),
+    )
+    with self.assertRaisesRegex(ValueError, "door_nodes"):
+      self._build_door_cycle(with_door, None)
+    with self.assertRaisesRegex(ValueError, "door_nodes"):
+      self._build_door_cycle(without, nodes)
+    # Without the key, the tree it built before.
+    tree = self._build_door_cycle(without, None)
+    self.assertEqual(tree.root.name, "Cycle, then park_left")
+
   def test_preplan_needs_no_force_sensing_and_is_off_by_default(self):
     config = load_app_config("configs/rebot/app_config_real_perception.yaml")
     forced = dataclasses.replace(
