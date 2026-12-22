@@ -860,6 +860,29 @@ class BehaviorsTest(absltest.TestCase):
       ],
     )
 
+  def test_sim_known_pose_pick_plans_first_and_can_back_out(self):
+    """The known-pose sim pick: no view or camera, the jaws open, the whole
+    pick planned, then the way in inside the back-out's Fallback."""
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    pick = build_pick_from_infeed_subtree(
+      robot=self.robot,
+      gripper=self.gripper,
+      vision=self.vision,
+      infeed_strategy=KnownPoseInfeedStrategy(),
+      config=config,
+    )
+    names = [child.name for child in pick.children]
+    self.assertNotIn("Move to View Frame (root/view)", names)
+    self.assertEqual(
+      names[-3:],
+      [
+        "Open Gripper",
+        "Plan the Pick (Pre-Grasp, Approach, Lift)",
+        "Pick, or Back Out to the View",
+      ],
+    )
+    self.robot.build_preplan_task.assert_called_once()
+
   def test_preplan_needs_no_force_sensing_and_is_off_by_default(self):
     config = load_app_config("configs/rebot/app_config_real_perception.yaml")
     forced = dataclasses.replace(

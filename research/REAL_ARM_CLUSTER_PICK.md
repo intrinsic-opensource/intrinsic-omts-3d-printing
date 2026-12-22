@@ -362,6 +362,27 @@ there:
   it does when run from the host;
 * whether `bt.Fail` from the back-out shows as the process failing.
 
+### In simulation (2026-12-22)
+
+`configs/rebot/app_config_sim_known_pose.yaml` runs the pick without the pose
+estimator (known-pose), with the pre-plan and the way out, in the real
+cell's layout: `--//models/printer:layout=real_cell
+--//models/printer:bed=mockup --//models/printer:collision=safe_box`, the
+door open, the arm at `park_left`. A cycle passed on a cluster without a GPU:
+picked from the mockup bed, released at `outfeed_0`. On the way there the
+pre-plan refused three setups at `view`, before any motion, each time for a
+real reason:
+
+* the Core One bed, where the part sits inside the bed;
+* a 75° approach, where the open finger goes into the bed;
+* no part↔printer exclusion, where the held part touches the safe box's floor
+  it rested on.
+
+The real config already has the fixes: `bed=mockup`, tilt 55 and
+`enclosure_object_name: printer`. Not run in sim: the joint sync and the hold
+check (real-hardware skills), the estimate timeout (no estimator), and the
+back-out's own path.
+
 ## 5. What stays off the cluster
 
 * The E-stop, power cycles, `inctl icon clear-faults` and `enable`: a

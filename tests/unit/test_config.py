@@ -199,6 +199,29 @@ class ConfigTest(absltest.TestCase):
       real.cycle,
     )
 
+  def test_rebot_sim_known_pose_config(self):
+    """The sim cell's pick without the pose estimator, in the real cell's
+    layout (mockup bed, safe box), with the real arm's grasp."""
+    sim = load_app_config("configs/rebot/app_config.yaml")
+    real = load_app_config("configs/rebot/app_config_real.yaml")
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    self.assertEqual(config.vision.infeed_mode, "known_pose")
+    self.assertIsNone(config.vision.registration)
+    self.assertIsNone(config.cycle.return_shift)
+    self.assertEqual(config.vision.min_safe_z, real.vision.min_safe_z)
+    self.assertEqual(
+      config.grasp.approach_tilt_degrees, real.grasp.approach_tilt_degrees
+    )
+    self.assertEqual(
+      config.robot.enclosure_object_name, real.robot.enclosure_object_name
+    )
+    self.assertTrue(config.grasp.preplan)
+    self.assertTrue(config.grasp.back_out_on_failure)
+    # The rest is the sim cell's: its pinch gripper, no sync, the outfeed.
+    self.assertEqual(config.gripper, sim.gripper)
+    self.assertIsNone(config.robot.sync_joints)
+    self.assertEqual(config.outfeed, sim.outfeed)
+
   def test_sync_joints(self):
     self.assertIsNone(
       load_app_config("configs/rebot/app_config_real.yaml").robot.sync_joints

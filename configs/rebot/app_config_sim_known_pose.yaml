@@ -1,0 +1,39 @@
+# omts_app config for the reBot sim cell without the pose estimator: the
+# part's pose is read from the belief world (`vision.infeed_mode:
+# known_pose`), as on the real arm before its camera was mounted. For a
+# cluster with no GPU, where the estimator cannot start. Everything else is
+# the sim cell's (`base:`); the pick plans itself before it leaves `view`, and
+# backs out to `view` if it fails partway (research/REAL_ARM_CLUSTER_PICK.md,
+# steps 2 and 4). For the real cell's layout: deploy with
+# --//models/printer:layout=real_cell --//models/printer:bed=mockup
+# --//models/printer:collision=safe_box, then apply printer_real_cell,
+# real_arm/named_configurations and printer_door_open with --reset_sim, and
+# start the arm at the real home (park_left). A cycle passed that way on
+# 2026-12-22: picked from the mockup bed, released at outfeed_0.
+base: "app_config.yaml"
+
+robot:
+  # As app_config_real.yaml: the part rests on the safe box's floor, so once
+  # attached it touches the printer's base; exclude part<->printer (and
+  # gripper<->printer while placing).
+  enclosure_object_name: "printer"
+
+vision:
+  infeed_mode: "known_pose"
+  # The mockup bed's top is at 0.100 m and the part's centre at 0.115;
+  # app_config_real.yaml's floor.
+  min_safe_z: 0.09
+  # Nothing to register without the estimator.
+  registration: null
+
+grasp:
+  # As on the real arm: at 75 deg every grasp solution puts the gripper into
+  # the safe box's floor under the mockup bed.
+  approach_tilt_degrees: 55.0
+  preplan: true
+  back_out_on_failure: true
+
+cycle:
+  # known_pose reads the part's pose once, when the tree is built, and refuses
+  # a shifted return.
+  return_shift: null
