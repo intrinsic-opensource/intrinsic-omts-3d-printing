@@ -12,18 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""What the ICON jaw skills share: the fingers' geometry, ICON's part, and
-the belief-world record of the fingers at ICON's setpoint.
-
-The requirement behind it: ICON tracks a part from its own last setpoint, and
-`ai.intrinsic.move_gripper_joints` starts its trajectory from the belief
-world's finger joints without asking ICON. When the two differ, ICON closes the
-gap in one cycle, which breaks the jaws' velocity limit; ICON refuses the
-setpoint, its safety action fails on the same check, and ICON faults. The
-reBot's claw parks short of its setpoint after almost every move (a soft
-position loop against the linkage's friction, up to about 0.8 mm), so the
-belief fingers must hold ICON's setpoint, never the sensed width, before every
-move_gripper_joints.
+"""What the ICON jaw skills share: the fingers' geometry, ICON's part and
+its setpoint (skills/gripper/move_icon_jaws.py says why every jaw move starts
+from ICON's setpoint).
 """
 
 from collections.abc import Sequence
@@ -45,23 +36,6 @@ def finger_goal(width_m: float, num_joints: int) -> list[float]:
 def width_of(positions: Sequence[float]) -> float:
   """The width between the fingers for their joint positions."""
   return -sum(positions)
-
-
-def fit_to_object(
-  values: Sequence[float], num_joints: int, invalid_code: int
-) -> list[float]:
-  """ICON's finger values for a world object with `num_joints` joints: a
-  one-joint part on a two-finger object is repeated; any other mismatch is
-  an error (`invalid_code`)."""
-  out = [float(v) for v in values]
-  if len(out) == num_joints:
-    return out
-  if len(out) == 1:
-    return out * num_joints
-  raise skill_interface.SkillError(
-    invalid_code,
-    f"ICON reports {len(out)} finger joints, the world object has {num_joints}",
-  )
 
 
 def part_joint_count(client: Any, part: str, invalid_code: int) -> int:
@@ -88,19 +62,6 @@ def read_fingers(client: Any, part: str) -> tuple[list[float], list[float]]:
   setpoint = [js.position_commanded_last_cycle for js in states]
   sensed = [js.position_sensed for js in states]
   return setpoint, sensed
-
-
-def record_setpoint(
-  world: Any,
-  gripper: Any,
-  setpoint: Sequence[float],
-  invalid_code: int,
-) -> list[float]:
-  """Writes ICON's setpoint to the belief world's finger joints; returns the
-  values written."""
-  values = fit_to_object(setpoint, len(gripper.joint_positions), invalid_code)
-  world.update_joint_positions(gripper, values)
-  return values
 
 
 def joints_update(name: str, positions: Sequence[float]):

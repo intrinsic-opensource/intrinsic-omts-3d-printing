@@ -12,21 +12,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Skill: open jaws that are a part of an ICON module, from ICON's setpoint.
+"""Skill: move jaws that are a part of an ICON module, from ICON's setpoint.
 
-`ai.intrinsic.move_gripper_joints` plans its trajectory from the belief world's
-finger positions, but ICON tracks it from its own last setpoint. After a close
-onto a part the two differ (the setpoint sits inside the width the fingers
-stopped at), so the first step of the next open is faster than the planner
-meant, and on the reBot's jaws it breaks their velocity limit: ICON refuses the
-setpoint ("Queried setpoint violated the velocity joint limits"), runs its
-safety action and faults. This skill instead runs ICON's
-`intrinsic.point_to_point_move`, which starts from that setpoint, checks the
-sensed width, and then sets the belief world's finger joints to ICON's
-setpoint, so the next move_gripper_joints starts where ICON is
-(skills/gripper/icon_jaws.py). Not to the sensed width: the claw parks up to
-about 0.8 mm short of its setpoint, and a close planned from there faulted ICON
-the same way (research/REAL_ARM_DOOR_CLOSE.md, C6).
+ICON tracks a part from its own last setpoint and refuses a trajectory that
+starts elsewhere: it closes the gap at the jaws' full system speed, overshoots
+their velocity limit ("Queried setpoint violated the velocity joint limits"),
+its safety action fails on the same check, and ICON faults.
+`ai.intrinsic.move_gripper_joints` starts its trajectory from the belief
+world's finger joints, which ICON keeps at the sensed width, and the reBot's
+claw almost never sits at its setpoint: holding a part the setpoint is 5-6 mm
+inside it (the 40 mm cube, 2026-12-22), and after a move the soft position loop
+parks the claw up to about 0.6 mm off it against the linkage's friction. Both
+faulted ICON (research/REAL_ARM_DOOR_CLOSE.md, C6).
+
+So every jaw move goes through this skill instead: ICON's
+`intrinsic.point_to_point_move`, which starts from that setpoint, then a check
+of the sensed width (skipped with `may_stop_short`, for a close onto a part,
+whose fingers stop on it and press with the module's grip). It writes nothing
+to the belief world: ICON keeps the finger joints in step (a write is
+overwritten within 0.2 s).
 """
 
 import time
@@ -37,7 +41,7 @@ from intrinsic.icon.python import icon_api
 from intrinsic.skills.python import skill_interface
 
 from skills.gripper import icon_jaws
-from skills.gripper import open_icon_jaws_pb2 as pb
+from skills.gripper import move_icon_jaws_pb2 as pb
 
 INVALID_INPUT = 2301
 NOT_REACHED = 2302
@@ -52,16 +56,11 @@ finger_goal = icon_jaws.finger_goal
 sensed_width = icon_jaws.width_of
 
 
-def fit_to_object(values, num_joints: int) -> list[float]:
-  """ICON's finger values for a world object with `num_joints` joints."""
-  return icon_jaws.fit_to_object(values, num_joints, INVALID_INPUT)
-
-
 def _optional(params, field, default):
   return getattr(params, field) if params.HasField(field) else default
 
 
-def _check(params: pb.OpenIconJawsParams) -> None:
+def _check(params: pb.MoveIconJawsParams) -> None:
   missing = [
     name
     for name in ("gripper_part", "gripper_object")
@@ -73,9 +72,9 @@ def _check(params: pb.OpenIconJawsParams) -> None:
     raise skill_interface.SkillError(
       INVALID_INPUT, f"Missing parameter(s): {', '.join(missing)}"
     )
-  if params.width_m <= 0.0:
+  if params.width_m < 0.0:
     raise skill_interface.SkillError(
-      INVALID_INPUT, f"width_m must be positive, got {params.width_m}"
+      INVALID_INPUT, f"width_m must not be negative, got {params.width_m}"
     )
   if _optional(params, "tolerance_m", _DEFAULT_TOLERANCE_M) <= 0.0:
     raise skill_interface.SkillError(
@@ -87,14 +86,13 @@ def _check(params: pb.OpenIconJawsParams) -> None:
     )
 
 
-class OpenIconJaws(skill_interface.Skill):
-  """Opens ICON jaws to a width and records ICON's setpoint as the belief
-  fingers."""
+class MoveIconJaws(skill_interface.Skill):
+  """Moves ICON jaws to a width from ICON's setpoint and checks the result."""
 
   def get_footprint(self, request, context):
     return icon_jaws.gripper_footprint(request.params.gripper_object)
 
-  def preview(self, request, context) -> pb.OpenIconJawsResult:
+  def preview(self, request, context) -> pb.MoveIconJawsResult:
     """The goal width, with the finger joints recorded at it, not set."""
     params = request.params
     _check(params)
@@ -105,19 +103,19 @@ class OpenIconJaws(skill_interface.Skill):
       elapsed=0.0,
       duration=0.0,
     )
-    return pb.OpenIconJawsResult(sensed_width_m=params.width_m)
+    return pb.MoveIconJawsResult(
+      sensed_width_m=params.width_m, setpoint_width_m=params.width_m
+    )
 
   def execute(
     self,
-    request: skill_interface.ExecuteRequest[pb.OpenIconJawsParams],
+    request: skill_interface.ExecuteRequest[pb.MoveIconJawsParams],
     context: skill_interface.ExecuteContext,
-  ) -> pb.OpenIconJawsResult:
+  ) -> pb.MoveIconJawsResult:
+    del context  # ICON keeps the belief fingers in step
     params = request.params
     _check(params)
     part = params.gripper_part
-    world = context.object_world
-    gripper = world.get_kinematic_object(params.gripper_object)
-
     client = resolved_dependency_utils.connect_to_icon_resolved_dependency(
       params.icon
     ).client
@@ -135,16 +133,20 @@ class OpenIconJaws(skill_interface.Skill):
       time.sleep(_SETTLE_S)
 
     setpoint, sensed = icon_jaws.read_fingers(client, part)
-    # The world takes ICON's setpoint whether or not the jaws got there: the
-    # next move_gripper_joints starts from it (icon_jaws.py).
-    icon_jaws.record_setpoint(world, gripper, setpoint, INVALID_INPUT)
     width = sensed_width(sensed)
+    if not done:
+      raise skill_interface.SkillError(
+        NOT_REACHED,
+        f"The jaws' move did not finish in time (at {width * 1000:.1f} mm, "
+        f"for {params.width_m * 1000:.1f} mm)",
+      )
     tolerance = _optional(params, "tolerance_m", _DEFAULT_TOLERANCE_M)
-    if not done or abs(width - params.width_m) > tolerance:
+    if not params.may_stop_short and abs(width - params.width_m) > tolerance:
       raise skill_interface.SkillError(
         NOT_REACHED,
         f"The jaws are {width * 1000:.1f} mm apart, not "
-        f"{params.width_m * 1000:.1f} mm"
-        + ("" if done else " (the move did not finish in time)"),
+        f"{params.width_m * 1000:.1f} mm",
       )
-    return pb.OpenIconJawsResult(sensed_width_m=width)
+    return pb.MoveIconJawsResult(
+      sensed_width_m=width, setpoint_width_m=sensed_width(setpoint)
+    )

@@ -188,12 +188,53 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
       jaws (free by hand? a power cycle cleared a dragging jaw motor before)
       before the next run.
     * Logs: `~/omts-tools/door_sim/c6_173809_*`, `c6_174249_*`.
-  * **Start every jaw close from ICON's setpoint: implemented 2026-12-22,
-    not yet run on the arm.** `open_icon_jaws` records ICON's setpoint as the
-    belief fingers; the new `ai.omts.sync_icon_jaws` (moves nothing) records
-    it before every `move_gripper_joints` (`IconJawsGripper`), which also
-    covers a close after a deploy, a hand or a recovery
-    (`skills/gripper/icon_jaws.py`). The plan as written the day before:
+  * **2026-12-22: every jaw move through `point_to_point_move`
+    (`ai.omts.move_icon_jaws`).**
+    * *The setpoint record did not work* (commit effba3f, tried on the arm
+      the same morning): on the real deployment ICON keeps the belief
+      fingers at the sensed width. A direct write of -0.025 per finger read
+      back -0.025 at once and -0.02477 (the sensed value) 0.2 s later, and
+      `sync_icon_jaws` ran without changing them. So
+      `ai.intrinsic.move_gripper_joints` always starts at the sensed width,
+      as strang_prototype_icon's notes say (`research/cube_pick_place/
+      HANDOFF.md`, 2026-12-10), and nothing on the belief side can close the
+      gap. Its source (`move_gripper_joints.cc`) plans from
+      `gripper_object.JointPositions()`. ICON does not jump the gap in one
+      cycle: it catches up at the jaws' full system speed and overshoots it
+      by about 1.5 % (9.05 against 8.94 mm/s), so any gap the tracker must
+      chase faults; 0.03 mm (after an unloaded jaw cycle) did not.
+    * *Measured with the 40 mm cube* (owner holding it between the pads,
+      all moves through point_to_point_move, 3 cycles, ICON enabled
+      throughout; widths in ICON's map; gap = setpoint - sensed):
+      before, after a free open to 50 that morning: 50.00 / 49.53, +0.47 mm
+      (short, the motor pushing at load -11.5, not moving); gripping (close
+      to 36): 36.00 / 41.18-41.93, -5.2 to -5.9 mm (the setpoint inside the
+      cube, load 25-28, the grip); opened from the cube to 50: 50.05-50.07,
+      -0.05 to -0.07 mm (just past). Where the claw parks after a move
+      varies, so any move_gripper_joints after any jaw move risks the fault.
+      Log: `~/omts-tools/door_sim/cubegrip_101420_icon.csv` (50 Hz,
+      `~/omts-tools/door_sim/icon_log.py`: setpoint, sensed position,
+      velocity and torque per joint and finger, and `jaw_gap_mm`).
+    * *The fix:* `ai.omts.move_icon_jaws` (`skills/gripper/move_icon_jaws.py`,
+      `open_icon_jaws` renamed): ICON's point_to_point_move, which starts
+      from ICON's setpoint, for every jaw move; `may_stop_short` skips the
+      width check for a close onto a part. It writes nothing to the belief
+      world. `IconJawsGripper` opens and closes through it;
+      move_gripper_joints and `sync_icon_jaws` are gone from the real build.
+      Lost: move_gripper_joints' collision check of the fingers' goal, which
+      excluded the held part or handle anyway.
+    * *The friction behind the parking* (the owner's hand check, arm off:
+      an even, moderate effort over the whole range, much less than the
+      stiffness felt on 2026-12-21 with the solution stopped): the library's
+      claw loop is a spring, kp 8 N·m/rad, capped at the grip 0.45 N·m,
+      against a static breakaway of 0.3-0.4 N·m (`b601_cube.cfg`), so the
+      claw parks wherever the spring's push drops under it, up to about
+      0.04 rad (0.8 mm of width) off its setpoint. The stiffness of
+      2026-12-21 (stronger, gone after a power cycle, the 41.9 mm stall at
+      the grip in free air that evening) is a different, unexplained state,
+      both times after a stall at the cap; if it comes back, `chain_cli
+      monitor` with the solution stopped, before the power cycle.
+    * The plan as written the day before (superseded):
     * *The fault:* `ai.intrinsic.move_gripper_joints` plans from the belief
       fingers, ICON tracks from its own last setpoint. `open_icon_jaws`
       (`skills/gripper/open_icon_jaws.py`, `execute`) writes the belief

@@ -150,9 +150,7 @@ class GripperFactoryTest(absltest.TestCase):
     solution = mock.MagicMock()
     real = load_app_config("configs/rebot/app_config_real.yaml").gripper
     sim = load_app_config("configs/rebot/app_config.yaml").gripper
-    jaws = build_gripper(solution, real, excluded_objects=("part",))
-    self.assertIsInstance(jaws, IconJawsGripper)
-    self.assertEqual(jaws._excluded_objects, ("part",))
+    self.assertIsInstance(build_gripper(solution, real), IconJawsGripper)
     self.assertIsInstance(build_gripper(solution, sim), PinchGripper)
     robotiq = load_app_config("configs/omts/app_config.yaml").gripper
     self.assertIsInstance(build_gripper(solution, robotiq), RobotiqGripper)
@@ -458,19 +456,11 @@ class HardwareAdaptersTest(absltest.TestCase):
 
   def test_icon_jaws_gripper(self):
     mock_solution = mock.MagicMock()
-    skill_mock = mock.MagicMock()
-    skill_mock.return_value = bt.PythonScript(function_body="pass")
-    mock_solution.skills.ai.intrinsic.move_gripper_joints = skill_mock
-    open_mock = mock.MagicMock()
-    open_mock.return_value = bt.PythonScript(function_body="pass")
-    mock_solution.skills.ai.omts.open_icon_jaws = open_mock
-    sync_mock = mock.MagicMock()
-    sync_mock.return_value = bt.PythonScript(function_body="pass")
-    mock_solution.skills.ai.omts.sync_icon_jaws = sync_mock
+    move_mock = mock.MagicMock()
+    move_mock.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.omts.move_icon_jaws = move_mock
     icon_resource = mock.sentinel.icon_resource
     mock_solution.resources = {"icon": icon_resource}
-    jaws_object = mock.sentinel.jaws_object
-    mock_solution.world.get_object.return_value = jaws_object
 
     gripper = IconJawsGripper(
       solution=mock_solution, config=self._icon_jaws_config()
@@ -479,65 +469,28 @@ class HardwareAdaptersTest(absltest.TestCase):
     open_task = gripper.build_open_task()
     self.assertIsInstance(open_task, bt.Task)
     self.assertEqual(open_task.name, "Open Jaws to 70 mm")
-    # Open moves from ICON's setpoint, not through the planner.
-    skill_mock.assert_not_called()
-    open_mock.assert_called_once_with(
+    move_mock.assert_called_once_with(
       icon=icon_resource,
       gripper_part="gripper",
       gripper_object="gripper",
       width_m=0.070,
+      may_stop_short=False,
     )
 
+    # The close too goes from ICON's setpoint (never move_gripper_joints,
+    # which starts from the sensed width), and may stop on the part.
+    move_mock.reset_mock()
     close_task = gripper.build_close_task(name="Grasp")
-    # ICON tracks from its setpoint, move_gripper_joints starts from the
-    # belief: the belief fingers to ICON's setpoint first, then the close.
-    self.assertIsInstance(close_task, bt.Sequence)
+    self.assertIsInstance(close_task, bt.Task)
     self.assertEqual(close_task.name, "Grasp")
-    sync, close = close_task.children
-    self.assertEqual(sync.name, "Grasp: belief jaws at ICON's setpoint")
-    self.assertEqual(close.name, "Grasp")
-    sync_mock.assert_called_once_with(
-      icon=icon_resource, gripper_part="gripper", gripper_object="gripper"
+    move_mock.assert_called_once_with(
+      icon=icon_resource,
+      gripper_part="gripper",
+      gripper_object="gripper",
+      width_m=0.036,
+      may_stop_short=True,
     )
-    mock_solution.world.get_object.assert_called_with("gripper")
-    kwargs = skill_mock.call_args.kwargs
-    self.assertIs(kwargs["gripper_resource"], icon_resource)
-    self.assertIs(kwargs["gripper"], jaws_object)
-    self.assertEqual(kwargs["gripper_part"], "gripper")
-    # Each finger at -width / 2, zero where they touch.
-    self.assertSequenceAlmostEqual(
-      skill_mock.call_args.kwargs["goal_position"].value, [-0.018, -0.018]
-    )
-    # No objects to exclude: the skill checks every collision.
-    self.assertNotIn("collision_settings", skill_mock.call_args.kwargs)
-
-  def test_icon_jaws_gripper_excludes_the_part(self):
-    mock_solution = mock.MagicMock()
-    mock_solution.world.list_object_names.return_value = [
-      "gripper",
-      "rebot_printed_part",
-    ]
-    skill_mock = mock_solution.skills.ai.intrinsic.move_gripper_joints
-    skill_mock.return_value = bt.PythonScript(function_body="pass")
-    sync_mock = mock_solution.skills.ai.omts.sync_icon_jaws
-    sync_mock.return_value = bt.PythonScript(function_body="pass")
-    gripper = IconJawsGripper(
-      solution=mock_solution,
-      config=self._icon_jaws_config(),
-      excluded_objects=("rebot_printed_part", "not_in_the_world"),
-    )
-
-    gripper.build_close_task()
-
-    settings = skill_mock.call_args.kwargs["collision_settings"]
-    self.assertFalse(settings.disable_collision_checking)
-    self.assertLen(settings.collision_rules, 1)
-    rule = settings.collision_rules[0]
-    self.assertTrue(rule.collision_action.is_excluded)
-    self.assertEqual(rule.left[0].object.by_name.object_name, "gripper")
-    self.assertEqual(
-      rule.right[0].object.by_name.object_name, "rebot_printed_part"
-    )
+    mock_solution.skills.ai.intrinsic.move_gripper_joints.assert_not_called()
 
   def test_icon_jaws_gripper_config_checks(self):
     with self.assertRaisesRegex(KeyError, "close_width_m"):

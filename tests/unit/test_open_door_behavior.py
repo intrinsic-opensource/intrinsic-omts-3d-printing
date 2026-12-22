@@ -914,7 +914,6 @@ class DoorGripperTest(absltest.TestCase):
     self.assertIsInstance(gripper, IconJawsGripper)
     self.assertEqual(gripper._close_width, 0.010)
     self.assertEqual(gripper._open_width, 0.050)
-    self.assertEqual(gripper._excluded_objects, ("printer/crank_handle",))
 
   def test_without_door_widths_the_gripper_keeps_its_own(self):
     door_cfg = dataclasses.replace(self.config.door, open_width_m=None)

@@ -247,8 +247,7 @@ def build_door_gripper(
       widths["open_width_m"] = open_width
   if widths:
     gripper_cfg = dataclasses.replace(gripper_cfg, **widths)
-  handle = f"{door_cfg.printer_object_name}/{door_cfg.handle_entity_name}"
-  gripper = build_gripper(solution, gripper_cfg, excluded_objects=(handle,))
+  gripper = build_gripper(solution, gripper_cfg)
   if open_width is not None and gripper_cfg.type == "pinch":
     return BeliefOpenWidthGripper(
       solution,

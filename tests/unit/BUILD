@@ -561,24 +561,11 @@ py_test(
 )
 
 py_test(
-    name = "test_sync_icon_jaws",
-    srcs = ["test_sync_icon_jaws.py"],
+    name = "test_move_icon_jaws",
+    srcs = ["test_move_icon_jaws.py"],
     deps = [
-        "//skills/gripper:icon_jaws",
-        "//skills/gripper:sync_icon_jaws",
-        "//skills/gripper:sync_icon_jaws_py_pb2",
-        "@com_google_absl_py//absl/testing:absltest",
-        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
-        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
-    ],
-)
-
-py_test(
-    name = "test_open_icon_jaws",
-    srcs = ["test_open_icon_jaws.py"],
-    deps = [
-        "//skills/gripper:open_icon_jaws",
-        "//skills/gripper:open_icon_jaws_py_pb2",
+        "//skills/gripper:move_icon_jaws",
+        "//skills/gripper:move_icon_jaws_py_pb2",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",

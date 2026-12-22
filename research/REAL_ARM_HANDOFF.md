@@ -647,11 +647,12 @@ door shut fully by the magnet from 20 deg, the handle stayed on, 57 s; C3
 and C4 skipped). C6 as a sequence passes (open, pick, close in 3 min 36 s,
 with a jaw cycle before each tree: without it ICON faulted on the jaws'
 velocity limit at the opening's grasp; REAL_ARM_DOOR_CLOSE.md C6); with the
-cycle only at the start it faulted again at the pick's first jaw move. Next
-(REAL_ARM_DOOR_CLOSE.md C6): the belief fingers at ICON's setpoint before
-every close (`open_icon_jaws` and the new `sync_icon_jaws`, implemented
-2026-12-22) tried on the arm with C6 without the cycles; then open, pick and
-close as one tree.
+cycle only at the start it faulted again at the pick's first jaw move. Since
+2026-12-22 every jaw move goes through ICON's point_to_point_move
+(`ai.omts.move_icon_jaws`; ICON keeps the belief fingers at the sensed width,
+so `move_gripper_joints` cannot be made to start at ICON's setpoint;
+REAL_ARM_DOOR_CLOSE.md C6). Next: C6 without the jaw cycles on the arm, then
+open, pick and close as one tree.
 
 ### Later, not planned now
 
