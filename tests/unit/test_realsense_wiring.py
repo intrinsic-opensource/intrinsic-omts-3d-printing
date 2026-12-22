@@ -21,6 +21,7 @@ them, so it must follow the SDF, and the asset ids in the manifests, the BUILD
 files and the root BUILD must agree.
 """
 
+import math
 import pathlib
 import re
 import xml.etree.ElementTree as ET
@@ -212,6 +213,69 @@ class RealsenseAssetIdsTest(absltest.TestCase):
       for n in ("realsense_perception_camera", "orbbec_perception_camera")
     }
     self.assertEqual(names, {1})
+
+
+class WristCameraTest(absltest.TestCase):
+  """//:rebot_solution with --//:camera=realsense: the D415 on the wrist."""
+
+  _ON = frozenset({":camera_realsense"})
+  _SKILLS = (
+    "//skills/perception:locate_door_handle_skill",
+    "//skills/perception:locate_known_part_skill",
+  )
+
+  def test_the_flag_swaps_the_orbbec_for_the_wrist_camera(self):
+    on = root_build.solution_instance_names("rebot_solution", self._ON)
+    off = root_build.solution_instance_names("rebot_solution")
+    self.assertContainsSubset({"wrist_camera", "wrist_camera_mount"}, on)
+    self.assertNotIn("orbbec_camera", on)
+    self.assertIn("orbbec_camera", off)
+    self.assertNoCommonElements({"wrist_camera", "wrist_camera_mount"}, off)
+
+  def test_the_depth_skills_come_only_with_the_wrist_camera(self):
+    on = root_build.solution_list("rebot_solution", "assets", self._ON)
+    off = root_build.solution_list("rebot_solution", "assets")
+    for skill in self._SKILLS:
+      self.assertIn(skill, on)
+      self.assertNotIn(skill, off)
+
+  def test_the_wrist_camera_instance_is_the_d415(self):
+    camera = root_build.block("intrinsic_asset_instance", "wrist_camera")
+    device = _manifest_id(
+      _D415 / "realsense_d415_hardware_device_manifest.textproto"
+    )
+    self.assertIn(f'asset = "{device}"', camera)
+    self.assertIn('instance_name = "wrist_camera"', camera)
+
+  def test_the_mount_pose_tilts_the_optical_axis_30_7_deg(self):
+    # flange frame: x up on the camera's side, z the tool axis. The colour
+    # optical axis leans 30.7 deg from z toward -x; camera x is flange +y.
+    text = (_REBOT / "wrist_camera_d415.updates.pbtxt").read_text(
+      encoding="utf-8"
+    )
+    block = text[text.index('object_name: "wrist_camera" } }') :]
+    pos = re.search(
+      r"position \{ x: (\S+) y: (\S+) z: (\S+) \}", block
+    ).groups()
+    x, y, z, w = map(
+      float,
+      re.search(
+        r"orientation \{ x: (\S+) y: (\S+) z: (\S+) w: (\S+) \}", block
+      ).groups(),
+    )
+    self.assertAlmostEqual(x * x + y * y + z * z + w * w, 1.0, places=5)
+    axis_z = (2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
+    axis_x = (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y))
+    tilt = math.radians(30.7)
+    for got, want in zip(
+      axis_z, (-math.sin(tilt), 0.0, math.cos(tilt)), strict=True
+    ):
+      self.assertAlmostEqual(got, want, places=4)
+    for got, want in zip(axis_x, (0.0, 1.0, 0.0), strict=True):
+      self.assertAlmostEqual(got, want, places=4)
+    self.assertEqual(
+      tuple(map(float, pos)), (0.1027, -0.0322, 0.038), "geometry study"
+    )
 
 
 class DriverFlagTest(absltest.TestCase):

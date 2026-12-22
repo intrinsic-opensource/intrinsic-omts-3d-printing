@@ -100,6 +100,14 @@ class PrusaLinkServicer(rpc.PrusaLinkServiceServicer):
   def ListModels(self, request, context):
     return self._invoke(context, lambda: _need_watcher(self.watcher).list())
 
+  def LowerBed(self, request, context):
+    return self._invoke(
+      context,
+      lambda: self.printer.lower_bed(
+        request.target_z_mm if request.HasField("target_z_mm") else None
+      ),
+    )
+
   def CommandJob(self, request, context):
     def command():
       self.printer.command_job(request, self.commands_enabled)
@@ -159,6 +167,7 @@ def make_http_server(
               "status": "ok",
               "job_commands_enabled": enabled,
               "job_pull_enabled": watcher is not None,
+              "unload_bed_z_mm": printer.unload_bed_z_mm,
               **(info() if callable(info) else info or {}),
             },
           )
@@ -206,6 +215,10 @@ def make_http_server(
             printer.get_status() if path == "/v1/status" else printer.get_job()
           )
           self.send_proto(result)
+          return
+        if self.command == "POST" and path == "/v1/bed/lower":
+          # The configured height only: no body, nothing else to check.
+          self.send_proto(printer.lower_bed())
           return
         match = re.fullmatch(
           r"/v1/jobs/([0-9]+)/(pause|resume|stop|continue)", path

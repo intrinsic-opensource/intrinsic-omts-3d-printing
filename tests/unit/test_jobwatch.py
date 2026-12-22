@@ -78,6 +78,17 @@ class _Base(absltest.TestCase):
 
 
 class WatcherTest(_Base):
+  def test_the_bed_move_job_is_not_a_print(self):
+    self.send("part.gcode", b"G1 Z0.2\nG1 X1 E1\n")
+    self.watcher.poll_once()
+    self.send(client.BED_MOVE_FILE, client.bed_move_gcode(230))
+    self.watcher.poll_once()
+    self.assertEqual([r.job_id for r in self.watcher._records], [1])
+    self.assertEqual(self.watcher.status().job_id, 1)
+    # The memory keeps the print, not the move.
+    self.sim.update({"state": "FINISHED"})
+    self.assertEqual(self.printer.get_status().job_id, 1)
+
   def test_nothing_to_do_without_a_job(self):
     self.watcher.poll_once()
     self.assertEqual(self.watcher.status().state, pb.NO_JOB)

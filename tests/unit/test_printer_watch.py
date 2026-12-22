@@ -67,6 +67,7 @@ def _fake_solution() -> mock.MagicMock:
   solution.resources.__getitem__.side_effect = lambda name: f"resource:{name}"
   ids = {
     "ai.omts.read_printer_status": solution.skills.ai.omts.read_printer_status,
+    "ai.omts.lower_printer_bed": solution.skills.ai.omts.lower_printer_bed,
     "ai.omts.detect_aruco_markers": (
       solution.skills.ai.omts.detect_aruco_markers
     ),
@@ -216,12 +217,51 @@ class WatchTreeTest(absltest.TestCase):
       for b in branches
       if getattr(b, "if").HasField("blackboard")
     ]
-    lab = next(c for c in conditions if "handled_job_printer_lab" in c)
+    lab = next(
+      c
+      for c in conditions
+      if "handled_job_printer_lab" in c and "ready_for_unload" in c
+    )
     self.assertEqual(
       lab,
       "read_printer_status_1.connected && read_printer_status_1.ready_for_unload"
       " && read_printer_status_1.printer_status.job_id"
       " != handled_job_printer_lab",
+    )
+
+  def test_a_finished_print_gets_its_bed_lowered_first_hot_or_not(self):
+    solution, root = self.build(printers=(_A,))
+    calls = [
+      {k: str(v) if k == "expected_job_id" else v for k, v in c.items()}
+      for c in solution.calls["ai.omts.lower_printer_bed"]
+    ]
+    self.assertEqual(
+      calls,
+      [
+        {
+          "printer": "resource:printer_lab",
+          "expected_job_id": "read_printer_status_1.printer_status.job_id",
+          "_with_recommended_config": False,
+        }
+      ],
+    )
+    proto = bt.BehaviorTree(name="watch", root=root).proto
+    branches = [n.branch for n in _walk(proto.root) if n.HasField("branch")]
+    conditions = [getattr(b, "if").blackboard.cel_expression for b in branches]
+    s = "read_printer_status_1"
+    self.assertIn(
+      f"{s}.connected && {s}.printer_status.print_finished"
+      f" && has({s}.printer_status.job_id)"
+      f" && {s}.printer_status.unload_bed_z_mm > 0.0"
+      f" && !{s}.printer_status.bed_at_unload_height"
+      f" && {s}.printer_status.job_id != handled_job_printer_lab",
+      conditions,
+    )
+    names = [n.name for n in _walk(proto.root)]
+    # The bed comes before the unload decision, in the same pass.
+    self.assertLess(
+      names.index("lab: bed to lower?"),
+      names.index("lab: ready and not yet handled?"),
     )
 
   def test_a_finished_unload_and_a_failed_one_both_remember_the_job(self):
@@ -234,7 +274,7 @@ class WatchTreeTest(absltest.TestCase):
       and n.data.create_or_update.blackboard_key == "handled_job_printer_lab"
       and n.data.create_or_update.cel_expression != "-1"
     ]
-    self.assertLen(updates, 2)
+    self.assertLen(updates, 3)  # unloaded, unload failed, bed move failed
     for u in updates:
       self.assertEqual(
         u.cel_expression, "read_printer_status_1.printer_status.job_id"

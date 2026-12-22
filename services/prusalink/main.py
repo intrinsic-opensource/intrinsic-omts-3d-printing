@@ -60,6 +60,11 @@ def connect(
   password = config.password or os.environ.get(config.password_env, "")
   timeout = config.timeout_seconds or 5.0
   unload_bed_max_c = config.unload_bed_max_c or client.DEFAULT_UNLOAD_BED_MAX_C
+  bed = {
+    "unload_bed_z_mm": config.unload_bed_z_mm or None,
+    "bed_move_timeout": config.bed_move_timeout_seconds
+    or client.DEFAULT_BED_MOVE_TIMEOUT_S,
+  }
   if config.printer_url:
     if not config.username or not password:
       raise ValueError(
@@ -78,6 +83,7 @@ def connect(
         password,
         timeout,
         unload_bed_max_c=unload_bed_max_c,
+        **bed,
       ),
       {"route": "configured", "printer_url": config.printer_url},
     )
@@ -93,6 +99,7 @@ def connect(
     timeout,
     locator=locator,
     unload_bed_max_c=unload_bed_max_c,
+    **bed,
   )
   return printer, {"route": "mock", "printer_url": None}
 
@@ -118,6 +125,7 @@ def run(args: argparse.Namespace) -> None:
       poll_interval_seconds=args.poll_interval,
       max_download_bytes=int(args.max_download_mb * 1024 * 1024),
       unload_bed_max_c=args.unload_bed_max_c,
+      unload_bed_z_mm=args.unload_bed_z_mm,
     )
     grpc_port, http_port, prefix, host = (
       args.grpc_port,
@@ -150,6 +158,22 @@ def run(args: argparse.Namespace) -> None:
       logging.info("Pulling each new job's G-code into %s", watcher.root)
     else:
       logging.info("Job pull disabled: telemetry only")
+      # Still watch the job, so a print is known once a real printer stops
+      # listing it at FINISHED (PrusaLinkClient's job memory).
+      interval = config.poll_interval_seconds or 2.0
+
+      def remember_jobs() -> None:
+        while not stop.wait(interval):
+          try:
+            printer.get_job()
+          except client.ServiceError:
+            pass
+          except Exception:  # The thread must outlive any bad answer.
+            logging.exception("Job memory poll failed")
+
+      threading.Thread(
+        target=remember_jobs, name="job-memory", daemon=True
+      ).start()
 
     def info() -> dict:
       url = printer.url if printer.locator is None else printer.locator.found
@@ -234,6 +258,13 @@ def main() -> None:
     default=client.DEFAULT_UNLOAD_BED_MAX_C,
     help="a finished print is ready to unload when the bed is below this "
     "temperature (degrees Celsius)",
+  )
+  parser.add_argument(
+    "--unload-bed-z-mm",
+    type=float,
+    default=0,
+    help="the bed height (PrusaLink axis_z, mm; larger is lower) a finished"
+    " print is unloaded at; LowerBed moves the bed there. 0: not checked",
   )
   parser.add_argument("--enable-job-commands", action="store_true")
   parser.add_argument(

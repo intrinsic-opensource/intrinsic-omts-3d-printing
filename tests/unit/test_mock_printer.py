@@ -195,6 +195,63 @@ class AutoSimulationTest(_Base):
     self.now[0] = 100
     self.assertEqual(self.status()["printer"]["temp_bed"], 24.0)
 
+  def job_http(self):
+    with self.call("GET", "/api/v1/job") as response:
+      return response.status
+
+  def test_a_finished_job_is_no_longer_listed_like_a_real_printer(self):
+    self.put("a.gcode", b"G1 Z0.2\nG1 X1 E1\nG1 Z31.5\n").close()
+    self.assertEqual(self.job_http(), 200)
+    self.now[0] = 10
+    status = self.status()
+    self.assertEqual(status["printer"]["state"], "FINISHED")
+    self.assertNotIn("job", status)
+    self.assertEqual(self.job_http(), 204)
+    self.assertEqual(status["printer"]["axis_z"], mock.FINISH_Z)  # parked
+    self.assertEqual(status["storage"]["name"], "usb")
+    self.assertEqual(status["printer"]["target_bed"], 0.0)
+
+  def test_a_bgcode_print_ends_at_the_firmware_park_height(self):
+    self.put("a.bgcode").close()
+    self.assertNotIn("axis_x", self.status()["printer"])  # moving
+    self.now[0] = 10
+    printer = self.status()["printer"]
+    self.assertEqual(printer["axis_z"], mock.FINISH_Z)
+    self.assertEqual(printer["axis_x"], 242.0)
+
+  def test_a_moves_only_job_lowers_the_bed_and_heats_nothing(self):
+    self.put("a.gcode", b"G1 X1 E1\n").close()
+    self.now[0] = 10
+    self.sim.update({"temp_bed": 41.0})
+    self.put(
+      "omts_lower_bed.gcode", b'M862.6 P"Input shaper"\nG90\nG1 Z230 F600\n'
+    ).close()
+    status = self.status()
+    self.assertEqual(
+      (status["printer"]["state"], status["job"]["id"]), ("PRINTING", 2)
+    )
+    self.assertEqual(status["printer"]["temp_bed"], 41.0)
+    self.now[0] = 10 + mock.MOVE_SECONDS
+    status = self.status()
+    self.assertEqual(status["printer"]["state"], "FINISHED")
+    self.assertEqual(status["printer"]["axis_z"], 230.0)  # not parked yet
+    self.now[0] += mock.PARK_SECONDS
+    status = self.status()
+    self.assertEqual(status["printer"]["axis_z"], 275.0)  # 230 + 50, capped
+    self.assertEqual(status["printer"]["temp_bed"], 41.0)
+
+  def test_attention_lists_the_job(self):
+    self.put("a.gcode", b"G1 X1\n").close()
+    self.sim.update({"state": "ATTENTION"})
+    self.assertEqual(self.job_http(), 200)
+
+  def test_keep_finished_job_lists_it_as_the_old_mock(self):
+    self.sim.keep_finished_job = True
+    self.put("a.gcode", b"G1 X1\n").close()
+    self.now[0] = 10
+    self.assertEqual(self.status()["job"]["id"], 1)
+    self.assertEqual(self.job_http(), 200)
+
   def test_a_new_job_after_finishing_gets_the_next_id(self):
     self.put("a.gcode", b"G1 X1\n").close()
     self.now[0] = 11

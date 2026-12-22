@@ -30,6 +30,7 @@ sends nothing).
 """
 
 import argparse
+import dataclasses
 import json
 import math
 import queue
@@ -38,13 +39,13 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import grpc
 from intrinsic.solutions import deployments
 
-from src.core import door
+from src.core import door, poses
 
 PRINTER_OBJECT_NAME = "printer"
 DOOR_JOINT_NAME = "door_hinge"
@@ -90,12 +91,72 @@ def joints_from_poses(msg: dict) -> tuple[float, float] | None:
   return q, pivot
 
 
-def gazebo_door_deg(timeout_s: float = 5.0) -> float | None:
-  """Gazebo's door angle in degrees (the simulation oracle), or None.
+@dataclasses.dataclass(frozen=True)
+class GazeboState:
+  """One pose message of the simulation.
 
-  None when the gz CLI, its GZ_* environment or the simulation is missing.
-  There is no such oracle on a real printer: never call it there.
+  Attributes:
+      stamp_s: The message's simulation time.
+      door_deg: The door's angle, 0 closed.
+      door_q: ... as the door_hinge joint position, rad.
+      crank_q: The crank_pivot joint position, rad.
+      models: (position, quaternion x y z w) by name, for names that occur
+        once. Gazebo gives a model's pose relative to what holds it: the parts
+        stand in the world themselves, the printer is held by rebot_ground.
   """
+
+  stamp_s: float
+  door_deg: float
+  door_q: float
+  crank_q: float
+  models: dict[str, poses.Pose]
+
+  def in_world(self, name: str, held_by: str | None = None) -> poses.Pose:
+    """`name`'s pose in the world; KeyError if Gazebo does not name it once."""
+    pose = self.models[name]
+    if held_by is None:
+      return pose
+    return poses.compose(self.models[held_by], pose)
+
+
+def _pose(raw: dict) -> poses.Pose:
+  p, q = raw.get("position", {}), raw.get("orientation", {})
+  return (
+    (float(p.get("x", 0)), float(p.get("y", 0)), float(p.get("z", 0))),
+    tuple(float(q.get(k, 0)) for k in "xyzw"),
+  )
+
+
+def state_from_poses(msg: dict) -> GazeboState | None:
+  """The state in a pose message, or None if any of it cannot be trusted.
+
+  None without a time stamp, without the door, or with a pose that is not
+  finite. Zero fields are absent from Gazebo's JSON.
+  """
+  joints = joints_from_poses(msg)
+  stamp = msg.get("header", {}).get("stamp")
+  if joints is None or not stamp:
+    return None
+  stamp_s = float(stamp.get("sec", 0)) + float(stamp.get("nsec", 0)) * 1e-9
+  named: dict[str, list[poses.Pose]] = {}
+  for raw in msg.get("pose", []):
+    named.setdefault(raw.get("name", ""), []).append(_pose(raw))
+  models = {name: found[0] for name, found in named.items() if len(found) == 1}
+  if not math.isfinite(stamp_s) or not all(
+    poses.is_finite(pose) for pose in models.values()
+  ):
+    return None
+  return GazeboState(
+    stamp_s=stamp_s,
+    door_deg=door.q_to_theta(joints[0]),
+    door_q=joints[0],
+    crank_q=joints[1],
+    models=models,
+  )
+
+
+def _read_once(timeout_s: float) -> Iterator[dict]:
+  """The pose messages of one `gz topic -n 1`; nothing when it fails."""
   try:
     out = subprocess.run(
       [*GZ_ECHO, "-n", "1"],
@@ -105,12 +166,39 @@ def gazebo_door_deg(timeout_s: float = 5.0) -> float | None:
       check=False,
     ).stdout
   except (OSError, subprocess.TimeoutExpired):
-    return None
+    return
   for line in out.splitlines():
-    if not line.startswith("{"):
-      continue
+    if line.startswith("{"):
+      try:
+        yield json.loads(line)
+      except ValueError:
+        continue
+
+
+def gazebo_state(timeout_s: float = 5.0) -> GazeboState | None:
+  """Gazebo's door, crank and object poses now, or None when unreadable.
+
+  The simulation oracle, as `gazebo_door_deg`: never call it for a real cell.
+  """
+  for msg in _read_once(timeout_s):
     try:
-      joints = joints_from_poses(json.loads(line))
+      state = state_from_poses(msg)
+    except (TypeError, ValueError, AttributeError):
+      continue
+    if state is not None:
+      return state
+  return None
+
+
+def gazebo_door_deg(timeout_s: float = 5.0) -> float | None:
+  """Gazebo's door angle in degrees (the simulation oracle), or None.
+
+  None when the gz CLI, its GZ_* environment or the simulation is missing.
+  There is no such oracle on a real printer: never call it there.
+  """
+  for msg in _read_once(timeout_s):
+    try:
+      joints = joints_from_poses(msg)
     except ValueError:
       continue
     if joints is not None:

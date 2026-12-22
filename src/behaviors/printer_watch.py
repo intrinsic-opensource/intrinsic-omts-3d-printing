@@ -22,6 +22,10 @@ instance, and this loop (not the skill) goes through them.
     Loop (forever, or `max_cycles` times)
       for each printer, in order:
         read_printer_status(printer = its instance)       [a failing read is skipped]
+        if connected, finished, of a known job not yet handled, and the
+           service has an unload bed height the bed is not at:
+          lower_printer_bed (hot or not: it cools meanwhile) [a failed move
+                                                  marks the job handled]
         if connected and ready_for_unload and its job is not yet handled:
           either: open the door (the printer's own marker id must be found)
                   then remember the job as handled
@@ -94,6 +98,37 @@ def build_printer_subtree(
   result = status.result
   handled = handled_key(printer)
   job = str(result.printer_status.job_id)
+  printer_status = result.printer_status
+  # An unset unload_bed_z_mm reads 0: the service does not check the bed. A
+  # print of unknown job is left alone (it is never unloaded either).
+  bed_down = bt.Blackboard(
+    f"{result.connected} && {printer_status.print_finished}"
+    f" && has({printer_status.job_id})"
+    f" && {printer_status.unload_bed_z_mm} > 0.0"
+    f" && !{printer_status.bed_at_unload_height} && {job} != {handled}"
+  )
+  lower = solution.skills.ai.omts.lower_printer_bed(
+    printer=solution.resources[printer.instance],
+    # The skill reads again: the bed moves only for the job just read.
+    expected_job_id=printer_status.job_id,
+    _with_recommended_config=False,
+  )
+  lower_bed = bt.Branch(
+    name=f"{printer.name}: bed to lower?",
+    if_condition=bed_down,
+    then_child=bt.Fallback(
+      name=f"{printer.name}: lower the bed or give up",
+      children=[
+        bt.Task(action=lower, name=f"{printer.name}: lower_printer_bed"),
+        bt.Data(
+          blackboard_key=handled,
+          cel_expression=job,
+          name=f"{printer.name}: bed move failed, not retried",
+        ),
+      ],
+    ),
+    else_child=_noop(f"{printer.name}: bed as it is"),
+  )
   ready = bt.Blackboard(
     f"{result.connected} && {result.ready_for_unload} && {job} != {handled}"
   )
@@ -134,6 +169,7 @@ def build_printer_subtree(
         name=f"{printer.name}: read the status",
         children=[
           bt.Task(action=status, name=f"{printer.name}: read_printer_status"),
+          lower_bed,
           bt.Branch(
             name=f"{printer.name}: ready and not yet handled?",
             if_condition=ready,

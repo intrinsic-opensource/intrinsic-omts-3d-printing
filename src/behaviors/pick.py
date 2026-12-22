@@ -14,6 +14,9 @@
 
 """Infeed part localization and picking subtree."""
 
+import math
+from collections.abc import Sequence
+
 from intrinsic.solutions import behavior_tree as bt
 
 from src.behaviors.motions import (
@@ -22,11 +25,183 @@ from src.behaviors.motions import (
 )
 from src.core.config import AppConfig
 from src.core.infeed import InfeedMode, InfeedStrategy, PerceptionInfeedStrategy
+from src.core.types import GraspPlannerType
 from src.hardware.grasping import GraspPlannerInterface
 from src.hardware.gripper import GripperInterface
 from src.hardware.machine import CncMachineInterface
 from src.hardware.robot import Robot
 from src.hardware.vision import VisionInterface
+
+
+def lift_offset(
+  lift_m: float, tilt_degrees: float, approach_offset_z: float
+) -> tuple[float, float, float]:
+  """The grasp frame's offset that lifts the tool `lift_m` straight up.
+
+  The grasp is pitched `tilt_degrees` from vertical about the tool's y axis, so
+  world-up is (sin t, 0, -cos t) in the tool frame.
+
+  Raises:
+      ValueError: `lift_m` is negative or not finite, or above the pre-grasp's
+        own height over the grasp (`approach_offset_z * cos t`): the retract to
+        the pre-grasp, which follows the lift, would then move the part down.
+  """
+  tilt = math.radians(tilt_degrees)
+  highest = approach_offset_z * math.cos(tilt)
+  if not 0.0 <= lift_m <= highest:  # False for NaN
+    raise ValueError(
+      f"cycle.lift_after_grasp_m must be in [0, {highest:.4f}] m"
+      f" (approach_offset_z {approach_offset_z} m at a {tilt_degrees:g} deg"
+      f" tilt), got {lift_m}: above it, the retract to the pre-grasp would"
+      " lower the part."
+    )
+  return (lift_m * math.sin(tilt), 0.0, -lift_m * math.cos(tilt))
+
+
+def build_grasp_and_retract_tasks(
+  robot: Robot,
+  gripper: GripperInterface,
+  config: AppConfig,
+  *,
+  lift_m: float = 0.0,
+  exit_frames: Sequence[str] = (),
+) -> list[bt.Node]:
+  """Opens, approaches and grasps the located part, and retracts with it.
+
+  Steps 4 to 8 of `build_pick_from_infeed_subtree`: the `pre_grasp` and `grasp`
+  frames must already be on the part. With `lift_m` the held part first goes
+  straight up by that much (one LINEAR move, the tool's orientation kept), to
+  unstick a print from its sheet before anything moves sideways. With 0 there is
+  no such node. With `exit_frames` the held part leaves through those frames
+  of the parent object instead, one LINEAR move each, and neither the lift nor
+  the retract to the pre-grasp is used.
+
+  Raises:
+      ValueError: `lift_m` is out of range (see `lift_offset`), or the lift's
+        start is not the published cuboid-center grasp, so its direction or
+        distance would be wrong.
+  """
+  parent_object = config.frames.parent_object
+  pregrasp_frame_name = config.frames.pregrasp_frame
+  grasp_frame_name = config.frames.grasp_frame
+  workpiece_object_name = config.cycle.workpiece_id
+
+  tasks: list[bt.Node] = [gripper.build_open_task(name="Open Gripper")]
+
+  tool_to_workpiece_collision_pair = (
+    config.robot.tool_object_name,
+    workpiece_object_name,
+  )
+  enclosure_to_workpiece_collision_pair = (
+    config.robot.enclosure_object_name,
+    workpiece_object_name,
+  )
+
+  approach_collision_pairs = [tool_to_workpiece_collision_pair]
+  post_attach_collision_pairs = [tool_to_workpiece_collision_pair]
+  if config.robot.enclosure_object_name:
+    # Perception moves the workpiece onto its support at the estimated pose,
+    # which can sit a fraction of a millimetre inside it; that contact is not
+    # a collision the approach has to avoid.
+    approach_collision_pairs.append(enclosure_to_workpiece_collision_pair)
+    post_attach_collision_pairs.append(enclosure_to_workpiece_collision_pair)
+  for support in config.cycle.workpiece_support_objects:
+    approach_collision_pairs.append((support, workpiece_object_name))
+    post_attach_collision_pairs.append((support, workpiece_object_name))
+
+  tasks.append(
+    create_move_to_frame_task(
+      robot=robot,
+      frame_name=pregrasp_frame_name,
+      parent_object=parent_object,
+      motion_type="ANY",
+      excluded_collision_pairs=approach_collision_pairs,
+      task_name=(
+        f"Move to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
+      ),
+    )
+  )
+
+  tasks.extend(
+    create_seated_approach_tasks(
+      robot=robot,
+      frame_name=grasp_frame_name,
+      parent_object=parent_object,
+      touchdown=config.pick_touchdown,
+      config=config,
+      label="Infeed Pick",
+      excluded_collision_pairs=approach_collision_pairs,
+    )
+  )
+
+  lift: list[bt.Node] = []
+  if lift_m and exit_frames:
+    raise ValueError("lift_m and exit_frames exclude each other")
+  if lift_m:
+    if (
+      config.grasp.planner_type != GraspPlannerType.CUBOID_CENTER
+      or config.cycle.retract_distance_meters > 0.0
+    ):
+      raise ValueError(
+        "cycle.lift_after_grasp_m needs the cuboid_center planner (it fixes"
+        " the tool's tilt) and cycle.retract_distance_meters 0 (the part is"
+        " grasped at the grasp frame)."
+      )
+    offset = lift_offset(
+      lift_m,
+      config.grasp.approach_tilt_degrees,
+      config.cycle.approach_offset_z,
+    )
+    lift.append(
+      create_move_to_frame_task(
+        robot=robot,
+        frame_name=grasp_frame_name,
+        parent_object=parent_object,
+        motion_type="LINEAR",
+        target_frame_offset=(offset, (0.0, 0.0, 0.0, 1.0)),
+        excluded_collision_pairs=post_attach_collision_pairs,
+        task_name=f"Lift the Part {lift_m * 1000:.0f} mm Straight Up",
+      )
+    )
+
+  tasks.extend(
+    [
+      gripper.build_close_task(name="Close Gripper (Grasp Part)"),
+      robot.build_attach_object_task(
+        object_name=workpiece_object_name,
+        name=f"Attach {workpiece_object_name} to Gripper",
+      ),
+      *lift,
+    ]
+  )
+  if exit_frames:
+    # Each a straight line, the tool's orientation kept: the frames are the
+    # caller's, e.g. straight up and then level out of a printer.
+    tasks.extend(
+      create_move_to_frame_task(
+        robot=robot,
+        frame_name=frame,
+        parent_object=parent_object,
+        motion_type="LINEAR",
+        excluded_collision_pairs=post_attach_collision_pairs,
+        task_name=f"Leave with the Part ({parent_object}/{frame}, LINEAR)",
+      )
+      for frame in exit_frames
+    )
+    return tasks
+  tasks.append(
+    create_move_to_frame_task(
+      robot=robot,
+      frame_name=pregrasp_frame_name,
+      parent_object=parent_object,
+      motion_type="LINEAR",
+      excluded_collision_pairs=post_attach_collision_pairs,
+      task_name=(
+        f"Retract to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
+      ),
+    )
+  )
+  return tasks
 
 
 def build_pick_from_infeed_subtree(
@@ -56,6 +231,7 @@ def build_pick_from_infeed_subtree(
      along tool -Z (`create_seated_approach_tasks`).
   7. Close gripper to grasp part and attach workpiece entity to gripper in the
      belief world.
+     With `config.cycle.lift_after_grasp_m`, first lift it straight up.
   8. Retract arm linearly back up to `pre_grasp` (`LINEAR`).
 
   Args:
@@ -144,73 +320,10 @@ def build_pick_from_infeed_subtree(
       )
     )
 
-  tasks.append(gripper.build_open_task(name="Open Gripper"))
-
-  tool_to_workpiece_collision_pair = (
-    config.robot.tool_object_name,
-    workpiece_object_name,
-  )
-  enclosure_to_workpiece_collision_pair = (
-    config.robot.enclosure_object_name,
-    workpiece_object_name,
-  )
-
-  approach_collision_pairs = [tool_to_workpiece_collision_pair]
-  post_attach_collision_pairs = [tool_to_workpiece_collision_pair]
-  if config.robot.enclosure_object_name:
-    # Perception moves the workpiece onto its support at the estimated pose,
-    # which can sit a fraction of a millimetre inside it; that contact is not
-    # a collision the approach has to avoid.
-    approach_collision_pairs.append(enclosure_to_workpiece_collision_pair)
-    post_attach_collision_pairs.append(enclosure_to_workpiece_collision_pair)
-  for support in config.cycle.workpiece_support_objects:
-    approach_collision_pairs.append((support, workpiece_object_name))
-    post_attach_collision_pairs.append((support, workpiece_object_name))
-
-  tasks.append(
-    create_move_to_frame_task(
-      robot=robot,
-      frame_name=pregrasp_frame_name,
-      parent_object=parent_object,
-      motion_type="ANY",
-      excluded_collision_pairs=approach_collision_pairs,
-      task_name=(
-        f"Move to Dynamic Pre-Grasp ({parent_object}/{pregrasp_frame_name})"
-      ),
-    )
-  )
-
   tasks.extend(
-    create_seated_approach_tasks(
-      robot=robot,
-      frame_name=grasp_frame_name,
-      parent_object=parent_object,
-      touchdown=config.pick_touchdown,
-      config=config,
-      label="Infeed Pick",
-      excluded_collision_pairs=approach_collision_pairs,
+    build_grasp_and_retract_tasks(
+      robot, gripper, config, lift_m=config.cycle.lift_after_grasp_m
     )
-  )
-
-  tasks.extend(
-    [
-      gripper.build_close_task(name="Close Gripper (Grasp Part)"),
-      robot.build_attach_object_task(
-        object_name=workpiece_object_name,
-        name=f"Attach {workpiece_object_name} to Gripper",
-      ),
-      create_move_to_frame_task(
-        robot=robot,
-        frame_name=pregrasp_frame_name,
-        parent_object=parent_object,
-        motion_type="LINEAR",
-        excluded_collision_pairs=post_attach_collision_pairs,
-        task_name=(
-          "Retract to Dynamic Pre-Grasp"
-          f" ({parent_object}/{pregrasp_frame_name})"
-        ),
-      ),
-    ]
   )
 
   return bt.Sequence(name="1. Infeed Pick Subtree", children=tasks)

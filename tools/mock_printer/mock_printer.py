@@ -55,6 +55,22 @@ REALM = "PrusaLink mock"
 UNLOAD_HINT_C = 30.0
 AMBIENT_C = 24.0
 PRINT_BED_C = 60.0
+PRINT_NOZZLE_C = 215.0
+# Bed heights (PrusaLink axis_z, the nozzle-to-bed distance in mm). When any
+# job ends, Buddy firmware (v6.8.1) parks the bed 50 mm below where it was, at
+# least at 168 and at most at the bottom (275): a real Core One answered
+# 167.9 after a print.
+IDLE_Z = 10.0
+FINISH_Z = 167.9
+PARK_RISE = 50.0
+MAX_Z = 275.0
+# A job with only moves (no heating, no extrusion), like the printer service's
+# one-move job that lowers the bed, takes this long and heats nothing.
+MOVE_SECONDS = 1.0
+# The park after a move-only job ends takes this long: the printer already
+# says FINISHED while the bed still goes down.
+PARK_SECONDS = 1.0
+ENDED = ("FINISHED", "STOPPED")
 STATES = (
   "IDLE",
   "BUSY",
@@ -112,6 +128,7 @@ class MockPrinter:
     initial_state: str = "PRINTING",
     initial_job_id: int | None = 42,
     first_job_id: int | None = None,
+    keep_finished_job: bool = False,
   ):
     self.lock = threading.RLock()
     self.username, self.password = username, password
@@ -137,6 +154,14 @@ class MockPrinter:
     )
     self.cool_from: tuple[float, float] | None = None
     self.events: collections.deque = collections.deque(maxlen=200)
+    # A real Core One stops listing the job once it is FINISHED (GET
+    # /api/v1/job answers 204, the status has no "job"); True keeps listing
+    # it, as this mock did before that was seen.
+    self.keep_finished_job = keep_finished_job
+    self.axis_z = IDLE_Z
+    # The Z a move-only job goes to (None: the job is a print).
+    self.move_z: float | None = None
+    self.park_from: tuple[float, float] | None = None  # (since, z)
 
   # -- state ---------------------------------------------------------------
 
@@ -173,8 +198,23 @@ class MockPrinter:
     return end - self.started_at
 
   def _advance(self) -> None:
-    """Applies the passage of time (auto mode only)."""
+    """Applies the passage of time (auto mode only, except move-only jobs)."""
     now = self.clock()
+    if (
+      self.move_z is not None
+      and self.printer_state == "PRINTING"
+      and self.started_at is not None
+      and now - self.started_at >= MOVE_SECONDS
+    ):
+      self.axis_z = self.move_z
+      self.park_from = (now, self._park(self.move_z))
+      self._set_state("FINISHED")
+      self.log(f"bed moved to Z {self.move_z:g}")
+      return
+    if self.park_from is not None and now - self.park_from[0] >= PARK_SECONDS:
+      self.axis_z = self.park_from[1]
+      self.park_from = None
+      self.log(f"bed parked at Z {self.axis_z:g}")
     if (
       self.print_seconds
       and self.printer_state == "PRINTING"
@@ -182,6 +222,7 @@ class MockPrinter:
       and now - self.started_at >= self.print_seconds
     ):
       self._set_state("FINISHED")
+      self.axis_z = self._end_z()
       self.cool_from = (now, self.bed_temperature or PRINT_BED_C)
     if self.cool_seconds and self.cool_from is not None:
       start, temp = self.cool_from
@@ -199,11 +240,11 @@ class MockPrinter:
 
   def update(self, data: dict) -> dict:
     """Manual override: the live keys and POST /mock/state use this."""
-    if set(data) - {"state", "temp_bed", "job_id", "failure"}:
+    if set(data) - {"state", "temp_bed", "job_id", "failure", "axis_z"}:
       raise HttpError(400, "invalid_mock_state", "Unknown mock field")
     if "state" in data and data["state"] not in STATES:
       raise HttpError(400, "invalid_mock_state", "Unknown printer state")
-    for key in ("temp_bed", "job_id"):
+    for key in ("temp_bed", "job_id", "axis_z"):
       value = data.get(key)
       if value is not None and (
         isinstance(value, bool)
@@ -216,7 +257,14 @@ class MockPrinter:
     with self.lock:
       self._advance()
       if "state" in data:
+        printed = (
+          self.printer_state in RUNNING
+          and self.move_z is None
+          and data["state"] == "FINISHED"
+        )
         self._set_state(data["state"])
+        if printed and "axis_z" not in data:
+          self.axis_z = self._end_z()
         if data["state"] == "FINISHED" and "temp_bed" not in data:
           self.cool_from = (self.clock(), self.bed_temperature or PRINT_BED_C)
       if "temp_bed" in data:
@@ -225,6 +273,8 @@ class MockPrinter:
         self.log(f"bed set to {data['temp_bed']}")
       if "job_id" in data:
         self.job_id = data["job_id"]
+      if "axis_z" in data:
+        self.axis_z = float(data["axis_z"])
       if "failure" in data:
         self.failure = data["failure"]
         self.log(f"failure injection: {data['failure']}")
@@ -271,6 +321,44 @@ class MockPrinter:
         raise HttpError(409, "conflict", "A job is already running")
       self._begin(key, self.files[key][0])
 
+  @staticmethod
+  def _last_z(data: bytes, moves_only: bool = False) -> float | None:
+    """The last G0/G1 Z of ASCII G-code (None for bgcode or no Z).
+
+    With `moves_only`, None as well when anything heats or extrudes: the
+    file is then a print, not a move-only job.
+    """
+    if data.startswith(b"GCDE"):
+      return None
+    last = None
+    for raw in data.decode("ascii", "replace").splitlines():
+      words = raw.split(";", 1)[0].upper().split()
+      if not words:
+        continue
+      if moves_only and (
+        words[0] in ("M104", "M109", "M140", "M190")
+        or (words[0] in ("G0", "G1") and any(w[0] == "E" for w in words))
+      ):
+        return None
+      if words[0] in ("G0", "G1"):
+        for word in words[1:]:
+          if word.startswith("Z"):
+            try:
+              last = float(word[1:])
+            except ValueError:
+              pass
+    return last
+
+  @staticmethod
+  def _park(z: float) -> float:
+    """Where the firmware parks the bed when a job ends at `z`."""
+    return min(max(z + PARK_RISE, FINISH_Z), MAX_Z)
+
+  def _end_z(self) -> float:
+    """Where a print leaves the bed: parked from its file's last Z."""
+    z = self._last_z(self.gcode or b"")
+    return self._park(z if z is not None and z > 0 else 0.0)
+
   def _begin(self, key: str, data: bytes) -> None:
     self.gcode, self.gcode_key = data, key
     self.gcode_name = key.split("/", 1)[1]
@@ -278,7 +366,15 @@ class MockPrinter:
       self.job_id += 1
     else:
       self.job_id = self.first_job_id or 43
+    self.move_z = self._last_z(data, moves_only=True)
     self._set_state("PRINTING")
+    if self.move_z is not None:  # nothing heats; the bed keeps cooling
+      self.paused_at = None
+      self.started_at = self.clock()
+      self.ended_at = None
+      self.log(f"job {self.job_id} started: {self.gcode_name} (moves only)")
+      return
+    self.axis_z = 0.2
     self.bed_temperature = PRINT_BED_C
     self.cool_from = None
     self.paused_at = None
@@ -313,24 +409,54 @@ class MockPrinter:
       }
     return file
 
+  def _listed(self) -> bool:
+    """Whether the printer lists its job, as Buddy firmware's has_job().
+
+    A real printer lists it only while PRINTING, PAUSED or ATTENTION; with
+    keep_finished_job also when FINISHED or STOPPED (the old mock).
+    """
+    return self.job_id is not None and (
+      self.printer_state in (*RUNNING, "ATTENTION")
+      or (self.keep_finished_job and self.printer_state in ENDED)
+    )
+
   def _status(self) -> dict:
+    """As a real Core One answers: its fields, in its order."""
     self._advance()
-    printer = {"state": self.printer_state, "temp_nozzle": AMBIENT_C + 1}
+    printing = (
+      self.printer_state in RUNNING and self.move_z is None
+    ) or self.printer_state == "BUSY"
+    printer = {"state": self.printer_state}
     if self.bed_temperature is not None:
       printer["temp_bed"] = self.bed_temperature
-    result = {"printer": printer}
-    if self.job_id is not None:
+    printer["target_bed"] = PRINT_BED_C if printing else 0.0
+    printer["temp_nozzle"] = PRINT_NOZZLE_C if printing else AMBIENT_C + 1
+    printer["target_nozzle"] = PRINT_NOZZLE_C if printing else 0.0
+    z = self.axis_z
+    if printing and self.printer_state == "PRINTING":
+      z = round(0.2 + 0.4 * self.progress(), 1)  # a 40 mm part
+    printer["axis_z"] = z
+    if self.printer_state not in RUNNING:  # only while nothing moves
+      printer.update({"axis_x": 242.0, "axis_y": 211.0})
+    printer.update(
+      {
+        "flow": 100,
+        "speed": 100,
+        "fan_hotend": 0,
+        "fan_print": 0,
+      }
+    )
+    result = {
+      "storage": {"path": "/usb/", "name": "usb", "read_only": False},
+      "printer": printer,
+    }
+    if self._listed():
       result["job"] = {"id": self.job_id, "progress": self.progress()}
     return result
 
   def job(self) -> dict | None:
     self._advance()
-    if self.job_id is None or self.printer_state in (
-      "IDLE",
-      "BUSY",
-      "READY",
-      "ATTENTION",
-    ):
+    if not self._listed():
       return None
     finished = self.printer_state == "FINISHED"
     elapsed = int(self._elapsed()) if self.started_at is not None else 526
@@ -700,6 +826,7 @@ def render(printer: MockPrinter, port: int) -> str:
     )
   else:
     out.append(" job         none")
+  out.append(f" bed height  axis_z {status['printer']['axis_z']:g} mm")
   out.append(f" stored      {len(files)} file(s): {', '.join(files[-3:])}")
   if failure:
     out.append(
@@ -798,6 +925,11 @@ def main() -> None:
   parser.add_argument(
     "--gcode", help="a file the starting job (id 42) offers for download"
   )
+  parser.add_argument(
+    "--keep-finished-job",
+    action="store_true",
+    help="keep listing a FINISHED or STOPPED job (a real Core One does not)",
+  )
   args = parser.parse_args()
   httpd, printer = make_mock_server(
     args.port,
@@ -810,6 +942,7 @@ def main() -> None:
     initial_state="IDLE",
     initial_job_id=None,
     first_job_id=1,
+    keep_finished_job=args.keep_finished_job,
   )
   stop = threading.Event()
   threading.Thread(target=httpd.serve_forever, daemon=True).start()

@@ -707,10 +707,12 @@ _REBOT_FILES = [
     "printer_door_closed",
     "printer_door_open",
     "printer_door_test",
+    "printer_unload",
     "rebot.attachments",
     "rebot_ground",
     "scene",
     "test_parts",
+    "wrist_camera_d415",
   )
 ]
 
@@ -719,9 +721,13 @@ class LayoutWarningsTest(absltest.TestCase):
   def test_setup_rebot_without_files_warns_about_the_layouts(self):
     warnings = layout_warnings(_REBOT_FILES, discovered=True)
     text = "\n".join(warnings)
-    # cube40 and door_test override each other.
-    self.assertIn("cube40.updates.pbtxt, printer_door_test.updates.pbtxt", text)
-    self.assertIn("Only the last, printer_door_test.updates.pbtxt", text)
+    # cube40, door_test and unload override each other.
+    self.assertIn(
+      "cube40.updates.pbtxt, printer_door_test.updates.pbtxt, "
+      "printer_unload.updates.pbtxt",
+      text,
+    )
+    self.assertIn("Only the last, printer_unload.updates.pbtxt", text)
     # cube40 sorts before the base files, which then override it.
     self.assertIn(
       "cube40.updates.pbtxt is applied before, and overridden by, "
@@ -819,6 +825,9 @@ class SetupDiscoverySkipsLayoutsTest(absltest.TestCase):
       "//models/printer:door_open",
       # Opt-in, but the restore parks the test parts again.
       ":with_test_parts",
+      # Opt-in, but the restore mounts the D415 again; with the Orbbec
+      # deployed its rules are skipped (no such objects).
+      ":camera_realsense",
     }
     non_default = {
       os.path.basename(label.split(":", 1)[1])

@@ -19,7 +19,8 @@ bed at a random offset, so the next cycle has to find it again.
 
 * **Printer API and skills (no motion).** The reBot deployment includes the
   PrusaLink service (it reads each print job's G-code and builds its STL) and
-  four skills (printer status and readiness, job model ready). Follow the
+  five skills (printer status and readiness, job model ready, and lowering a
+  finished print's bed, off unless `--//:printer_unload_bed_z_mm` is set). Follow the
   [step by step](../tools/printer/README.md#step-by-step): a separate mock
   printer, one `curl` upload, and a live skills monitor. That exercise needs
   no perception models.

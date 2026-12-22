@@ -6,11 +6,13 @@ in the simulation. Nothing here is printed or tested on a real door yet.
 One piece, PETG, printed front face down, no supports, no skirt, no brim:
 a rail snapped onto the stock handle strip, two arms, a bar that turns on a
 printed cylinder core, and a 100 x 100 x 1 mm plate for the ArUco label.
-The robot only pulls the bar (never pushes or lifts it).
+The robot opens the door by pulling the bar and never lifts it. Only
+`tools/printer/unload_printer` (simulation) guides it closed by the held bar,
+letting go at about 6 deg; it never presses the closed door.
 
 ## Limits (hand calculations, unverified on a real printer)
 
-* **The robot only pulls the bar.** A 10-15 N push can peel a glued handle off
+* **The robot never pushes the bar against the pane.** A 10-15 N push can peel a glued handle off
   the pane. The arm's 30 N force limit is the protection (its enforcement in
   ICON is unverified); the design pull is 12 N.
 * The weak point is the foam tape of a glued stock handle: safety factor about
