@@ -414,7 +414,11 @@ class CliTest(absltest.TestCase):
 
   def test_drift_without_effect_is_a_flag_error(self):
     with mock.patch.object(unload_printer.deployments, "connect") as connect:
-      for extra in (["--skip_close"], ["--stop_after", "place"]):
+      for extra in (
+        ["--skip_close"],
+        ["--stop_after", "place"],
+        ["--real_arm"],
+      ):
         self.assertEqual(
           unload_printer.main(
             ["--config", _CONFIG, "--test_door_drift_deg", "100", *extra]
@@ -428,7 +432,11 @@ class CliTest(absltest.TestCase):
     del config
     solution = mock.MagicMock()
     solution.is_simulated = False
-    self.assertEqual(unload_printer.refusal(solution)[0], 4)
+    code, why = unload_printer.refusal(solution)
+    self.assertEqual(code, 4)
+    self.assertIn("--real_arm", why)
+    solution.executive.has_operation = False
+    self.assertIsNone(unload_printer.refusal(solution, real_arm=True))
     solution.is_simulated = True
     solution.executive.has_operation = True
     solution.executive.operation.done = False

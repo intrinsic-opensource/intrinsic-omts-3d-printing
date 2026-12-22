@@ -74,6 +74,9 @@ class FakeCell:
     self.arm = START
     self.door_deg = 0.0
     self.gazebo_ok = True
+    # A real arm: world() is the belief world (assumed, not measured), and
+    # the trees write the belief door as the deployed ones do.
+    self.assume = False
     self.door_after_open = 115.0
     self.door_after_guide = 6.0
     self.door_after_release = 0.0
@@ -164,6 +167,7 @@ class FakeCell:
   def open_door(self) -> None:
     self._call("open_door")
     self.door_deg = self.door_after_open
+    self.belief_door = self.door_after_open  # the swing's update_world
 
   def look_at_bed(self) -> flow.PartFound:
     self._call("look_at_bed")
@@ -217,6 +221,7 @@ class FakeCell:
   def leave_handle(self, measured_deg: float) -> None:
     self.release_measured.append(measured_deg)
     self._call("leave_handle")
+    self.belief_door = measured_deg
     self.arm = START if self.leave_parks else self.leave_arm
 
   def set_test_door(self, theta_deg: float) -> None:
@@ -226,6 +231,8 @@ class FakeCell:
   def release_door(self, measured_deg: float | None) -> None:
     self.release_measured.append(measured_deg)
     self._call("release_door")
+    if measured_deg is not None:
+      self.belief_door = measured_deg
     self.door_deg = self.door_after_release
     if measured_deg is not None and self.release_parks:
       self.arm = START  # parked
@@ -260,18 +267,30 @@ class FakeCell:
     self.calls.append("detach_part")
     self.attached = False
 
-  def write_door(self, reading: flow.GazeboReading) -> None:
+  def write_door(self, reading: flow.WorldReading) -> None:
     self.belief_door = reading.door_deg
     self.door_writes.append(reading.door_deg)
 
-  def gazebo(self) -> flow.GazeboReading | None:
+  def world(self) -> flow.WorldReading | None:
     if self.interrupt_reading_after in self.calls[-1:]:
       self.interrupt_reading_after = None
       raise KeyboardInterrupt
+    if self.assume:
+      if "printer" not in self.belief:
+        return None
+      return flow.WorldReading(
+        self.clock,
+        self.belief_door,
+        self.belief_crank,
+        self.belief["printer"],
+        {PART: self.belief[PART]} if PART in self.belief else {},
+        {},
+        measured=False,
+      )
     if not self.gazebo_ok:
       return None
     self.clock += 1.5
-    return flow.GazeboReading(
+    return flow.WorldReading(
       self.clock,
       self.door_deg,
       door.HANDLE_BAR_REST_Q_RAD,

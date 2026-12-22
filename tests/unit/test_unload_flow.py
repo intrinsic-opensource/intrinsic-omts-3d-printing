@@ -183,6 +183,56 @@ class FlowTest(parameterized.TestCase):
       ["read_status", "lower_bed", "read_status", "open_door"],
     )
 
+  def test_a_real_arm_runs_every_step_on_assumed_doors(self):
+    cell = FakeCell()
+    cell.assume = True
+    cell.gazebo_ok = False  # never read
+    code, lines = self.run_flow(cell)
+    self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
+    self.assertEqual(cell.calls, _HAPPY)
+    text = "\n".join(lines)
+    for skipped in (
+      "the located part against the world",
+      "that the part rose with the gripper",
+      "where the part was left",
+    ):
+      self.assertIn(skipped, text)
+    # The camera's handle angle, the release angle, then shut by the hinge.
+    at = cell.door_writes.index(6.0)
+    self.assertIn(115.0, cell.door_writes[:at])
+    self.assertEqual(cell.door_writes[-1], 0.0)
+    self.assertIn("closed, door at 0.0 deg (assumed", text)
+
+  def test_a_real_arm_takes_the_door_angle_from_the_camera(self):
+    cell = FakeCell()
+    cell.assume = True
+    cell.door_after_open = 115.0
+    original = cell.find_handle
+
+    def drifted():  # the real door swung back to 100 deg after the opening
+      cell.door_deg = 100.0
+      return original()
+
+    cell.find_handle = drifted
+    code, lines = self.run_flow(cell)
+    self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
+    self.assertIn(100.0, cell.door_writes)
+    self.assertNotIn(115.0, cell.release_measured)
+
+  def test_a_real_arm_stops_when_the_bar_and_handle_disagree(self):
+    cell = FakeCell()
+    cell.assume = True
+    original = cell.find_handle
+
+    def odd():
+      found = original()
+      return flow.HandleFound(found.theta_deg + 5.0, found.bar, found.score)
+
+    cell.find_handle = odd
+    code, _ = self.run_flow(cell)
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.FIND_HANDLE])
+    self.assertNotIn("approach_handle", cell.calls)
+
   def test_it_waits_for_a_printing_then_cooling_printer(self):
     cell = FakeCell()
     printing = flow.PrinterStatus(True, False, "WAITING_FOR_PRINT")

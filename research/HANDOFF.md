@@ -2344,6 +2344,20 @@ the arm outside, lowers a finished print's bed once, and waits (every 15 s,
 `--wait_ready_min`, default 60) while the printer prints, cools or lowers
 the bed; only `ready_for_unload` opens the door.
 
+**Real arm (`--real_arm`, branch `feat/unload-real-arm`).** The decisions
+already came from the belief world; Gazebo was read only as a sensor for
+what a real cell does not measure (the door angle, where the part is) and as
+a check of perception against the truth. With `--real_arm` the world is
+assumed from the belief: the door where each tree left it (the opening
+swing writes its angle), the camera's handle angle before closing, the
+release angle after the closing arc, shut once let go (self-closing hinge);
+the checks against Gazebo (restore agreement, part pose, rise, hold, place)
+are skipped and said so. It is required on a real deployment and rehearses
+that run in simulation. Verified: unit tests only (the rehearsal on the
+cluster is pending: k3s was down). Open: the reBot ICON hardware module, the
+real D415 perception, and what a real failure leaves (a door that did not
+follow the arm is not seen until the camera looks for the handle).
+
 `//tools/printer:unload_printer` starts from a belief world without the printer
 or parts and fills it as the wrist camera finds them: it scans for the door's
 marker from fixed joint poses, spawns the printer at the measured pose, opens

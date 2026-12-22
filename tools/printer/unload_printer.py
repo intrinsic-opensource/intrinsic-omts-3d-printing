@@ -51,8 +51,12 @@ It runs one operation per step and checks the result before the next one
 
 Before every operation from the door's opening on, also after a failure, the
 door's measured angle (Gazebo, the simulation oracle) is written to the belief
-world. Gazebo must be readable: needs the gz CLI and GZ_PARTITION=intrinsic_sim,
-GZ_IP and GZ_RELAY as for sync_door. Nothing falls back on the belief world.
+world. With --real_arm nothing is measured: the door is assumed where each
+step leaves it (the camera's handle angle before closing; shut once let go,
+the self-closing hinge), and the checks against Gazebo are skipped. Without
+it, Gazebo must be readable: needs the gz CLI and GZ_PARTITION=intrinsic_sim,
+GZ_IP and GZ_RELAY as for sync_door, and nothing falls back on the belief
+world.
 Ctrl-C or SIGTERM cancels the running operation (and still lets go of the
 door's handle when the arm may hold it). There is no resume: a run always
 starts again from the restore.
@@ -151,6 +155,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     "--skip_close", action="store_true", help="Leave the door open."
   )
   parser.add_argument(
+    "--real_arm",
+    action="store_true",
+    help="Move the arm without measuring the world: the door is assumed"
+    " where each step leaves it (set by the camera before closing), the"
+    " checks against Gazebo are skipped. Needed on a real deployment; in"
+    " simulation it rehearses that run (Gazebo is not read).",
+  )
+  parser.add_argument(
     "--test_door_drift_deg",
     type=float,
     default=None,
@@ -188,12 +200,21 @@ def _proto_pose(pose: Any) -> poses.Pose:
 
 
 class ClusterCell:
-  """`unload_flow.Cell` on a deployed solution (simulation only)."""
+  """`unload_flow.Cell` on a deployed solution.
+
+  With `assume_world` (always on a real arm) nothing is measured: `world()`
+  is the belief world, the door where the last tree left it.
+  """
 
   def __init__(
-    self, solution: Any, config: AppConfig, printer: str | None = None
+    self,
+    solution: Any,
+    config: AppConfig,
+    printer: str | None = None,
+    assume_world: bool = False,
   ) -> None:
     self._solution = solution
+    self._assume_world = assume_world
     self._printer = printer
     # The finished print's job id from the last status read.
     self._finished_job: int | None = None
@@ -615,7 +636,7 @@ class ClusterCell:
     if str(part.parent_name) != "root":
       self._world.reparent_object(part, self._world.get_object("root"))
 
-  def write_door(self, reading: flow.GazeboReading) -> None:
+  def write_door(self, reading: flow.WorldReading) -> None:
     door_cfg = self._config.door
     if door_cfg.printer_object_name not in self.object_names():
       return
@@ -630,7 +651,9 @@ class ClusterCell:
 
   # The simulation.
 
-  def gazebo(self) -> flow.GazeboReading | None:
+  def world(self) -> flow.WorldReading | None:
+    if self._assume_world:
+      return self._assumed_world()
     state = sync_door.gazebo_state()
     if state is None:
       return None
@@ -638,18 +661,38 @@ class ClusterCell:
       state, [p.name for p in self._unload.parts], self._others
     )
 
+  def _assumed_world(self) -> flow.WorldReading | None:
+    """The belief world as the world; None without the printer in it."""
+    if flow.PRINTER not in self.object_names():
+      return None
+    printer = self.printer_state()
+    names = set(self.object_names())
+    return flow.WorldReading(
+      stamp_s=time.monotonic(),
+      door_deg=printer.door_deg,
+      crank_q=printer.crank_q,
+      printer=printer.root_t_printer,
+      parts={
+        p.name: self.object_pose(p.name)
+        for p in self._unload.parts
+        if p.name in names
+      },
+      others={n: self.object_pose(n) for n in self._others if n in names},
+      measured=False,
+    )
+
 
 def reading_from_state(
   state: sync_door.GazeboState,
   part_names: Sequence[str],
   other_names: Sequence[str] = (),
-) -> flow.GazeboReading | None:
+) -> flow.WorldReading | None:
   """The flow's view of a Gazebo pose message; None without the printer."""
   try:
     printer = state.in_world(flow.PRINTER, held_by=flow.GROUND)
   except KeyError:
     return None
-  return flow.GazeboReading(
+  return flow.WorldReading(
     stamp_s=state.stamp_s,
     door_deg=state.door_deg,
     crank_q=state.crank_q,
@@ -661,13 +704,14 @@ def reading_from_state(
   )
 
 
-def refusal(solution: Any) -> tuple[int, str] | None:
+def refusal(solution: Any, real_arm: bool = False) -> tuple[int, str] | None:
   """Why the flow must not start on this deployment, or None."""
-  if not solution.is_simulated:
+  if not solution.is_simulated and not real_arm:
     return (
       flow.EXIT_REFUSED,
-      "not a simulated deployment: the flow measures the door and the part"
-      " in Gazebo, and it is not meant for a real arm.",
+      "not a simulated deployment: pass --real_arm to move the real arm (the"
+      " door and the part are then assumed from the belief world, not"
+      " measured).",
     )
   executive = solution.executive
   if executive.has_operation and not executive.operation.done:
@@ -698,6 +742,9 @@ def main(argv: Sequence[str] | None = None) -> int:
   if drift is not None and not 0.0 < drift <= 180.0:  # False for NaN
     print(f"[!] --test_door_drift_deg must be in (0, 180], got {drift}")
     return flow.EXIT_BAD_ARGS
+  if drift is not None and args.real_arm:
+    print("[!] --test_door_drift_deg is a simulation aid, not for --real_arm")
+    return flow.EXIT_BAD_ARGS
   options = flow.Options(
     spot=args.outfeed_spot,
     skip_status=args.skip_status,
@@ -725,11 +772,19 @@ def main(argv: Sequence[str] | None = None) -> int:
   signal.signal(signal.SIGTERM, signal.default_int_handler)
   try:
     solution = deployments.connect(address=args.address)
-    refused = refusal(solution)
+    refused = refusal(solution, args.real_arm)
     if refused is not None:
       print(f"[!] Not running: {refused[1]}")
       return refused[0]
-    cell = ClusterCell(solution, config, printer=args.printer)
+    real = not solution.is_simulated
+    if args.real_arm:
+      print(
+        "[!] Real-arm mode: the door and the part are assumed, not measured."
+        + ("" if real else " (Rehearsed in simulation: Gazebo is not read.)")
+      )
+    cell = ClusterCell(
+      solution, config, printer=args.printer, assume_world=args.real_arm
+    )
   except KeyboardInterrupt:
     return flow.EXIT_INTERRUPTED
   except Exception as e:

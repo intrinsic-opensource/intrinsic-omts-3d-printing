@@ -171,8 +171,15 @@ class PhaseFailed(Exception):
 
 
 @dataclasses.dataclass(frozen=True)
-class GazeboReading:
-  """What the simulation shows, in the world frame (root)."""
+class WorldReading:
+  """The world as the flow can know it, in the world frame (root).
+
+  In simulation it is measured: what Gazebo shows. On a real arm nothing
+  measures the door or the parts, so it is assumed from the belief world (the
+  door where the last tree left it, the parts where the belief has them):
+  `measured` is False, and the checks that compare the belief with the world
+  are skipped.
+  """
 
   stamp_s: float
   door_deg: float
@@ -180,8 +187,13 @@ class GazeboReading:
   printer: poses.Pose
   parts: dict[str, poses.Pose]
   # Every other object standing in the world (not the printer, the ground or
-  # the robot), as far as Gazebo shows it.
+  # the robot).
   others: dict[str, poses.Pose] = dataclasses.field(default_factory=dict)
+  measured: bool = True
+
+  @property
+  def source(self) -> str:
+    return "Gazebo" if self.measured else "assumed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -266,10 +278,11 @@ class Cell(Protocol):
   def printer_state(self) -> PrinterState: ...
   def delete_object(self, name: str) -> None: ...
   def detach_part(self) -> None: ...
-  def write_door(self, reading: GazeboReading) -> None: ...
+  def write_door(self, reading: WorldReading) -> None: ...
 
-  # The simulation; None when it cannot be read.
-  def gazebo(self) -> GazeboReading | None: ...
+  # The world: measured (Gazebo) in simulation, assumed from the belief world
+  # on a real arm; None when it cannot be read.
+  def world(self) -> WorldReading | None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -310,7 +323,7 @@ class Flow:
     self._interrupted = False
     self._noted: Callable[[], bool] = lambda: False
     self._touched = False
-    self._released_at: GazeboReading | None = None
+    self._released_at: WorldReading | None = None
 
   def run(self) -> int:
     """Runs the flow; returns the exit code."""
@@ -331,11 +344,13 @@ class Flow:
     if self._interrupted and code != EXIT_INTERRUPTED:
       code, why = EXIT_INTERRUPTED, f"interrupted in {self._phase} ({why})"
     self._say(f"[!] STOPPED (exit {code}): {why}")
-    reading = self._anyway("read the door", self._cell.gazebo)
+    reading = self._anyway("read the door", self._cell.world)
     if reading is None:
       self._say("[!] The door's angle is unknown.")
     else:
-      self._say(f"The door is at {reading.door_deg:.1f} deg in Gazebo.")
+      self._say(
+        f"The door is at {reading.door_deg:.1f} deg ({reading.source})."
+      )
     return code
 
   # Steps.
@@ -400,9 +415,14 @@ class Flow:
     self._check(
       phase,
       reading.door_deg <= DOOR_CLOSED_BEFORE_DEG,
-      f"Gazebo's door at {reading.door_deg:.1f} deg (limit"
+      f"door at {reading.door_deg:.1f} deg ({reading.source}; limit"
       f" {DOOR_CLOSED_BEFORE_DEG:g})",
     )
+    if not reading.measured:
+      self._say(
+        f"[assumed] {phase}: the real door is shut and nothing is in the"
+        " gripper: check it before going on."
+      )
     names = self._cell.object_names()
     self._check(
       phase,
@@ -417,9 +437,11 @@ class Flow:
       f"the printer stands on '{printer.parent}' ('{GROUND}' expected)",
     )
     # Gazebo must be where the belief is, or the restore did not reach it. It
-    # also shows that no part is in the gripper.
+    # also shows that no part is in the gripper. (Assumed: nothing to compare.)
     compared = {PRINTER: (reading.printer, printer.root_t_printer)}
-    for part in self._cfg.parts:
+    if not reading.measured:
+      compared = {}
+    for part in self._cfg.parts if reading.measured else ():
       if part.name in names:
         if part.name not in reading.parts:
           raise PhaseFailed(
@@ -569,12 +591,13 @@ class Flow:
     self._check(
       phase,
       low <= reading.door_deg <= high,
-      f"Gazebo's door at {reading.door_deg:.1f} deg (limit {low:g}..{high:g})",
+      f"door at {reading.door_deg:.1f} deg ({reading.source}; limit"
+      f" {low:g}..{high:g})",
     )
 
   def _check_part(
     self, found: PartFound
-  ) -> tuple[UnloadPartConfig, GazeboReading]:
+  ) -> tuple[UnloadPartConfig, WorldReading]:
     phase = Phase.LOOK
     by_name = {part.name: part for part in self._cfg.parts}
     self._check(
@@ -591,7 +614,7 @@ class Flow:
       )
     if not poses.is_finite(found.root_t_part):
       raise PhaseFailed(EXIT_CODES[phase], "the part's pose is not finite")
-    reading = self._gazebo(phase)
+    reading = self._world_reading(phase)
     tilt = poses.tilt_degrees(found.root_t_part[1])
     self._check(
       phase,
@@ -620,6 +643,9 @@ class Flow:
       f"stands {above * 1000:+.1f} mm over the bed (limit {low * 1000:+g}.."
       f"{high * 1000:+g})",
     )
+    if not reading.measured:
+      self._skipped(phase, "the located part against the world")
+      return part, reading
     truth = reading.parts.get(found.name)
     if truth is None:
       raise PhaseFailed(
@@ -685,14 +711,17 @@ class Flow:
       raise
 
   def _pick(
-    self, part: UnloadPartConfig, pose: poses.Pose, before: GazeboReading
+    self, part: UnloadPartConfig, pose: poses.Pose, before: WorldReading
   ) -> None:
     phase = Phase.PICK
     try:
       self._door_operation(
         phase, lambda: self._cell.pick(part, pose, self._opt.spot)
       )
-      now = self._part_in_gazebo(phase, part)
+      if not before.measured:
+        self._skipped(phase, "that the part rose with the gripper")
+        return
+      now = self._part_in_world(phase, part)
       rise = now[0][2] - before.parts[part.name][0][2]
       self._check(
         phase,
@@ -708,13 +737,18 @@ class Flow:
   def _place(self, part: UnloadPartConfig) -> None:
     phase = Phase.PLACE
     spot = self._opt.spot
+    measured = self._world_reading(phase).measured
     try:
-      self._check_held(phase, self._part_in_gazebo(phase, part))
+      if measured:
+        self._check_held(phase, self._part_in_world(phase, part))
       self._door_operation(phase, lambda: self._cell.place(part, spot))
     except BaseException:
       self._lost_part()
       raise
-    now = self._part_in_gazebo(phase, part)[0]
+    if not measured:
+      self._skipped(phase, "where the part was left")
+      return
+    now = self._part_in_world(phase, part)[0]
     x, y = self._cfg.outfeed_positions[spot]
     off = poses.distance((now[0], now[1], 0.0), (x, y, 0.0))
     self._check(
@@ -825,7 +859,10 @@ class Flow:
         )
       raise failure
     reading = self._steady_door(phase)
-    self._cell.write_door(reading)
+    if not reading.measured:
+      # Let go at the release angle, the self-closing hinge shuts it.
+      reading = self._assume_door(0.0, "the hinge closes it once let go")
+    self._record_door(reading)
     self._obey_interrupt()
     if not parked:
       raise PhaseFailed(
@@ -840,8 +877,8 @@ class Flow:
         f" {DOOR_CLOSED_AFTER_DEG:g}); the arm does not touch it again",
       )
     self._say(
-      f"[ok] release_door: closed, Gazebo's door at {reading.door_deg:.1f} deg"
-      f" (limit {DOOR_CLOSED_AFTER_DEG:g})"
+      f"[ok] release_door: closed, door at {reading.door_deg:.1f} deg"
+      f" ({reading.source}; limit {DOOR_CLOSED_AFTER_DEG:g})"
     )
 
   def _open_door(self) -> None:
@@ -881,7 +918,7 @@ class Flow:
     defers further signals while it runs). Sets `_released_at`, the reading
     it was planned with (None: Gazebo unreadable, so it did not park).
     """
-    last = self._anyway("read the door", self._cell.gazebo)
+    last = self._anyway("read the door", self._cell.world)
     if last is not None:
       self._anyway("write the belief door", lambda: self._cell.write_door(last))
     self._released_at = last
@@ -911,7 +948,7 @@ class Flow:
     if isinstance(failure, KeyboardInterrupt) or state not in (None, FAILED):
       self._say("The arm stays where it is (not parked).")
       raise failure
-    last = self._anyway("read the door", self._cell.gazebo)
+    last = self._anyway("read the door", self._cell.world)
     if last is None:
       self._say(
         "[!] Gazebo could not be read: the arm stays at the handle's"
@@ -1017,6 +1054,8 @@ class Flow:
       lambda: self._cell.guide_door(start_deg, held=False, waypoints=chosen),
     )
     reading = self._steady_door(phase)
+    if not reading.measured:
+      reading = self._assume_door(release, "where the closing arc ends")
     if reading.door_deg > RELEASE_MAX_DEG:
       self._say(
         f"guide_door: at {reading.door_deg:.1f} deg, above"
@@ -1034,7 +1073,7 @@ class Flow:
 
   def _check_handle(
     self, handle: HandleFound, printer: poses.Pose
-  ) -> GazeboReading:
+  ) -> WorldReading:
     phase = Phase.FIND_HANDLE
     low, high = HANDLE_DEG
     self._check(
@@ -1051,6 +1090,16 @@ class Flow:
     except ValueError as e:
       raise PhaseFailed(EXIT_CODES[phase], f"handle: {e}") from e
     reading = self._steady_door(phase)
+    if not reading.measured:
+      # Nothing else measures the door: the camera's angle is the door's.
+      off = theta - handle.theta_deg
+      self._check(
+        phase,
+        abs(off) <= HANDLE_AGREE_DEG,
+        f"bar {off:+.2f} deg from the handle's {handle.theta_deg:.1f} (limit"
+        f" +-{HANDLE_AGREE_DEG:g}); the door is taken to be there",
+      )
+      return dataclasses.replace(reading, door_deg=handle.theta_deg)
     for label, angle in (("bar", theta), ("handle", handle.theta_deg)):
       off = angle - reading.door_deg
       self._check(
@@ -1105,7 +1154,7 @@ class Flow:
     """
     self._obey_interrupt()
     self._phase = phase
-    self._cell.write_door(self._gazebo(phase))
+    self._record_door(self._world_reading(phase))
     try:
       return self._operation(phase, call)
     finally:
@@ -1116,10 +1165,10 @@ class Flow:
         )
 
   def _sync_door(self) -> bool:
-    reading = self._cell.gazebo()
+    reading = self._cell.world()
     if reading is None:
       return False
-    self._cell.write_door(reading)
+    self._record_door(reading)
     return True
 
   def _anyway(self, what: str, call: Callable):
@@ -1137,22 +1186,50 @@ class Flow:
       self._say(f"[!] Could not {what}: {type(e).__name__}: {e}")
     return None
 
-  def _gazebo(self, phase: Phase) -> GazeboReading:
-    reading = self._cell.gazebo()
+  def _record_door(self, reading: WorldReading) -> None:
+    """Writes a measured door to the belief (an assumed one is the belief)."""
+    if reading.measured or reading.door_deg != self._belief_door():
+      self._cell.write_door(reading)
+
+  def _belief_door(self) -> float | None:
+    if PRINTER not in self._cell.object_names():
+      return None
+    return self._cell.printer_state().door_deg
+
+  def _assume_door(self, door_deg: float, why: str) -> WorldReading:
+    """On a real arm: takes the door to be at `door_deg`, in the belief too."""
+    reading = dataclasses.replace(
+      self._world_reading(self._phase), door_deg=door_deg
+    )
+    self._cell.write_door(reading)
+    self._say(f"[assumed] door at {door_deg:.1f} deg ({why})")
+    return reading
+
+  def _skipped(self, phase: Phase, what: str) -> None:
+    self._say(f"[assumed] {phase}: {what} is not checked (nothing measures it)")
+
+  def _world_reading(self, phase: Phase) -> WorldReading:
+    reading = self._cell.world()
     if reading is None:
       raise PhaseFailed(
         EXIT_CODES[phase],
-        f"{phase}: Gazebo cannot be read (gz CLI, GZ_PARTITION, GZ_IP,"
-        " GZ_RELAY, a running simulation)",
+        f"{phase}: the world cannot be read (in simulation: Gazebo, the gz"
+        " CLI, GZ_PARTITION, GZ_IP, GZ_RELAY; on a real arm: the belief"
+        " world's printer)",
       )
     return reading
 
-  def _steady_door(self, phase: Phase) -> GazeboReading:
-    """The door once it is at rest: two readings apart in time that agree."""
-    last = self._gazebo(phase)
+  def _steady_door(self, phase: Phase) -> WorldReading:
+    """The door once it is at rest: two readings apart in time that agree.
+
+    An assumed door is at rest by assumption.
+    """
+    last = self._world_reading(phase)
+    if not last.measured:
+      return last
     for _ in range(STEADY_TRIES):
       self._cell.sleep(STEADY_WAIT_S)
-      reading = self._gazebo(phase)
+      reading = self._world_reading(phase)
       # In simulation time too: a paused simulation repeats one pose.
       if (
         reading.stamp_s - last.stamp_s >= STEADY_MIN_S
@@ -1198,8 +1275,8 @@ class Flow:
 
     self._anyway("clean up the belief world", delete)
 
-  def _part_in_gazebo(self, phase: Phase, part: UnloadPartConfig) -> poses.Pose:
-    pose = self._gazebo(phase).parts.get(part.name)
+  def _part_in_world(self, phase: Phase, part: UnloadPartConfig) -> poses.Pose:
+    pose = self._world_reading(phase).parts.get(part.name)
     if pose is None:
       raise PhaseFailed(
         EXIT_CODES[phase], f"{phase}: Gazebo does not show '{part.name}'"

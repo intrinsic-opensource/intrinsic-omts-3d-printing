@@ -293,14 +293,34 @@ It is empty now: the poses and angles come from the offline geometry study
 (scan poses, bed views A and B, handle looks, outfeed line, release at 6 deg),
 since run in Gazebo (results below).
 
-**Simulation so far; the real robot is the goal.** Every step was run in
-Gazebo only. On the real reBot it needs what simulation stands in for: the
-real D415 perception (`locate_known_part` and `locate_door_handle` on real
-depth images, research/HANDOFF.md 5f.11), and the host checks that compare
-each step with Gazebo today (they must be replaced by camera or joint checks;
-until then the tool refuses a real cell). The first real run is planned only
-with a part the perception is set up for (one of `unload.parts`, e.g. the
-40 mm cube), not with arbitrary prints.
+**The real arm: `--real_arm`.** The flow's decisions come from the belief
+world; Gazebo only measures what the real cell does not: the door angle and
+where the part is. With `--real_arm` nothing is measured and the door is
+assumed:
+
+| Where | Simulation (default) | `--real_arm` |
+|---|---|---|
+| Before the run | Gazebo's door shut, Gazebo and belief agree | the belief's door (shut); a person checks the real door and gripper |
+| After opening | Gazebo's door, written to the belief | the angle the swing reached (the door tree writes it) |
+| The part | compared with Gazebo's; rise, hold and place checked | the camera's pose only; rise, hold and place not checked |
+| Before closing | the camera's handle angle must agree with Gazebo's | the camera's handle angle is the door's (bar and handle must agree) |
+| After the closing arc | Gazebo's door (a corrective step above 10 deg) | the release angle (`unload.close_release_deg`) |
+| After letting go | Gazebo's door at most 1 deg | shut (the self-closing hinge), assumed |
+
+It is required on a real deployment (without it the tool refuses one) and
+works in simulation too, to rehearse that run: the arm moves in Gazebo, but
+the flow does not read it. `--test_door_drift_deg` is refused with it. What
+has run: the flow's unit tests in this mode (`test_unload_flow`); not yet
+the rehearsal on the cluster, nor anything on the real arm. The real arm needs the reBot's ICON hardware
+module in the deployment and the real D415 perception (`locate_known_part` and
+`locate_door_handle` on real depth images, research/HANDOFF.md 5f.11). The
+first real run is planned only with a part the perception is set up for (one
+of `unload.parts`, e.g. the 40 mm cube), not with arbitrary prints.
+
+```bash
+bazel run //tools/printer:unload_printer -- --address=<cluster>:17080 \
+  --real_arm --printer=printer_<name> --wait_ready_min=60
+```
 
 **Printer status before the door opens.** Right after the marker scan (the
 printer is then only added to the belief world; the arm stays outside, at
