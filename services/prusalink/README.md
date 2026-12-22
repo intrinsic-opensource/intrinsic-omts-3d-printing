@@ -178,7 +178,7 @@ skills and gRPC clients get its path and state (`ModelStatus`).
 | `GET /v1/jobs/{id}/model` | `GetModelStatus(job_id)` | That job's model (404 if never seen) |
 | `GET /v1/jobs/{id}/model.stl`, `.../part.stl`, `.../supports.stl`, `.../by_type/{type}.stl` | — | The STL (`model/stl`) |
 | `POST /v1/jobs/{id}/pause\|resume\|stop\|continue` | `CommandJob(JobCommand)` | Job commands; off unless `--//:printer_job_commands` (or `--enable-job-commands`), HTTP 403 otherwise |
-| `POST /v1/bed/lower` | `LowerBed(LowerBedRequest)` | Lowers the bed to the configured height (gRPC: or `target_z_mm`); `moved`, `axis_z_mm`, `move_job_id`. 409: `bed_lowering_disabled` (no height), `printer_busy`, `printer_refused_job`, `printer_needs_attention` (a dialog), `bed_move_running`; 502: `bed_move_incomplete` (the job ended short), `invalid_telemetry` (no `axis_z`); 504: `bed_not_settled` (the bed still moving before the move), `bed_move_not_started`, `bed_move_timeout` |
+| `POST /v1/bed/lower` | `LowerBed(LowerBedRequest)` | Lowers the bed to the configured height (gRPC: or `target_z_mm`); `moved`, `axis_z_mm`, `move_job_id`. The HTTP route needs job commands enabled (else 403 `commands_disabled`: it starts a job); gRPC `LowerBed`, which the skill uses, needs only the unload height. 409: `bed_lowering_disabled` (no height), `printer_busy`, `printer_refused_job`, `printer_needs_attention` (a dialog), `bed_move_running`; 502: `bed_move_incomplete` (the job ended short), `invalid_telemetry` (no `axis_z`); 504: `bed_not_settled` (the bed still moving before the move), `bed_move_not_started`, `bed_move_timeout` |
 
 HTTP results are protobuf JSON with snake_case names; `int64` ids and times are
 strings; absent optionals are omitted, not zero. Upstream 404/409 are kept;
@@ -218,7 +218,7 @@ machine with the repository; the first two keep running in the background.
 
 ```bash
 python3 tools/mock_printer/mock_printer.py --host 127.0.0.1 --port 18095 --print-seconds 3 --cool-seconds 5 &
-bazel run //services/prusalink:prusalink_server -- --printer-url http://127.0.0.1:18095 --username maker --password mock-only --http-port 18096 --grpc-port 18097 --storage-dir /tmp/omts-bedcheck --unload-bed-z-mm 200 &
+bazel run //services/prusalink:prusalink_server -- --printer-url http://127.0.0.1:18095 --username maker --password mock-only --http-port 18096 --grpc-port 18097 --storage-dir /tmp/omts-bedcheck --unload-bed-z-mm 200 --enable-job-commands &
 printf 'G90\nG1 Z0.2 F600\nG1 X10 E1\nG1 Z31.5\n' | curl -s --digest -u maker:mock-only -X PUT -H 'Print-After-Upload: ?1' --data-binary @- http://127.0.0.1:18095/api/v1/files/usb/part.gcode -w '%{http_code}\n'
 sleep 5; curl -s localhost:18096/v1/status; echo
 curl -s -X POST localhost:18096/v1/bed/lower; echo
@@ -261,7 +261,8 @@ What this shows, and the service cannot: that the move job starts without a
 dialog, how long it takes, and how far the park goes. To check the service
 itself against the printer, run step A's `prusalink_server` line with
 `--printer-url http://<printer>` and `--username`/`--password-env`, from a
-machine that reaches the printer, with the printer `FINISHED` and its bed
+machine that reaches the printer (`--enable-job-commands` stays: the HTTP
+route starts a job), with the printer `FINISHED` and its bed
 above the height (step 2), then `curl -s -X POST localhost:18096/v1/bed/lower`.
 
 ## Test and run

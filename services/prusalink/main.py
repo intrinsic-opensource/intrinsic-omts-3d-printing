@@ -158,22 +158,23 @@ def run(args: argparse.Namespace) -> None:
       logging.info("Pulling each new job's G-code into %s", watcher.root)
     else:
       logging.info("Job pull disabled: telemetry only")
-      # Still watch the job, so a print is known once a real printer stops
-      # listing it at FINISHED (PrusaLinkClient's job memory).
-      interval = config.poll_interval_seconds or 2.0
+    # Watch the job either way (the pull notes only jobs it can download), so
+    # a print is known once a real printer stops listing it at FINISHED
+    # (PrusaLinkClient's job memory).
+    interval = config.poll_interval_seconds or 2.0
 
-      def remember_jobs() -> None:
-        while not stop.wait(interval):
-          try:
-            printer.get_job()
-          except client.ServiceError:
-            pass
-          except Exception:  # The thread must outlive any bad answer.
-            logging.exception("Job memory poll failed")
+    def remember_jobs() -> None:
+      while not stop.wait(interval):
+        try:
+          printer.get_job()
+        except client.ServiceError:
+          pass
+        except Exception:  # The thread must outlive any bad answer.
+          logging.exception("Job memory poll failed")
 
-      threading.Thread(
-        target=remember_jobs, name="job-memory", daemon=True
-      ).start()
+    threading.Thread(
+      target=remember_jobs, name="job-memory", daemon=True
+    ).start()
 
     def info() -> dict:
       url = printer.url if printer.locator is None else printer.locator.found

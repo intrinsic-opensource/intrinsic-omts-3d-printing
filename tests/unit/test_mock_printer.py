@@ -240,6 +240,14 @@ class AutoSimulationTest(_Base):
     self.assertEqual(status["printer"]["axis_z"], 275.0)  # 230 + 50, capped
     self.assertEqual(status["printer"]["temp_bed"], 41.0)
 
+  def test_a_print_set_by_hand_after_a_move_job_keeps_printing(self):
+    self.put("omts_lower_bed.gcode", b"G90\nG1 Z230 F600\n").close()
+    self.now[0] += mock.MOVE_SECONDS
+    self.assertEqual(self.status()["printer"]["state"], "FINISHED")
+    self.sim.update({"state": "PRINTING"})
+    self.now[0] += 2 * mock.MOVE_SECONDS
+    self.assertEqual(self.status()["printer"]["state"], "PRINTING")
+
   def test_attention_lists_the_job(self):
     self.put("a.gcode", b"G1 X1\n").close()
     self.sim.update({"state": "ATTENTION"})

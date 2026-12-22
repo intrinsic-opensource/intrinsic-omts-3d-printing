@@ -339,8 +339,12 @@ class RealPrinterTest(parameterized.TestCase):
       return request(method, path, *args, **kwargs)
 
     printer.request = no_job
-    status = printer.get_status()
+    status = printer.get_status()  # reported live, not remembered
+    self.assertEqual((status.job_id, status.job_id_remembered), (99, False))
+    self.simulator.update({"state": "FINISHED"})  # no longer listed
+    status = printer.get_status()  # never named: the last named print
     self.assertEqual((status.job_id, status.job_id_remembered), (42, True))
+    self.simulator.update({"state": "PRINTING"})
     printer.request = request
     status = printer.get_status()  # named now: a print
     self.assertEqual((status.job_id, status.job_id_remembered), (99, False))
@@ -359,16 +363,24 @@ class RealPrinterTest(parameterized.TestCase):
       with self.assertRaises(grpc.RpcError) as cm:
         stub.LowerBed(pb.LowerBedRequest(target_z_mm=300), timeout=10)
       self.assertEqual(cm.exception.code(), grpc.StatusCode.INVALID_ARGUMENT)
-    httpd = server.make_http_server(printer, False, "127.0.0.1", 0)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    self.addCleanup(httpd.server_close)
-    self.addCleanup(thread.join)
-    self.addCleanup(httpd.shutdown)
-    request = urllib.request.Request(
-      f"http://127.0.0.1:{httpd.server_port}/v1/bed/lower", method="POST"
-    )
-    with urllib.request.urlopen(request, timeout=10) as response:
+
+    def serve(enabled):
+      httpd = server.make_http_server(printer, enabled, "127.0.0.1", 0)
+      thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+      thread.start()
+      self.addCleanup(httpd.server_close)
+      self.addCleanup(thread.join)
+      self.addCleanup(httpd.shutdown)
+      return urllib.request.Request(
+        f"http://127.0.0.1:{httpd.server_port}/v1/bed/lower", method="POST"
+      )
+
+    # It starts a job: over HTTP only with job commands enabled.
+    with self.assertRaises(urllib.error.HTTPError) as cm:
+      urllib.request.urlopen(serve(False), timeout=10)
+    self.assertEqual(cm.exception.code, 403)
+    cm.exception.close()
+    with urllib.request.urlopen(serve(True), timeout=10) as response:
       body = json.loads(response.read())
     # The park after the gRPC move (190 + 50) left it lower than 200.
     self.assertFalse(body["moved"])

@@ -217,7 +217,13 @@ def make_http_server(
           self.send_proto(result)
           return
         if self.command == "POST" and path == "/v1/bed/lower":
-          # The configured height only: no body, nothing else to check.
+          # The configured height only: no body. It starts a job on the
+          # printer, so over plain HTTP only with job commands enabled, like
+          # CommandJob; the skills use gRPC (the unload height is the opt-in).
+          if not enabled:
+            raise client.ServiceError(
+              403, "commands_disabled", "Job commands are disabled"
+            )
           self.send_proto(printer.lower_bed())
           return
         match = re.fullmatch(

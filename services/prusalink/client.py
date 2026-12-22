@@ -424,8 +424,10 @@ class PrusaLinkClient:
         live_id = integer(job["id"], "job.id")
       if "progress" in job:
         progress = number(job["progress"], "job.progress")
-    move = live_id is not None and self._is_move(live_id)
+    kind = None if live_id is None else self._is_move(live_id)
+    move = kind is True
     if live_id is not None and not move:
+      # A print, or a job not named yet (reported, not remembered).
       result.job_id = live_id
       if progress is not None:
         result.progress_percent = progress
@@ -453,7 +455,7 @@ class PrusaLinkClient:
     result.observed_at.GetCurrentTime()
     return result
 
-  def _is_move(self, job_id: int) -> bool:
+  def _is_move(self, job_id: int) -> bool | None:
     """Whether a listed job is LowerBed's, by its file name.
 
     The current print needs no lookup; any other id (a new one, or a move
@@ -474,9 +476,9 @@ class PrusaLinkClient:
         names = (file.get("display_name"), file.get("name"))
     if not any(isinstance(n, str) and n for n in names):
       # No name this time (the lookup failed, or the job already ended):
-      # remember nothing, and keep it apart from the print until a later
-      # poll names it.
-      return True
+      # remember nothing until a later poll names it. While LowerBed runs it
+      # is taken for the move job, else (None) for a print not named yet.
+      return True if self._move_lock.locked() else None
     return self._note_job(job_id, *names)
 
   def _note_job(self, job_id: int, *names: object) -> bool:

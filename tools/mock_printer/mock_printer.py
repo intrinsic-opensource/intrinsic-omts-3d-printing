@@ -210,6 +210,7 @@ class MockPrinter:
       self.park_from = (now, self._park(self.move_z))
       self._set_state("FINISHED")
       self.log(f"bed moved to Z {self.move_z:g}")
+      self.move_z = None  # done: a later print is a print
       return
     if self.park_from is not None and now - self.park_from[0] >= PARK_SECONDS:
       self.axis_z = self.park_from[1]
@@ -263,6 +264,7 @@ class MockPrinter:
           and data["state"] == "FINISHED"
         )
         self._set_state(data["state"])
+        self.move_z = None  # a state set by hand: no move job any more
         if printed and "axis_z" not in data:
           self.axis_z = self._end_z()
         if data["state"] == "FINISHED" and "temp_bed" not in data:
