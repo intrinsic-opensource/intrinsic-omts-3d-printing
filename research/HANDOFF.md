@@ -2344,7 +2344,7 @@ the arm outside, lowers a finished print's bed once, and waits (every 15 s,
 `--wait_ready_min`, default 60) while the printer prints, cools or lowers
 the bed; only `ready_for_unload` opens the door.
 
-**Real arm (`--real_arm`, branch `feat/unload-real-arm`).** The decisions
+**Real arm (`--real_arm`).** The decisions
 already came from the belief world; Gazebo was read only as a sensor for
 what a real cell does not measure (the door angle, where the part is) and as
 a check of perception against the truth. With `--real_arm` the world is
