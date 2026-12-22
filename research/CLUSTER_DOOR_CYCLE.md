@@ -133,7 +133,61 @@ nothing plans during a swing.
    node, but it has the gripper's dwells, as `execute_code`, and they ran
    on the cluster.
 
-## 4. Later
+## 4. Results (2026-12-22)
+
+All four steps were run, on the single-node simulation cluster without a GPU
+(the passive hinge, the door closed at the start).
+
+1. **Camera probe: done.** `open_door_bt --stop_after=locate` located the
+   printer from look pose 1, 1.7 mm from Gazebo's pose: the camera renders
+   without a GPU, and the sim config keeps `door.detect: true`.
+2. **The tree: done** (`7fa77e7`). `cycle.with_door`,
+   `open_door.build_door_cycle_nodes` and `build_door_gripper` in `src/`;
+   tests in `test_behaviors`, `test_open_door_behavior` and `test_config`.
+3. **Direct run: SUCCEEDED** in about 90 s. Gazebo's door, read every 0.5 s
+   from the `pose/info` topic:
+   * opened from 0 to 88.7° (the target is 90);
+   * the closing push brought it down to 22.2° (the release is at 20);
+   * after the release, while the arm backed off and went home, it swung
+     back open to 46°.
+
+   The rest agreed with the belief world: the arm at `park_left` and the
+   gripper within 0.04 mm, the printer 1.7 mm off (the locate's measurement).
+   The part was let go at A and landed flat below it, an expected difference
+   for a release in the air.
+4. **Stored process: SUCCEEDED.** `ai.omts.rebot_cycle`, 2,263 lines, ran
+   in about 2 min 20 s with no host process attached. The door traced the
+   same way: 89.4°, then 20.6°, then 46° after the release, settling at
+   49.3°.
+
+   The failure check, `ai.omts.rebot_cycle_unreachable` (stored with the
+   part moved out of reach in the belief world), ended FAILED in 39 s:
+   * the door opened, every door step succeeding;
+   * the pick failed at its first node, "Known-Pose Grasp Frame Update",
+     before any motion towards the part;
+   * the arm was at `park_left`, and the door open (89.7° in Gazebo, 90 in
+     the belief), as section 1 says for this version.
+
+**Finding: the door reopens after the closing release.** This is in Gazebo
+only, and only when the same run opened the door first. Run alone after a
+reset that sets the door open, the closing tree leaves the door at 20.4°.
+
+The difference is the handle's turning bar (`crank_pivot`). With the passive
+hinge it spins freely in Gazebo, and the belief world does not track it
+(`REAL_ARM_DOOR_CLOSE.md`, "The bar's turn at 90 deg"). After the combined
+runs the bar was turned 153° and 171° from the closed-door reset's angle. A
+reset puts the bar back at the configured angle, so the closing tree alone
+grips a bar where the model says it is. After an opening pull the bar is
+wherever the pull left it. The release or the back-off then drags the door
+open again, over about 4 s.
+
+On the real cell the magnet shuts the door from 20 to 40°, so 46° would stay
+open. Open questions:
+* what in the back-off drags the door: the Gazebo fingers opening fully
+  (about 102 mm, against the belief's 50 mm), or the turned bar;
+* whether the real bar turns the same way during a pull.
+
+## 5. Later
 
 * **Close the door after a failed pick.** A fallback around the cycle that,
   on failure, goes home, closes the door and then fails, so the printer is
@@ -146,3 +200,5 @@ nothing plans during a swing.
   tree.
 * **A belief door during the swings** without `sync_door`, if anything ever
   needs to plan mid-swing.
+* **The reopening after the closing release** (section 4): find what drags
+  the door, and keep the door at the release angle in Gazebo.

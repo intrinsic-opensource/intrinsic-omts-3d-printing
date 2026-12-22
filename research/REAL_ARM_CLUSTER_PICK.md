@@ -367,7 +367,9 @@ there:
 with the known-pose sim config (below), `omts_app --save_process=ai.omts.rebot_pick`
 stored the tree. `inctl asset list` showed it, and `inctl process get` read it
 back: 515 lines, with the pre-plan, the back-out's `Fallback` and `Pick
-Failed`, and no `PythonScript` node.
+Failed`. It has `PythonScript` nodes: the sim pinch gripper's dwells, stored
+as `execute_code`, which ran on the cluster. (Before 2026-12-22 this note said
+there were none; the search used the wrong name.)
 
 * **Run:** one SDK call, `executive.run_async(solution.processes[id])`,
   submitted it and returned at once. With no host process attached, the
@@ -432,6 +434,11 @@ The real config already has the fixes: `bed=mockup`, tilt 55 and
 `enclosure_object_name: printer`. Not run in sim: the joint sync and the hold
 check (real-hardware skills), the estimate timeout (no estimator), and the
 back-out's own path.
+
+### With the door (2026-12-22)
+
+One tree now opens the door, runs this cycle and closes the door; it was
+stored and run the same way. See `CLUSTER_DOOR_CYCLE.md`.
 
 ## 5. What stays off the cluster
 
