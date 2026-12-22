@@ -34,9 +34,13 @@ from src.utils.world_utils import (
 
 # The reBot cell's layouts: each of these files sets the printer's pose (and the
 # part's), overriding printer.updates.pbtxt and printed_part.updates.pbtxt. The
-# deploy applies at most one (--//models/printer:layout=door_test or =cube40);
-# applying several, or one before the base files, leaves a mix.
-_LAYOUT_FILES = ("cube40.updates.pbtxt", "printer_door_test.updates.pbtxt")
+# deploy applies at most one (--//models/printer:layout=door_test, =cube40 or
+# =unload); applying several, or one before the base files, leaves a mix.
+_LAYOUT_FILES = (
+  "cube40.updates.pbtxt",
+  "printer_door_test.updates.pbtxt",
+  "printer_unload.updates.pbtxt",
+)
 # Files whose poses a layout file overrides, so they must come before it.
 _LAYOUT_BASE_FILES = ("printer.updates.pbtxt", "printed_part.updates.pbtxt")
 # The two door states set the same joints: the last one applied wins.
@@ -130,7 +134,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
       "Cell setup directory under configs/<setup>/ whose *.updates.pbtxt"
       " files to apply when --files is omitted (default: omts). The files"
       " the default deploy does not load (the reBot cell's layouts, such as"
-      " cube40 and printer_door_test, and the closed-door state) are"
+      " cube40, printer_door_test and printer_unload, and the closed-door"
+      " state) are"
       " skipped: name them with --files."
     ),
   )

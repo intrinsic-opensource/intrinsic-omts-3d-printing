@@ -56,6 +56,16 @@ flowchart LR
    continuous operation wraps the 5-subtree sequence in `bt.Loop(max_times=N,
    do_child=...)` (`max_times > 1` for finite cycles, `max_times = 0` for
    continuous operation).
+   **Exception, host-sequenced operations:** `//tools/printer:unload_printer`
+   (explore a printer, unload its bed, close its door; simulation only) runs
+   one operation per step and measures and checks on the host between them,
+   because its checks read the simulation (Gazebo) and the world client, which
+   a tree cannot. Each operation must end SUCCEEDED
+   (`src/utils/execution_utils.run_operation`: anything else, a suspend
+   included, stops the run; SIGINT and SIGTERM cancel), there is no resume, and
+   its builders (`src/behaviors/explore_unload.py`, `open_door.py`) return plain
+   nodes so the steps can be merged into one tree later. It uses no
+   `bt.Branch`.
 2. **Strict Typed YAML Configuration**:
    Cell parameters live in `configs/<cell>/app_config.yaml` and parse into
    frozen dataclasses (`AppConfig`, `RobotConfig`, `GripperConfig`,

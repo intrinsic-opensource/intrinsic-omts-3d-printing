@@ -69,7 +69,8 @@ two arms, the plate, the bar). E was drawn on the real pane face (y 0.005); the
 simulated pane's outer face is at y 0.0075, so the whole gizmo sits 2.5 mm
 further out (`E_SIM_OFFSET_Y` in `src/core/door.py`). The door link's mass
 (0.928 kg) and the bar's (0.045 kg) include the gizmo. **Pull only, no lift:**
-the arm only ever pulls the bar to open the door, never pushes it towards the
+opening, the arm only ever pulls the bar (closing by guiding the bar is
+`unload_printer`'s, released at about 6 deg, never pressed shut), never pushes it towards the
 printer, never lifts it and never brushes the plate (on the real door a push
 loads the pane's edge and the stock flange, a lift slides the rail off the
 strip; the simulation cannot show that).

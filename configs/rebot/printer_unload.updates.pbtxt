@@ -1,0 +1,118 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+
+# Unload layout (--//models/printer:layout=unload): the printer at d = 0.75 m,
+# in line with the arm, where offline checks find both the door's swing to 130
+# deg and the bed grasp in reach (the door needs d >= 0.70, the bed grasp has no
+# IK from 0.78). One known part is on the bed and the others are parked. Applied
+# after printer.updates, printed_part.updates, test_parts.updates and the door
+# files, whose printer and part poses it overrides. Deploy it with the door
+# closed and the passive hinge (--//models/printer:door=closed
+# --//models/printer:hinge=passive).
+#
+# NOTE: like printer_door_test.updates.pbtxt, this moves only the printer and
+# the parts. `view` and `outfeed_transit` (scene.updates.pbtxt) keep their poses
+# for the default distance (0.5895 m): the unload flow writes its own frames
+# once it has measured the printer.
+
+# Attached to the ground slab, so Gazebo welds its base to the ground and the
+# arm cannot push it (printer_door_test.updates.pbtxt).
+updates {
+  reparent_object {
+    object { by_name { object_name: "printer" } }
+    parent_object {
+      reference { by_name { object_name: "rebot_ground" } }
+      entity_filter { include_base_entity: true }
+    }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "printer" } } }
+    node_to_update { by_name { object { object_name: "printer" } } }
+    a_t_b {
+      position { x: 0.7500 y: -0.0064 z: 0.0000 }
+      orientation { x: 0.000000 y: 0.000000 z: 0.707107 w: 0.707107 }
+    }
+  }
+}
+
+# The 40 mm cube in the middle of the bed: the bed's top centre is printer
+# (0.006, 0.030, 0.1434), so root (0.720, 0.000, 0.1434), plus half the cube.
+updates {
+  reparent_object {
+    object { by_name { object_name: "test_cuboid_40x40x40" } }
+    new_parent { reference { by_name { object_name: "root" } } }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "test_cuboid_40x40x40" } } }
+    node_to_update {
+      by_name { object { object_name: "test_cuboid_40x40x40" } }
+    }
+    a_t_b {
+      position { x: 0.7200 y: 0.0000 z: 0.1634 }
+      orientation { x: 0.000000 y: 0.000000 z: 0.000000 w: 1.000000 }
+    }
+  }
+}
+
+# Parked on the ground behind the robot, out of its reach, where
+# test_parts.updates.pbtxt parks them. The printed part, which the other
+# layouts put on the bed, takes the cube's parking spot.
+updates {
+  reparent_object {
+    object { by_name { object_name: "test_cuboid_80x20x40" } }
+    new_parent { reference { by_name { object_name: "root" } } }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "test_cuboid_80x20x40" } } }
+    node_to_update {
+      by_name { object { object_name: "test_cuboid_80x20x40" } }
+    }
+    a_t_b {
+      position { x: -0.8500 y: 0.0000 z: 0.0200 }
+      orientation { x: 0.000000 y: 0.000000 z: 0.000000 w: 1.000000 }
+    }
+  }
+}
+updates {
+  reparent_object {
+    object { by_name { object_name: "test_benchy" } }
+    new_parent { reference { by_name { object_name: "root" } } }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "test_benchy" } } }
+    node_to_update { by_name { object { object_name: "test_benchy" } } }
+    a_t_b {
+      position { x: -0.8500 y: 0.7500 z: 0.0240 }
+      orientation { x: 0.000000 y: 0.000000 z: 0.000000 w: 1.000000 }
+    }
+  }
+}
+updates {
+  reparent_object {
+    object { by_name { object_name: "rebot_printed_part" } }
+    new_parent { reference { by_name { object_name: "root" } } }
+  }
+}
+updates {
+  update_transform {
+    node_a { by_name { object { object_name: "root" } } }
+    node_b { by_name { object { object_name: "rebot_printed_part" } } }
+    node_to_update { by_name { object { object_name: "rebot_printed_part" } } }
+    a_t_b {
+      position { x: -0.8500 y: -0.2500 z: 0.0150 }
+      orientation { x: 0.000000 y: 0.000000 z: 0.000000 w: 1.000000 }
+    }
+  }
+}

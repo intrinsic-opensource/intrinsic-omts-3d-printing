@@ -1,0 +1,46 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "lower_printer_bed" }
+display_name: "Lower printer bed"
+vendor { display_name: "OMTS" }
+documentation { description: "Lowers the bed of a FINISHED print to the printer service's unload height (unload_bed_z_mm, PrusaLink axis_z) so a gripper has room above the part. The service sends a one-move job that never homes, and waits until the bed is there; a bed already that low is left alone. A cancel takes effect before the move starts or once it has ended. Refuses when the printer is not FINISHED or (with expected_job_id) finished another job. Moves the printer's bed, never a robot: run it before the door opens." }
+options {
+  supports_cancellation: true
+  execution_timeout { seconds: 620 }
+  python_config {
+    skill_module: "skills.printer.printer_skills"
+    proto_module: "skills.printer.read_printer_status_pb2"
+    create_skill: "skills.printer.printer_skills.LowerPrinterBed"
+  }
+}
+dependencies {
+  required_equipment {
+    key: "printer"
+    value {
+      capability_names: "omts.prusalink.PrusaLinkService"
+      sharing_type: WRITE
+    }
+  }
+}
+parameter { message_full_name: "omts.printer.LowerPrinterBedParams" }
+return_type { message_full_name: "omts.printer.LowerPrinterBedResult" }
+status_info { code: 1001 title: "Invalid printer skill parameters or equipment" }
+status_info { code: 1002 title: "PrusaLink service unavailable" }
+status_info { code: 1003 title: "Printer not finished, or another job" }
+status_info { code: 1004 title: "Invalid or stale printer observation" }
+status_info { code: 1005 title: "Bed move failed" }

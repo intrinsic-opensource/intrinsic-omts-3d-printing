@@ -20,6 +20,8 @@ Modes:
   wait        wait until the job is finished and cool (wait_for_printer_ready)
   model       one job-model snapshot (ai.omts.read_job_model)
   wait-model  wait until the STL of a job is built (wait_for_job_model)
+  lower-bed   lower a finished print's bed to the service's unload height
+              (ai.omts.lower_printer_bed; moves the printer's bed)
   monitor     both read skills in one live screen, refreshed in place
 """
 
@@ -39,6 +41,7 @@ _MONITOR_COLORS = {
   "READY_TO_UNLOAD": "\x1b[1;32m",
   "MODEL_READY": "\x1b[1;32m",
   "WAITING_FOR_COOLING": "\x1b[1;33m",
+  "WAITING_FOR_BED": "\x1b[1;33m",
   "DOWNLOADING": "\x1b[1;33m",
   "CONVERTING": "\x1b[1;33m",
   "WAITING_FOR_PRINT": "\x1b[1;34m",
@@ -56,6 +59,7 @@ def _skill(solution, mode: str):
     "wait": skills.wait_for_printer_ready,
     "model": skills.read_job_model,
     "wait-model": skills.wait_for_job_model,
+    "lower-bed": skills.lower_printer_bed,
   }[mode]
 
 
@@ -68,8 +72,13 @@ def _kwargs(solution, args, mode: str) -> dict:
     kwargs["expected_job_id"] = args.job_id
   if mode == "wait-model" and args.after_job_id is not None:
     kwargs["after_job_id"] = args.after_job_id
+  if mode == "lower-bed" and args.target_z is not None:
+    kwargs["target_z_mm"] = args.target_z
   if mode in ("wait", "wait-model"):
-    kwargs["timeout_seconds"] = args.timeout
+    kwargs["timeout_seconds"] = args.timeout or 120
+  if mode == "lower-bed" and args.timeout is not None:
+    kwargs["timeout_seconds"] = args.timeout  # else the skill's 330 s
+  if mode in ("wait", "wait-model"):
     kwargs["poll_interval_seconds"] = args.interval
   return kwargs
 
@@ -236,7 +245,15 @@ def main() -> None:
   parser.add_argument("--printer", default="prusalink")
   parser.add_argument(
     "--mode",
-    choices=("read", "watch", "wait", "model", "wait-model", "monitor"),
+    choices=(
+      "read",
+      "watch",
+      "wait",
+      "model",
+      "wait-model",
+      "lower-bed",
+      "monitor",
+    ),
     default="read",
   )
   parser.add_argument(
@@ -252,7 +269,18 @@ def main() -> None:
     default=None,
     help="wait-model: only accept a job newer than this id",
   )
-  parser.add_argument("--timeout", type=float, default=120)
+  parser.add_argument(
+    "--target-z",
+    type=float,
+    default=None,
+    help="lower-bed: the bed height (axis_z, mm) instead of the service's",
+  )
+  parser.add_argument(
+    "--timeout",
+    type=float,
+    default=None,
+    help="seconds; wait modes default to 120, lower-bed to the skill's 330",
+  )
   parser.add_argument("--interval", type=float, default=1)
   parser.add_argument(
     "--samples", type=int, default=0, help="Watch samples; 0 means until Ctrl-C"

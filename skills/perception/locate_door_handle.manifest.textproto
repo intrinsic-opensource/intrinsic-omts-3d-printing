@@ -1,0 +1,36 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "locate_door_handle" }
+display_name: "Locate door handle"
+vendor { display_name: "OMTS" }
+documentation { description: "Captures one depth frame and finds the printer door's handle (design G) on its circle about the hinge, which measures the door angle. CPU only. Never moves a robot and never writes the world." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 120 }
+  python_config {
+    skill_module: "skills.perception.locate_door_handle"
+    proto_module: "skills.perception.locate_door_handle_pb2"
+    create_skill: "skills.perception.locate_door_handle.LocateDoorHandle"
+  }
+}
+parameter { message_full_name: "omts.perception.LocateDoorHandleParams" }
+return_type { message_full_name: "omts.perception.LocateDoorHandleResult" }
+status_info { code: 2001 title: "Invalid locate_door_handle parameters" }
+status_info { code: 2002 title: "Camera capture failed or sensor missing" }
+status_info { code: 2003 title: "The handle was not found" }
+status_info { code: 2004 title: "Two door angles fit" }

@@ -57,14 +57,21 @@ class Robot:
     self,
     solution: Any,
     config: RobotConfig,
+    *,
+    require_excluded_objects: bool = False,
   ) -> None:
     """Initializes the robot adapter with collision checking enabled.
 
     Args:
         solution: Connected SBL deployment instance (from deployments.connect).
         config: Scoped RobotConfig defining arm part and tool frame names.
+        require_excluded_objects: Raise when a collision exclusion names an
+          object that is not in the belief world. By default such a pair is
+          skipped, so a cell can list optional objects; but a tree built
+          before its object exists then silently lacks the exclusion.
     """
     self._solution = solution
+    self._require_excluded_objects = require_excluded_objects
     self._arm_part_name = config.arm_part_name
     self._tool_object_name = config.tool_object_name
     self._tool_frame_name = config.tool_frame_name
@@ -262,11 +269,13 @@ class Robot:
 
     Each name is an object, or "object/entity" to name one of its entities
     (links), for example "printer/crank_handle". Pairs whose objects are not
-    in the world are skipped; a named entity must exist in its object, since
-    a misspelled one would exclude nothing and hide a needed exclusion.
+    in the world are skipped, or rejected with `require_excluded_objects`; a
+    named entity must exist in its object, since a misspelled one would exclude
+    nothing and hide a needed exclusion.
 
     Raises:
-        ValueError: A malformed name, or an entity its object does not have.
+        ValueError: A malformed name, an entity its object does not have, or
+          (with `require_excluded_objects`) an object not in the world.
     """
     if not excluded_collision_pairs:
       return None
@@ -315,6 +324,20 @@ class Robot:
       if object_exists_in_world(self._solution, split(left)[0])
       and object_exists_in_world(self._solution, split(right)[0])
     ]
+    if self._require_excluded_objects:
+      missing = sorted(
+        {
+          split(name)[0]
+          for pair in excluded_collision_pairs
+          for name in pair
+          if not object_exists_in_world(self._solution, split(name)[0])
+        }
+      )
+      if missing:
+        raise ValueError(
+          f"Collision exclusions name object(s) {missing} that are not in the"
+          " belief world; the motion would lack an exclusion it needs."
+        )
     if not valid_pairs:
       return None
     for pair in valid_pairs:
@@ -421,12 +444,14 @@ class Robot:
     return bt.Task(action=skill_action, name=task_name)
 
   def build_preplan_task(
-    self, move_task: bt.Node, name: str | None = None
+    self, move_task: bt.Node | Sequence[bt.Node], name: str | None = None
   ) -> bt.Node:
-    """Builds an `ai.intrinsic.preplan_motion` task for a move_robot task.
+    """Builds an `ai.intrinsic.preplan_motion` task for move_robot tasks.
 
     It plans `move_task`'s motion with the same parameters and moves
-    nothing. move_robot itself plans and executes in one call, so its
+    nothing. Given several move tasks, it plans them in order, each from
+    where the one before ends (preplan_motion's ordered list of calls).
+    move_robot itself plans and executes in one call, so its
     failure cannot tell the two apart. The preplan is a close proxy for
     move_robot's own plan, not an exact one: it plans in a copy of the
     belief world from the arm's belief joint positions, while move_robot
@@ -436,31 +461,38 @@ class Robot:
     "cannot be planned", not only a motion without a plan.
 
     Args:
-        move_task: A task built by this adapter's move builders.
+        move_task: A task built by this adapter's move builders, or a
+          non-empty sequence of them, in the order they run.
         name: Task name.
 
     Raises:
-        ValueError: `move_task` is not a move_robot call with plain
-          parameters (blackboard assignments would be lost).
+        ValueError: A task is not a move_robot call with plain parameters
+          (blackboard assignments would be lost), or none is given.
     """
-    call = move_task.proto.task.call_behavior
-    if call.skill_id != "ai.intrinsic.move_robot" or call.assignments:
-      raise ValueError(
-        "build_preplan_task needs a move_robot task without blackboard "
-        f"assignments, got '{call.skill_id}'."
-      )
+    tasks = [move_task] if isinstance(move_task, bt.Node) else list(move_task)
+    if not tasks:
+      raise ValueError("build_preplan_task needs at least one move task.")
     preplan = self._solution.skills.ai.intrinsic.preplan_motion
     skills_ns = preplan.intrinsic_proto.skills
-    # The SBL wrapper's proto class, as in preplan_motion's descriptors.
-    params = skills_ns.MoveRobotParams.wrapped_type()
-    if not call.parameters.Unpack(params):
-      raise ValueError(
-        f"Cannot read move_robot parameters of type {call.parameters.TypeName()}."
-      )
-    action = preplan(
-      skills=[skills_ns.PreplanMotionSkillCall(move_robot=params)]
-    )
-    return bt.Task(action=action, name=name or f"Plan {move_task.name}")
+    calls = []
+    for task in tasks:
+      call = task.proto.task.call_behavior
+      if call.skill_id != "ai.intrinsic.move_robot" or call.assignments:
+        raise ValueError(
+          "build_preplan_task needs a move_robot task without blackboard "
+          f"assignments, got '{call.skill_id}'."
+        )
+      # The SBL wrapper's proto class, as in preplan_motion's descriptors.
+      params = skills_ns.MoveRobotParams.wrapped_type()
+      if not call.parameters.Unpack(params):
+        raise ValueError(
+          "Cannot read move_robot parameters of type "
+          f"{call.parameters.TypeName()}."
+        )
+      calls.append(skills_ns.PreplanMotionSkillCall(move_robot=params))
+    action = preplan(skills=calls)
+    first = tasks[0].name if len(tasks) == 1 else f"{len(tasks)} moves"
+    return bt.Task(action=action, name=name or f"Plan {first}")
 
   def build_move_relative_cartesian_task(
     self,

@@ -19,8 +19,8 @@
 # (tools/printer/open_door_bt: installed skills, parameters in the door
 # section of configs/rebot/app_config.yaml): look at the marker, find the
 # printer, grab the turning bar of the blue-green handle (design E rev 3) and
-# pull the door open along its arc (pull only: the arm never pushes the bar
-# towards the printer and never lifts it). sync_door streams Gazebo's door angle into the belief
+# pull the door open along its arc (the arm never presses the closed door and
+# never lifts the bar). sync_door streams Gazebo's door angle into the belief
 # world meanwhile.
 #
 #   tools/printer/demo_open_door.sh [target_deg]     (default 130, in (0, 180])

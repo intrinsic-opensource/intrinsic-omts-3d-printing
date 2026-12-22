@@ -128,6 +128,7 @@ py_library(
     srcs = ["sync_door.py"],
     deps = [
         "//src/core:door",
+        "//src/core:poses",
         "@com_github_grpc_grpc//src/python/grpcio/grpc:grpcio",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
@@ -140,4 +141,46 @@ py_binary(
     deps = [
         ":sync_door_lib",
     ],
+)
+
+py_library(
+    name = "unload_flow",
+    srcs = ["unload_flow.py"],
+    deps = [
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:outfeed",
+        "//src/core:poses",
+    ],
+)
+
+py_library(
+    name = "unload_printer_lib",
+    srcs = ["unload_printer.py"],
+    deps = [
+        ":open_door_bt_lib",
+        ":sync_door_lib",
+        ":unload_flow",
+        "//src/behaviors:explore_unload",
+        "//src/behaviors:open_door",
+        "//src/behaviors:outfeed",
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//src/core:printer_profiles",
+        "//src/hardware:robot",
+        "//src/utils:execution_utils",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:worlds",
+    ],
+)
+
+py_binary(
+    name = "unload_printer",
+    srcs = ["unload_printer.py"],
+    data = ["//configs:all_configs"],
+    main = "unload_printer.py",
+    deps = [":unload_printer_lib"],
 )

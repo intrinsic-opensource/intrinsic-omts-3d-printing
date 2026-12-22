@@ -12,7 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Stateless read-only skills for fresh PrusaLink readiness observations."""
+"""Stateless skills for fresh PrusaLink readiness observations.
+
+All read only, except lower_printer_bed, which moves the printer's bed (never
+a robot) through the service's LowerBed.
+"""
 
 import logging
 import math
@@ -33,6 +37,7 @@ INVALID_INPUT = 1001
 SERVICE_FAILURE = 1002
 PRINT_FAILED = 1003
 INVALID_OBSERVATION = 1004
+BED_MOVE_FAILED = 1005
 
 
 def positive(value: float, name: str, maximum: float) -> float:
@@ -88,6 +93,8 @@ def readiness(
     )
   elif status.bed_temperature_c >= status.unload_bed_max_c:
     decision = pb.PrinterReadiness.WAITING_FOR_COOLING
+  elif status.HasField("unload_bed_z_mm") and not status.bed_at_unload_height:
+    decision = pb.PrinterReadiness.WAITING_FOR_BED
   elif not status.print_finished or not status.ready_for_unload:
     raise skill_interface.SkillError(
       INVALID_OBSERVATION, "Inconsistent PrusaLink readiness observation"
@@ -279,6 +286,9 @@ class WaitForPrinterReady(PrinterSkill):
         if result.ready_for_unload:
           result.outcome = pb.PrinterReadiness.READY
           return result
+        if result.decision == pb.PrinterReadiness.WAITING_FOR_BED:
+          result.outcome = pb.PrinterReadiness.BED_NOT_LOWERED
+          return result
         remaining = deadline - time.monotonic()
         if remaining <= 0 or poll >= remaining:
           if remaining > 0 and context.canceller.wait(remaining):
@@ -287,3 +297,74 @@ class WaitForPrinterReady(PrinterSkill):
           return result
         if context.canceller.wait(poll):
           raise skill_interface.SkillCancelledError()
+
+
+class LowerPrinterBed(PrinterSkill):
+  """Lowers the bed of a finished print to the unload height.
+
+  Refuses unless the printer is FINISHED (and, with expected_job_id, with
+  that job). The service checks the height again, sends the one-move job and
+  waits for the bed; a bed already there is left alone.
+  """
+
+  def get_footprint(self, request, context) -> footprint_pb2.Footprint:
+    # The manifest's WRITE lease on the printer is added by the runtime.
+    return footprint_pb2.Footprint(lock_the_universe=False)
+
+  def execute(
+    self,
+    request: skill_interface.ExecuteRequest[pb.LowerPrinterBedParams],
+    context: skill_interface.ExecuteContext,
+  ) -> pb.LowerPrinterBedResult:
+    params = request.params
+    expected = (
+      params.expected_job_id if params.HasField("expected_job_id") else None
+    )
+    check_job(expected)
+    timeout = positive(
+      params.timeout_seconds if params.HasField("timeout_seconds") else 330,
+      "timeout_seconds",
+      600,
+    )
+    move = service_pb.LowerBedRequest()
+    if params.HasField("target_z_mm"):
+      # The service's cap (client.MAX_BED_Z_MM): a CORE One prints to 270.
+      move.target_z_mm = positive(params.target_z_mm, "target_z_mm", 270)
+    context.canceller.ready()
+    with connection(context) as (stub, metadata):
+      before = _observe(stub, metadata, 5, context, expected)
+      if before.decision in (
+        pb.PrinterReadiness.JOB_MISMATCH,
+        pb.PrinterReadiness.PRINTER_BLOCKED,
+      ) or (
+        expected is not None
+        and before.decision == pb.PrinterReadiness.JOB_UNKNOWN
+      ):
+        raise skill_interface.SkillError(
+          PRINT_FAILED,
+          "Not lowering the bed:"
+          f" {pb.PrinterReadiness.Decision.Name(before.decision)}",
+        )
+      if not before.printer_status.print_finished:
+        raise skill_interface.SkillError(
+          PRINT_FAILED,
+          "Not lowering the bed: the printer is"
+          f" {service_pb.PrinterState.Name(before.printer_status.state)},"
+          " not FINISHED",
+        )
+      try:
+        result = stub.LowerBed(move, metadata=metadata, timeout=timeout)
+      except grpc.RpcError as exc:
+        cancel(context)
+        raise skill_interface.SkillError(
+          BED_MOVE_FAILED,
+          f"PrusaLink LowerBed failed: {exc.code().name}: {exc.details()}",
+        ) from exc
+      logging.info(
+        "Bed %s at Z %.2f (target %.2f)",
+        "lowered" if result.moved else "already",
+        result.axis_z_mm,
+        result.target_z_mm,
+      )
+      after = _observe(stub, metadata, 5, context, expected)
+    return pb.LowerPrinterBedResult(move=result, readiness=after)

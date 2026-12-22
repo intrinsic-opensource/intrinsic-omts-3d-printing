@@ -182,8 +182,8 @@ class JobWatcher:
       )
       return
     self.poll_error = ""
-    if job is None:
-      return
+    if job is None or client.is_bed_move_file(job.name):
+      return  # LowerBed's one-move job is not a print.
     with self._lock:
       record = next(
         (r for r in self._records if r.key == _key(job)),

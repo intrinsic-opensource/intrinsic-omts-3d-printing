@@ -873,3 +873,120 @@ py_test(
     ],
 )
 # ---- end camera tools ----
+
+# ---- depth perception (locate_known_part, locate_door_handle) ----
+py_library(
+    name = "depth_scene",
+    testonly = True,
+    srcs = ["testdata/depth_scene.py"],
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
+    ],
+)
+
+py_test(
+    name = "test_locate_known_part",
+    size = "medium",
+    srcs = ["test_locate_known_part.py"],
+    deps = [
+        ":depth_scene",
+        "//skills/perception:depth_capture",
+        "//skills/perception:known_part_pose",
+        "//skills/perception:locate_known_part",
+        "//skills/perception:locate_known_part_py_pb2",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+    ],
+)
+
+py_test(
+    name = "test_locate_door_handle",
+    size = "medium",
+    srcs = ["test_locate_door_handle.py"],
+    deps = [
+        ":depth_scene",
+        "//skills/perception:depth_capture",
+        "//skills/perception:door_handle_pose",
+        "//skills/perception:locate_door_handle",
+        "//skills/perception:locate_door_handle_py_pb2",
+        "//src/core:door",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+    ],
+)
+# ---- end depth perception ----
+
+# The explore-and-unload flow (tools/printer/unload_printer): its trees, its
+# sequencing and checks against a fake cell, and its helpers. No cluster.
+
+py_library(
+    name = "unload_fake_cell",
+    testonly = True,
+    srcs = ["unload_fake_cell.py"],
+    deps = [
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//tools/printer:unload_flow",
+    ],
+)
+
+py_test(
+    name = "test_unload_flow",
+    srcs = ["test_unload_flow.py"],
+    deps = [
+        ":unload_fake_cell",
+        "//src/core:door",
+        "//src/core:poses",
+        "//tools/printer:unload_flow",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_absl_py//absl/testing:parameterized",
+    ],
+)
+
+py_test(
+    name = "test_unload_trees",
+    srcs = ["test_unload_trees.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/behaviors:explore_unload",
+        "//src/behaviors:open_door",
+        "//src/behaviors:pick",
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_call_py_pb2",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_tree_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_unload_support",
+    srcs = ["test_unload_support.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        ":unload_fake_cell",
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//src/utils:execution_utils",
+        "//tools/printer:sync_door_lib",
+        "//tools/printer:unload_printer_lib",
+        "@ai_intrinsic_sdks_pip_deps//pyyaml",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
+    ],
+)

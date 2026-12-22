@@ -1,0 +1,216 @@
+# The explore-and-unload flow of the reBot cell (tools/printer/unload_printer,
+# simulation only): find the printer, open its door, take the part off its bed
+# to the outfeed, close the door. Deploy //:rebot_solution with
+# --//:camera=realsense --//models/printer:layout=unload
+# --//models/printer:door=closed --//models/printer:hinge=self_closing.
+# omts_app does not use this file.
+#
+# Poses and distances come from the offline geometry study (geometry.json of
+# the 2026-12-17 plan); "provisional" there means checked, with exact margins
+# still to come. Values the study has not settled are listed in
+# unload.placeholders: while that list is not empty the tool refuses to run.
+
+cell_name: "rebot"
+
+robot:
+  arm_part_name: "rebot"
+  tool_object_name: "gripper"
+  tool_frame_name: "tool_frame"
+  enclosure_object_name: null
+  force_sensing: false
+
+gripper:
+  type: "pinch"
+  resource_name: "gripper"
+
+# Required by the loader; the flow's own perception is ai.omts.locate_known_part
+# (unload below). min_safe_z is plan_cuboid_grasp's floor for the grasp.
+vision:
+  camera_name: "wrist_camera"
+  perception_service_name: "nvidia_pose_estimator_service"
+  pose_estimator_id: "unused"
+  scene_object_id: "unused"
+  sensor_ids: [1]
+  min_num_instances: 1
+  infeed_mode: "perception"
+  min_safe_z: 0.13
+  frame_calculator: "skill"
+
+frames:
+  parent_object: "root"
+  # Written by the flow from the measured printer (unload.printer_t_view_*).
+  view_frame: "view"
+  pregrasp_frame: "pre_grasp"
+  grasp_frame: "grasp"
+  machine_approach_frame: "machine_approach"
+  preplace_vise_frame: "pre_place_vise"
+  place_vise_frame: "place_vise"
+  transit_frame: "view"
+
+grasp:
+  planner: "cuboid_center"
+  approach_tilt_degrees: 75.0
+  # Replaced by the located part's own.
+  yaw_symmetry_degrees: 90.0
+
+outfeed:
+  spots:
+    - place_frame: "outfeed_0_place"
+      preplace_frame: "outfeed_0_preplace"
+      approach_frame: "outfeed_0_approach"
+    - place_frame: "outfeed_1_place"
+      preplace_frame: "outfeed_1_preplace"
+      approach_frame: "outfeed_1_approach"
+    - place_frame: "outfeed_2_place"
+      preplace_frame: "outfeed_2_preplace"
+      approach_frame: "outfeed_2_approach"
+    - place_frame: "outfeed_3_place"
+      preplace_frame: "outfeed_3_preplace"
+      approach_frame: "outfeed_3_approach"
+    - place_frame: "outfeed_4_place"
+      preplace_frame: "outfeed_4_preplace"
+      approach_frame: "outfeed_4_approach"
+  # `view` turned by unload.outfeed_yaw_degrees about the robot's base; the
+  # flow writes it with `view`.
+  transit_frame: "outfeed_transit"
+
+cycle:
+  num_cycles: 1
+  # The located part is created under this name.
+  workpiece_id: "unload_part"
+  approach_offset_z: 0.06
+  standoff_distance_meters: 0.03
+  retract_distance_meters: 0.0
+  pick_touchdown_force_newtons: 5.0
+  load_seat_force_newtons: 5.0
+  unload_touchdown_force_newtons: 5.0
+  return_touchdown_force_newtons: 5.0
+  touchdown_timeout_seconds: 2.0
+  machining_timeout_seconds: 30.0
+  place_press_meters: 0.006
+  workpiece_support_objects: ["printer/heatbed_link", "rebot_ground"]
+  # Not used by unload_printer: its pick leaves by unload.lift_m and
+  # unload.retract_m (up, then level), never back to the pre-grasp.
+  lift_after_grasp_m: 0.0
+
+door:
+  printer_object_name: "printer"
+  hinge_frame_name: "door_hinge_axis"
+  grip_frame_name: "handle_grip"
+  radial_origin_object_name: "root"
+  hinge_joint_name: "door_hinge"
+  hinge_closed_q: 3.14159
+  # Not used by unload_printer: the scan measured the printer, so the door
+  # tree neither looks for the marker nor moves here; it plans the pre-grasp
+  # from where the scan left the arm.
+  look_joints: [1.5708, -0.05, -0.05, 0.0, 0.0, 0.0]
+  detect: false
+  camera_name: "wrist_camera"
+  rgb_sensor: "rgb"
+  marker_size_m: 0.074
+  markers:
+    - id: 1
+      position: [-0.10295, 0.2457, 0.47969]
+      quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
+  # geometry.json door: 115 deg, fallback 100.
+  target_deg: 115.0
+  fallback_deg: [100.0]
+  num_waypoints: 46
+  grip_depth_m: 0.015
+  approach_offset_m: 0.06
+  handle_entity_name: "crank_handle"
+  orientation_mode: "RADIAL"
+  pitch_deg: 0.0
+  joint_tightness_rad: 0.05
+  frame_prefix: "door_arc"
+
+unload:
+  # The poses and angles below are geometry.json's (final, 2026-12-17, offline
+  # study), since run in Gazebo (research/HANDOFF.md 5i). Nothing is a
+  # stand-in, so the list is empty.
+  placeholders: []
+  # geometry.json start.park_left (final).
+  start_joints: [1.5708, -0.05, -0.05, 0.0, 0.0, 0.0]
+  printer_asset_id: "ai.intrinsic.printer"
+  # geometry.json printer (final): d 0.75, yaw 90 deg.
+  nominal_printer_position: [0.75, -0.0064, 0.0]
+  nominal_printer_yaw_degrees: 90.0
+  # geometry.json scan.poses (final), in order.
+  scan_joints:
+    - [-0.84367, -0.7719, -2.10532, 1.21992, -0.49191, 0.05379]
+    - [-0.52487, -0.36086, -2.03434, 1.30704, -0.16434, 0.06271]
+    - [-0.77646, -0.58416, -1.99329, 1.40913, -0.78868, -1.57079]
+    - [1.2182, -0.26593, -1.35021, 1.36706, 1.20486, -2.87664]
+    - [1.61025, -0.45856, -2.67189, 1.46723, 1.15996, -0.70299]
+  # geometry.json bed_views.bed_view_A.printer_t_tool (final).
+  printer_t_view_position: [-0.02579, 0.41124, 0.4267]
+  printer_t_view_quaternion: [0.56743, -0.56743, 0.421928, 0.421928]
+  # skills/perception/locate_known_part.proto's typical call.
+  bed_centre: [0.006, 0.0295, 0.1434]
+  bed_half_extents: [0.115, 0.105]
+  parts:
+    - name: "test_cuboid_40x40x40"
+      asset_id: "ai.intrinsic.test_cuboid_40x40x40"
+      size_m: [0.04, 0.04, 0.04]
+      yaw_symmetry_degrees: 90.0
+    - name: "test_cuboid_80x20x40"
+      asset_id: "ai.intrinsic.test_cuboid_80x20x40"
+      size_m: [0.08, 0.02, 0.04]
+      yaw_symmetry_degrees: 180.0
+    - name: "test_benchy"
+      asset_id: "ai.intrinsic.test_benchy"
+      size_m: [0.0595, 0.031, 0.048]
+      yaw_symmetry_degrees: 180.0
+      mesh: "test_benchy"
+  # geometry.json bed_views.bed_view_B (final), tried when the part is not
+  # located from `view` (bed view A).
+  bed_view_fallback_joints:
+    - [-0.85558, -0.92857, -1.01739, 0.37883, -1.01111, -0.24769]
+  # geometry.json handle_looks (final), in order: look_door_100_180, then
+  # look_door_90_100.
+  handle_look_joints:
+    - [1.01293, -0.63697, -2.30139, 1.37565, 0.02377, -0.00705]
+    - [1.4273, -0.11449, -2.23833, 1.56992, 0.13869, -0.08529]
+  # geometry.json closing.release_command_deg (final).
+  close_release_deg: 6.0
+  # The closing arc's waypoints keep 1 deg (as far as steps of at most 2.5 deg
+  # allow) away from 85.2 deg: the shoulder singularity on the arc at d 0.75,
+  # where the planner finds no IK (Gazebo runs of 2026-12-17: waypoints at
+  # 85.16, 85.24 and 85.30 deg failed, 84.7 and 85.61 passed). Up to three
+  # layouts are planned at the pre-grasp; the first that plans is used.
+  close_avoid_deg: 85.2
+  close_avoid_clear_deg: 1.0
+  # The real hinges hold the door at 90 deg once released, so closing must
+  # start from there. Near 90 the bar is ~0.22 m from the robot's base and the
+  # radial tool puts the wrist on joint 1's axis: the straight approach has no
+  # IK (Gazebo, 2026-12-18: 90 and 92.5 deg, exit 20). Below 93.5 deg the
+  # closing tool points away from this origin instead, in the printer's frame
+  # (root (-0.19, 0.095) at the nominal printer). Offline (88-94 deg): straight
+  # approach continuous, held swing clear by >= 19.7 mm, release at 6 deg
+  # clear by 19.4 mm; its shoulder singularity is at 52.05 deg. It is
+  # sensitive: 2 cm off and the swing jumps branches near 50 deg (the plan
+  # then fails, before the grasp). Gazebo (2026-12-18): low origin closes from
+  # 90, 92.5 and 92.9 deg but not 94 (joint margin 0.01); the radial origin
+  # closes from 94 and up, hence the switch at 93.5.
+  close_low_below_deg: 93.5
+  close_low_origin_position: [0.1014, 0.94, 0.0]
+  close_low_avoid_deg: 52.05
+  # geometry.json outfeed (final): one per outfeed spot, on the ground to the
+  # robot's right, at y -0.50.
+  outfeed_positions:
+    - [0.30, -0.50]
+    - [0.20, -0.50]
+    - [0.10, -0.50]
+    - [0.00, -0.50]
+    - [-0.10, -0.50]
+  outfeed_yaw_degrees: -90.0
+  # geometry.json lift_retract (final): after the grasp, up (world z), then
+  # level out of the printer along its +y.
+  lift_m: 0.02
+  retract_m: 0.2
+  # The gripper covers image rows 488..719 (geometry.md section 3).
+  ignore_rows_from: 480
+  min_score: 0.85
+  min_margin: 0.1
+  min_coverage: 0.4
+  settle_seconds: 1.0
