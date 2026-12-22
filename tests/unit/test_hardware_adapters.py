@@ -464,6 +464,9 @@ class HardwareAdaptersTest(absltest.TestCase):
     open_mock = mock.MagicMock()
     open_mock.return_value = bt.PythonScript(function_body="pass")
     mock_solution.skills.ai.omts.open_icon_jaws = open_mock
+    sync_mock = mock.MagicMock()
+    sync_mock.return_value = bt.PythonScript(function_body="pass")
+    mock_solution.skills.ai.omts.sync_icon_jaws = sync_mock
     icon_resource = mock.sentinel.icon_resource
     mock_solution.resources = {"icon": icon_resource}
     jaws_object = mock.sentinel.jaws_object
@@ -486,7 +489,16 @@ class HardwareAdaptersTest(absltest.TestCase):
     )
 
     close_task = gripper.build_close_task(name="Grasp")
+    # ICON tracks from its setpoint, move_gripper_joints starts from the
+    # belief: the belief fingers to ICON's setpoint first, then the close.
+    self.assertIsInstance(close_task, bt.Sequence)
     self.assertEqual(close_task.name, "Grasp")
+    sync, close = close_task.children
+    self.assertEqual(sync.name, "Grasp: belief jaws at ICON's setpoint")
+    self.assertEqual(close.name, "Grasp")
+    sync_mock.assert_called_once_with(
+      icon=icon_resource, gripper_part="gripper", gripper_object="gripper"
+    )
     mock_solution.world.get_object.assert_called_with("gripper")
     kwargs = skill_mock.call_args.kwargs
     self.assertIs(kwargs["gripper_resource"], icon_resource)
@@ -507,6 +519,8 @@ class HardwareAdaptersTest(absltest.TestCase):
     ]
     skill_mock = mock_solution.skills.ai.intrinsic.move_gripper_joints
     skill_mock.return_value = bt.PythonScript(function_body="pass")
+    sync_mock = mock_solution.skills.ai.omts.sync_icon_jaws
+    sync_mock.return_value = bt.PythonScript(function_body="pass")
     gripper = IconJawsGripper(
       solution=mock_solution,
       config=self._icon_jaws_config(),

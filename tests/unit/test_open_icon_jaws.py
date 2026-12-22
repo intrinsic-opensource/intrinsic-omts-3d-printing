@@ -46,10 +46,14 @@ class _Session:
 
 
 class _Client:
-  """ICON with one part; `sensed` is what its joints report afterwards."""
+  """ICON with one part; `sensed` is what its joints report afterwards and
+  `setpoint` its last setpoint (the sensed values if not given)."""
 
-  def __init__(self, sensed, done=True, part="gripper", num_joints=2):
+  def __init__(
+    self, sensed, done=True, part="gripper", num_joints=2, setpoint=None
+  ):
     self.sensed = sensed
+    self.setpoint = sensed if setpoint is None else setpoint
     self.done = done
     self.actions = []
     self.timeouts = []
@@ -71,7 +75,10 @@ class _Client:
     return _Session(self)
 
   def get_status(self):
-    states = [types.SimpleNamespace(position_sensed=v) for v in self.sensed]
+    states = [
+      types.SimpleNamespace(position_sensed=v, position_commanded_last_cycle=c)
+      for v, c in zip(self.sensed, self.setpoint, strict=True)
+    ]
     return types.SimpleNamespace(
       part_status={self._part: types.SimpleNamespace(joint_states=states)}
     )
@@ -116,13 +123,14 @@ class OpenIconJawsTest(absltest.TestCase):
     connect.assert_called_once_with(params.icon)
     return result
 
-  def test_opens_from_icon_and_syncs_the_world(self):
-    client = _Client(sensed=[-0.0349, -0.0351])
+  def test_opens_from_icon_and_records_its_setpoint(self):
+    # The claw parked short of the goal: sensed 69.6 mm, ICON's setpoint 70.
+    client = _Client(sensed=[-0.0348, -0.0348], setpoint=[-0.035, -0.035])
     world = _World()
 
     result = self._execute(client, world, _params(timeout_s=5.0))
 
-    self.assertAlmostEqual(result.sensed_width_m, 0.070)
+    self.assertAlmostEqual(result.sensed_width_m, 0.0696)
     self.assertEqual(client.sessions, [["gripper"]])
     (action,) = client.actions
     self.assertEqual(action.proto.action_type_name, skill._ACTION)
@@ -133,8 +141,9 @@ class OpenIconJawsTest(absltest.TestCase):
     self.assertSequenceAlmostEqual(goal.goal_velocity.joints, [0.0, 0.0])
     self.assertEqual(action.proto.part_name, "gripper")
     self.assertEqual(client.timeouts, [5.0])
-    # The world takes what ICON senses, not the goal.
-    self.assertEqual(world.written, [(world.gripper, [-0.0349, -0.0351])])
+    # The world takes ICON's setpoint, not what ICON senses: the next
+    # move_gripper_joints starts from the belief, and ICON from its setpoint.
+    self.assertEqual(world.written, [(world.gripper, [-0.035, -0.035])])
 
   def test_goal_per_finger(self):
     self.assertEqual(skill.finger_goal(0.07, 2), [-0.035, -0.035])
@@ -147,12 +156,14 @@ class OpenIconJawsTest(absltest.TestCase):
     self._execute(client, world, _params(width_m=0.035))
     self.assertEqual(world.written, [(world.gripper, [-0.035, -0.035])])
 
-  def test_short_of_the_width_fails_after_syncing(self):
-    client = _Client(sensed=[-0.030, -0.030])
+  def test_short_of_the_width_fails_after_recording_the_setpoint(self):
+    # Stalled at 60 mm on the way to 70: the check is on the sensed width,
+    # the record ICON's setpoint.
+    client = _Client(sensed=[-0.030, -0.030], setpoint=[-0.035, -0.035])
     world = _World()
     with self.assertRaisesRegex(skill_interface.SkillError, "60.0 mm apart"):
       self._execute(client, world, _params())
-    self.assertLen(world.written, 1)
+    self.assertEqual(world.written, [(world.gripper, [-0.035, -0.035])])
 
   def test_unfinished_move_fails(self):
     client = _Client(sensed=[-0.035, -0.035], done=False)

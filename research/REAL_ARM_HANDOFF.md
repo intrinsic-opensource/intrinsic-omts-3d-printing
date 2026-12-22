@@ -646,8 +646,12 @@ singularity, 30 deg blocks home) and C5 (the real arm at speed 0.5: the
 door shut fully by the magnet from 20 deg, the handle stayed on, 57 s; C3
 and C4 skipped). C6 as a sequence passes (open, pick, close in 3 min 36 s,
 with a jaw cycle before each tree: without it ICON faulted on the jaws'
-velocity limit at the opening's grasp; REAL_ARM_DOOR_CLOSE.md C6). Next: the
-jaws' close from ICON's setpoint, then open, pick and close as one tree.
+velocity limit at the opening's grasp; REAL_ARM_DOOR_CLOSE.md C6); with the
+cycle only at the start it faulted again at the pick's first jaw move. Next
+(REAL_ARM_DOOR_CLOSE.md C6): the belief fingers at ICON's setpoint before
+every close (`open_icon_jaws` and the new `sync_icon_jaws`, implemented
+2026-12-22) tried on the arm with C6 without the cycles; then open, pick and
+close as one tree.
 
 ### Later, not planned now
 

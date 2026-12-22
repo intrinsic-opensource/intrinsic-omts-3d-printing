@@ -1,0 +1,33 @@
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+id { package: "ai.omts" name: "sync_icon_jaws" }
+display_name: "Sync ICON jaws"
+vendor { display_name: "OMTS" }
+documentation { description: "Sets the belief world's finger joints of jaws that are a part of an ICON module to ICON's last setpoint. Moves nothing. Run it before ai.intrinsic.move_gripper_joints, which starts its trajectory from the belief fingers while ICON tracks from its setpoint: a gap between them breaks the jaws' velocity limit and faults ICON." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 10 }
+  python_config {
+    skill_module: "skills.gripper.sync_icon_jaws"
+    proto_module: "skills.gripper.sync_icon_jaws_pb2"
+    create_skill: "skills.gripper.sync_icon_jaws.SyncIconJaws"
+  }
+}
+parameter { message_full_name: "omts.gripper.SyncIconJawsParams" }
+return_type { message_full_name: "omts.gripper.SyncIconJawsResult" }
+status_info { code: 2311 title: "Invalid sync_icon_jaws parameters" }

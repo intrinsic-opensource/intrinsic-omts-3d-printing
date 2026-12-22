@@ -170,10 +170,58 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     handle stayed on, and the dropped cube was clear of the closing door.
     Peak |torque| over the sequence: j1 1.55, j2 12.58, j3 10.23, j4 3.04,
     j5 1.14, j6 0.45 N·m (`~/omts-tools/door_sim/c6_173141_*`).
-  * **To do:** have the close start from ICON's setpoint, so no jaw cycle is
-    needed: `open_icon_jaws` writes ICON's commanded setpoint to the belief
-    fingers instead of the sensed width (they differ by a fraction of a
-    millimetre).
+  * **Reruns with the jaw cycle only at the start: both fail.**
+    * 17:38: the door opened (belief 90), then the release at 90 deg
+      (`open_icon_jaws`) failed NOT_REACHED, "43.1 mm apart, not 50.0": the
+      jaws had closed on the handle at 30.6 mm (16 mm in the passing run)
+      and on opening stalled at 43.2 mm at load -25 (the cap) for about 5 s,
+      then freed. The owner found the handle at its right position before
+      and after; cause not known. Recovery: a relative 6 cm retreat along
+      tool -Z (contact allowed), home (the tool stood 11.5 mm off
+      `door_arc_wp_35`, so not the back-off to that frame).
+    * 17:42: the door opened (belief 90), then ICON FAULTED 18 s into the
+      pick, at the view pose: `move_gripper_joints` (the pick's first jaw
+      move), setpoint velocity 0.00905 against 0.00894, the jaws at 49.6 mm
+      after the door's release. The arm held; `inctl icon clear-faults`, a
+      plain move home, then a jaw cycle: 40 mm stopped at 41.9 mm at load
+      +24..26 (the morning's cycles reached 39.7-40.4 at 6-12): check the
+      jaws (free by hand? a power cycle cleared a dragging jaw motor before)
+      before the next run.
+    * Logs: `~/omts-tools/door_sim/c6_173809_*`, `c6_174249_*`.
+  * **Start every jaw close from ICON's setpoint: implemented 2026-12-22,
+    not yet run on the arm.** `open_icon_jaws` records ICON's setpoint as the
+    belief fingers; the new `ai.omts.sync_icon_jaws` (moves nothing) records
+    it before every `move_gripper_joints` (`IconJawsGripper`), which also
+    covers a close after a deploy, a hand or a recovery
+    (`skills/gripper/icon_jaws.py`). The plan as written the day before:
+    * *The fault:* `ai.intrinsic.move_gripper_joints` plans from the belief
+      fingers, ICON tracks from its own last setpoint. `open_icon_jaws`
+      (`skills/gripper/open_icon_jaws.py`, `execute`) writes the belief
+      fingers from `position_sensed`. Opened against a load (the bar between
+      the jaws, the drag after a stall) the jaws stop short of the setpoint
+      (49.4-49.6 mm sensed for 50 commanded), so the next
+      `move_gripper_joints` starts about 0.2-0.3 mm per finger away from
+      ICON's setpoint, its first setpoint jumps, breaks the claws' velocity
+      limit (0.00894) and ICON's safety action fails on the same check:
+      FAULTED. Three times today (C6 first try at the door's grasp, the
+      17:42 rerun at the pick's first jaw move); never after a jaw cycle,
+      which leaves sensed and setpoint within 0.03 mm.
+    * *The fix:* in `open_icon_jaws.execute`, write the belief fingers from
+      `position_commanded_last_cycle` (ICON's setpoint) instead of
+      `position_sensed`; keep the width check and `sensed_width_m` on the
+      sensed values. When the jaws stall short (NOT_REACHED) the belief then
+      shows them wider than they are, which only makes the plans more
+      careful, and the skill fails anyway. Update the module docstring and
+      the `IconJaws` adapter's docstring (`src/hardware/gripper.py`).
+    * *Test:* `tests/unit/test_open_icon_jaws.py`: a fake status with
+      commanded != sensed; the world update gets the commanded values, the
+      result and the NOT_REACHED check the sensed ones.
+    * *Demo:* `bazel test //tests/...`; then on the real arm (redeploy,
+      E-stop ready) a jaw check, and C6 with the jaw cycle only at the start
+      (`c6_cycle.sh`); `inctl icon status` stays ENABLED throughout.
+    * *Not covered by the fix:* the 17:38 release stall at 43 mm (the
+      handle in the jaws at 30.6 mm), and the evening's 41.9 mm stall at
+      the jaw check: watch the jaw width and load in the torque log.
 
 ## Risks
 

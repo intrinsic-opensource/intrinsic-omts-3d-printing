@@ -275,11 +275,21 @@ class IconJawsGripper(GripperInterface):
   module bounds the grip itself (its effort limit), so a close to a width inside
   a held part's stops on the part's faces and presses with that limit.
 
-  Open goes through `ai.omts.open_icon_jaws` instead: after a close onto a part
-  ICON's setpoint sits inside the width the belief world holds, and an open
-  planned from the belief breaks the jaws' velocity limit from ICON's setpoint,
-  which ICON refuses (deactivating the module). The skill moves from ICON's
-  setpoint and then sets the belief fingers to the sensed width.
+  ICON requires every trajectory to start at its last setpoint, and
+  move_gripper_joints starts from the belief fingers without asking ICON: a
+  gap between them breaks the jaws' velocity limit, ICON refuses the setpoint
+  and faults (skills/gripper/icon_jaws.py). So the belief fingers must hold
+  ICON's setpoint before every move_gripper_joints:
+
+  * Open goes through `ai.omts.open_icon_jaws` (ICON's point_to_point_move,
+    which starts from ICON's setpoint: after a close onto a part the setpoint
+    sits inside the width the fingers stopped at), which then records ICON's
+    setpoint as the belief fingers.
+  * Every move by width (the close) first runs `ai.omts.sync_icon_jaws`, which
+    records ICON's setpoint as the belief fingers and moves nothing, so the
+    close starts where ICON is whatever moved the jaws last (a deploy, a hand,
+    a recovery; the claw also parks up to about 0.8 mm short of its setpoint,
+    research/REAL_ARM_DOOR_CLOSE.md C6).
   """
 
   def __init__(
@@ -326,8 +336,20 @@ class IconJawsGripper(GripperInterface):
     """The two fingers' joint positions for a width between them."""
     return skills_pb2.VectorNdValue(value=[-width_m / 2.0, -width_m / 2.0])
 
+  def build_sync_task(self, name: str) -> bt.Node:
+    """Builds a task setting the belief fingers to ICON's setpoint
+    (`ai.omts.sync_icon_jaws`); it moves nothing."""
+    action = self._solution.skills.ai.omts.sync_icon_jaws(
+      icon=self._solution.resources[self._icon_name],
+      gripper_part=self._part,
+      gripper_object=self._object_name,
+    )
+    return bt.Task(action=action, name=name)
+
   def build_width_task(self, width_m: float, name: str) -> bt.Node:
-    """Builds a task moving the jaws to `width_m` between the fingers."""
+    """Builds a sequence moving the jaws to `width_m` between the fingers:
+    the belief fingers to ICON's setpoint, then move_gripper_joints from
+    there."""
     kwargs = {}
     collision_settings = build_exclusion_collision_settings(
       self._solution,
@@ -342,7 +364,13 @@ class IconJawsGripper(GripperInterface):
       goal_position=self.finger_goal(width_m),
       **kwargs,
     )
-    return bt.Task(action=action, name=name)
+    return bt.Sequence(
+      name=name,
+      children=[
+        self.build_sync_task(f"{name}: belief jaws at ICON's setpoint"),
+        bt.Task(action=action, name=name),
+      ],
+    )
 
   def build_open_task(self, name: str | None = None) -> bt.Node:
     """Builds a behavior tree task opening the jaws to the open width, from
