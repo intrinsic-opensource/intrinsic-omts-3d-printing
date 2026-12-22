@@ -86,6 +86,12 @@ READBACK_ANGLE_TOL_DEG = 0.1
 READBACK_DOOR_DEG = 0.5
 READBACK_CRANK_RAD = 0.02
 STEADY_WAIT_S = 1.2
+# Waiting for the printer (status step): how often it is read, which
+# decisions are worth waiting for, and how many unanswered reads in a row
+# stop the flow (a printer gone for good is not waited for).
+STATUS_POLL_S = 15.0
+WAIT_FOR = ("WAITING_FOR_PRINT", "WAITING_FOR_COOLING", "WAITING_FOR_BED")
+UNREACHABLE_READS = 3
 STEADY_MIN_S = 1.0
 STEADY_TOL_DEG = 0.5
 STEADY_TRIES = 8
@@ -274,6 +280,9 @@ class Options:
   skip_status: bool = False
   skip_close: bool = False
   stop_after: Phase | None = None
+  # How long the status step waits for a printer that is printing or
+  # cooling (seconds; 0: no wait, a printer not ready stops the flow).
+  wait_ready_s: float = 0.0
   # Test aid (simulation only): the door drifts to this angle just before
   # the handle search.
   test_door_drift_deg: float | None = None
@@ -514,20 +523,44 @@ class Flow:
     if self._opt.skip_status:
       self._say("status: not asked (--skip_status).")
       return
-    status = self._operation(phase, self._cell.read_status)
-    if status.connected and status.bed_needs_lowering:
-      # Before the door opens: the bed never moves with the arm inside.
-      self._say(
-        "status: the print is finished; lowering the bed to the unload"
-        " height first."
-      )
-      self._operation(phase, self._cell.lower_bed)
+    # The arm is outside the printer (the last scan pose) and the door shut
+    # while this waits: nothing moves until the service says ready.
+    waited, unanswered, lowered, said = 0.0, 0, False, None
+    while True:
       status = self._operation(phase, self._cell.read_status)
+      if status.connected and status.bed_needs_lowering and not lowered:
+        # Before the door opens: the bed never moves with the arm inside.
+        self._say(
+          "status: the print is finished; lowering the bed to the unload"
+          " height first."
+        )
+        self._operation(phase, self._cell.lower_bed)
+        lowered = True
+        continue
+      if status.connected and status.ready_for_unload:
+        break
+      unanswered = 0 if status.connected else unanswered + 1
+      worth_waiting = (
+        status.decision in WAIT_FOR
+        if status.connected
+        else unanswered < UNREACHABLE_READS
+      )
+      if not worth_waiting or waited + STATUS_POLL_S > self._opt.wait_ready_s:
+        break
+      if status.decision != said:
+        self._say(
+          f"status: {status.decision}; waiting for the printer (read every"
+          f" {STATUS_POLL_S:g} s, at most {self._opt.wait_ready_s:g} s)."
+        )
+        said = status.decision
+      self._obey_interrupt()
+      self._cell.sleep(STATUS_POLL_S)
+      waited += STATUS_POLL_S
     self._check(
       phase,
       status.connected and status.ready_for_unload,
       f"printer connected: {status.connected}, ready for unload:"
-      f" {status.ready_for_unload} ({status.decision})",
+      f" {status.ready_for_unload} ({status.decision}, waited {waited:g} s)",
     )
 
   def _check_door_open(self, phase: Phase) -> None:
@@ -1217,6 +1250,9 @@ def spot_count_error(config: UnloadConfig, spot: int) -> str | None:
 
 def options_error(options: Options) -> str | None:
   """Why the options do not go together, or None."""
+  wait = options.wait_ready_s
+  if not 0.0 <= wait <= 24 * 3600:  # False for NaN
+    return f"the wait for the printer must be in [0, 24] h, got {wait:g} s"
   drift = options.test_door_drift_deg
   if drift is None:
     return None

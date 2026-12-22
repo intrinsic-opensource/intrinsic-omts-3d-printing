@@ -2335,7 +2335,14 @@ protractor; a depth pipeline check at 848 x 480.
 ## 5i. Explore and unload: one command from a blank belief to a closed door (2026-12-17/18; simulation only)
 
 **Status: done in simulation. Nothing ran on the real arm, printer or camera.**
-How to run it: `tools/printer/README.md`, "Explore and unload".
+How to run it: `tools/printer/README.md`, "Explore and unload". The goal is
+the real reBot: that needs the real D415 perception (5f.11) and camera or
+joint checks in place of the Gazebo ones, and the first real run is planned
+only with a part the perception is set up for (one of `unload.parts`). The
+status step reads the printer right after the scan, with the door shut and
+the arm outside, lowers a finished print's bed once, and waits (every 15 s,
+`--wait_ready_min`, default 60) while the printer prints, cools or lowers
+the bed; only `ready_for_unload` opens the door.
 
 `//tools/printer:unload_printer` starts from a belief world without the printer
 or parts and fills it as the wrist camera finds them: it scans for the door's

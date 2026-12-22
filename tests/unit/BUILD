@@ -946,6 +946,7 @@ py_test(
         "//src/core:poses",
         "//tools/printer:unload_flow",
         "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_absl_py//absl/testing:parameterized",
     ],
 )
 

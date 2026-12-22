@@ -18,7 +18,7 @@
 import dataclasses
 import math
 
-from absl.testing import absltest
+from absl.testing import absltest, parameterized
 
 from src.core import door, poses
 from tests.unit.unload_fake_cell import PART, FakeCell, unload_config
@@ -44,7 +44,7 @@ _HAPPY = [
 ]
 
 
-class FlowTest(absltest.TestCase):
+class FlowTest(parameterized.TestCase):
   def run_flow(self, cell: FakeCell, **options) -> tuple[int, list[str]]:
     lines: list[str] = []
     code = flow.run(
@@ -182,6 +182,51 @@ class FlowTest(absltest.TestCase):
       cell.calls[at - 1 : at + 3],
       ["read_status", "lower_bed", "read_status", "open_door"],
     )
+
+  def test_it_waits_for_a_printing_then_cooling_printer(self):
+    cell = FakeCell()
+    printing = flow.PrinterStatus(True, False, "WAITING_FOR_PRINT")
+    cooling = flow.PrinterStatus(True, False, "WAITING_FOR_COOLING")
+    cell.statuses = [printing, printing, cooling, cell.status]
+    code, lines = self.run_flow(cell, wait_ready_s=3600)
+    self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
+    self.assertEqual(cell.calls.count("read_status"), 4)
+    at = cell.calls.index("open_door")
+    self.assertEqual(cell.calls[at - 1], "read_status")
+    self.assertTrue(any("waiting for the printer" in line for line in lines))
+
+  def test_the_wait_ends_and_the_door_stays_shut(self):
+    cell = FakeCell()
+    cell.status = flow.PrinterStatus(True, False, "WAITING_FOR_PRINT")
+    code, _ = self.run_flow(cell, wait_ready_s=60)
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.STATUS])
+    # Read at 0, 15, 30, 45 and 60 s, then given up.
+    self.assertEqual(cell.calls.count("read_status"), 5)
+    self.assertNotIn("open_door", cell.calls)
+
+  @parameterized.parameters("PRINTER_BLOCKED", "JOB_UNKNOWN", "JOB_MISMATCH")
+  def test_a_printer_that_needs_a_person_is_not_waited_for(self, decision):
+    cell = FakeCell()
+    cell.status = flow.PrinterStatus(True, False, decision)
+    code, _ = self.run_flow(cell, wait_ready_s=3600)
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.STATUS])
+    self.assertEqual(cell.calls.count("read_status"), 1)
+
+  def test_an_unreachable_printer_is_read_three_times(self):
+    cell = FakeCell()
+    cell.status = flow.PrinterStatus(False, False, "PRINTER_UNREACHABLE")
+    code, _ = self.run_flow(cell, wait_ready_s=3600)
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.STATUS])
+    self.assertEqual(cell.calls.count("read_status"), flow.UNREACHABLE_READS)
+
+  def test_the_bed_is_lowered_once_while_waiting(self):
+    cell = FakeCell()
+    hot = flow.PrinterStatus(True, False, "WAITING_FOR_COOLING", True)
+    cell.statuses = [hot, hot, cell.status]
+    cell.lower_bed = lambda: cell._call("lower_bed")
+    code, lines = self.run_flow(cell, wait_ready_s=3600)
+    self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
+    self.assertEqual(cell.calls.count("lower_bed"), 1)
 
   def test_a_failed_bed_move_stops_before_the_door(self):
     cell = FakeCell()

@@ -293,6 +293,29 @@ It is empty now: the poses and angles come from the offline geometry study
 (scan poses, bed views A and B, handle looks, outfeed line, release at 6 deg),
 since run in Gazebo (results below).
 
+**Simulation so far; the real robot is the goal.** Every step was run in
+Gazebo only. On the real reBot it needs what simulation stands in for: the
+real D415 perception (`locate_known_part` and `locate_door_handle` on real
+depth images, research/HANDOFF.md 5f.11), and the host checks that compare
+each step with Gazebo today (they must be replaced by camera or joint checks;
+until then the tool refuses a real cell). The first real run is planned only
+with a part the perception is set up for (one of `unload.parts`, e.g. the
+40 mm cube), not with arbitrary prints.
+
+**Printer status before the door opens.** Right after the marker scan (the
+printer is then only added to the belief world; the arm stays outside, at
+the last scan pose, door shut), the flow asks the printer's PrusaLink service
+instance for the status. The instance is `--printer`, else `prusalink`, else
+the registered printer (`setup_printer`) whose marker id is the door's: the
+credentials are not read at run time, they were saved by `setup_printer` and
+built into that instance's config when the solution was built, and the
+service holds them. If the print is finished but the bed is too high, the
+bed is lowered (once). If the printer is still printing, cooling or lowering
+the bed, the flow waits, reading every 15 s, for up to `--wait_ready_min`
+(60 by default; 0 stops at once); a blocked printer, an unknown or changed
+job, or three unanswered reads in a row stop it (exit 13) with the door
+shut. Only `ready_for_unload` from the service lets the door open.
+
 ```bash
 # The door must start closed: --//models/printer:door defaults to open, and
 # the restore refuses a door that is not shut (exit 10).
@@ -317,7 +340,7 @@ limit. The limits are in `tools/printer/unload_flow.py`.
 | restore | Reset belief and Gazebo to the initial world, open the gripper | arm within 0.05 rad of `unload.start_joints`, nothing held, Gazebo's door at most 2 deg, printer on `rebot_ground`, Gazebo where the belief is (15 mm), outfeed spot free of any object standing in the world (100 mm); then the printer and the parts are deleted from the belief world only | 10 |
 | scan | JOINT moves through `unload.scan_joints`; at each, settle and detect the marker. A failed move stops the tree; only a failed detection goes to the next pose | printer x -30..+10 mm, y and z within 30 and 10 mm of nominal, yaw 3 deg, tilt 3 deg | 11 |
 | spawn_printer | `create_object` at the measured pose, door closed, bar at rest, `view` and `outfeed_transit` written | exactly one object added, read back within 1 mm and 0.1 deg, door 0.5 deg, bar 0.02 rad; else it is deleted again | 12 |
-| status | `read_printer_status` on `--printer`, else the `prusalink` instance, else the registered printer (setup_printer) whose marker id is the door's (`--skip_status` skips it; needed in simulation unless that printer or the mock printer answers); with an unload bed height, `lower_printer_bed` first when a known finished job's bed is not that low, then a second read | connected and ready for unload | 13 |
+| status | `read_printer_status` on `--printer`, else the `prusalink` instance, else the registered printer (setup_printer) whose marker id is the door's (`--skip_status` skips it; needed in simulation unless that printer or the mock printer answers); with an unload bed height, `lower_printer_bed` first when a known finished job's bed is not that low, then a second read; a printer printing, cooling or lowering its bed is waited for (every 15 s, `--wait_ready_min`, default 60) with the door shut | connected and ready for unload | 13 |
 | open_door | The door tree without the marker step, to 115 deg (fallback 100) | Gazebo's door at rest (two readings 1 s apart in simulation time, within 0.5 deg) in 89.5..180 deg | 14 |
 | look | Move to `view` (bed view A), settle, `ai.omts.locate_known_part` (gripper rows from 480 ignored); if not located, the same from bed view B (joints) | score, margin, coverage, upright (5 deg), on the bed, standing on it, where the arm can take it (lateral +-30 mm, depth -30..+90 mm from the bed's centre, the grasp heading within 8 deg of 4 deg per cm of lateral offset), within 10 mm and 5 deg of Gazebo's part | 15 |
 | spawn_part | `create_object` as `unload_part` | as spawn_printer | 16 |

@@ -80,6 +80,8 @@ class FakeCell:
     self.scan_pose = PRINTER
     self.found_score = 0.95
     self.status = flow.PrinterStatus(True, True, "UNLOAD")
+    self.statuses: list[flow.PrinterStatus] = []
+    self.slept = 0.0
     self.spawn_offset = 0.0
     self.pick_rise = 0.015
     self.place_error = 0.0
@@ -130,7 +132,7 @@ class FakeCell:
       self.shielded -= 1
 
   def sleep(self, seconds: float) -> None:
-    pass
+    self.slept += seconds
 
   def restore(self) -> None:
     self._call("restore")
@@ -151,6 +153,8 @@ class FakeCell:
 
   def read_status(self) -> flow.PrinterStatus:
     self._call("read_status")
+    if self.statuses:  # a sequence, one per read; the last one stays
+      self.status = self.statuses.pop(0)
     return self.status
 
   def lower_bed(self) -> None:

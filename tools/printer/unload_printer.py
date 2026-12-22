@@ -30,7 +30,9 @@ It runs one operation per step and checks the result before the next one
                  spot free; then forget the printer and the parts (belief only)
   scan           look for the door's marker from the scan poses
   spawn_printer  put the printer where it was measured, door closed
-  status         read the printer's status: connected and ready to unload
+  status         read the printer's status (door shut, arm outside): lower a
+                 finished print's bed once, wait while it prints or cools
+                 (--wait_ready_min), go on only when ready to unload
   open_door      open the door (no marker step: the printer was just measured)
   look           look at the bed and locate which known part is there; refuse
                  a part the arm cannot take (outside the usable region, or
@@ -128,6 +130,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     "--skip_status",
     action="store_true",
     help="Do not ask the printer whether its print is done.",
+  )
+  parser.add_argument(
+    "--wait_ready_min",
+    type=float,
+    default=60.0,
+    help="How long the status step waits, door shut and arm outside, for a"
+    " printer that is printing, cooling or lowering its bed (minutes; 0:"
+    " stop at once when it is not ready). A blocked printer, an unknown job"
+    " or three unanswered reads in a row stop the flow at once.",
   )
   parser.add_argument(
     "--printer",
@@ -691,6 +702,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     spot=args.outfeed_spot,
     skip_status=args.skip_status,
     skip_close=args.skip_close,
+    wait_ready_s=args.wait_ready_min * 60.0,
     stop_after=None if args.stop_after is None else flow.Phase(args.stop_after),
     test_door_drift_deg=args.test_door_drift_deg,
   )
