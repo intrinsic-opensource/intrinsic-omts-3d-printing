@@ -6,7 +6,7 @@ RobStride motors on one CAN bus) through the `actuator_chain` library
 `../actuator_chain`). One image serves any chain; the chain itself comes from
 the instance's config.
 
-Plan and status: [`research/REAL_ARM_HANDOFF.md`](../../research/REAL_ARM_HANDOFF.md).
+Plan and status: [`research/REAL_ARM.md`](../../research/REAL_ARM.md).
 
 ## Origin
 
@@ -21,15 +21,22 @@ in place of strang's own `distroless/cc` pull.
 
 ## Build
 
+The library is a manual checkout: clone `open-actuator/strang_prototype`
+(private) next to this repository as `actuator_chain`, then build from the
+repository's root with `--config=rebot_real` (`.bazelrc`: it overrides the
+`actuator_chain` module with `../actuator_chain` and sets
+`--//:rebot_hardware=real`):
+
 ```bash
-bazel build //hardware_modules/actuator_chain:ac_icon_hwm_image
-bazel test //hardware_modules/actuator_chain:realtime_cores_test
+bazel build --config=rebot_real //hardware_modules/actuator_chain:ac_icon_hwm_image
+bazel test --config=rebot_real //hardware_modules/actuator_chain:realtime_cores_test
 ```
 
-The library is a `local_path_override` (`MODULE.bazel`) on a manual checkout:
-clone `open-actuator/strang_prototype` (private) next to this repository as
-`actuator_chain`. A checkout without it doesn't resolve its modules, CI
-included.
+Without it, `actuator_chain` resolves to an in-repo stub
+([`third_party/actuator_chain_stub`](../../third_party/actuator_chain_stub/README.md)),
+so a checkout without the library, CI included, resolves and analyses every
+target (`bazel build --nobuild //...`); building anything that needs the library
+fails with a message saying how to build the real one.
 
 ## Use in the reBot cell
 

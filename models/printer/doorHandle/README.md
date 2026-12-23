@@ -6,15 +6,22 @@ in the simulation. Nothing here is printed or tested on a real door yet.
 One piece, PETG, printed front face down, no supports, no skirt, no brim:
 a rail snapped onto the stock handle strip, two arms, a bar that turns on a
 printed cylinder core, and a 100 x 100 x 1 mm plate for the ArUco label.
-The robot pulls the bar to open the door and pushes it only along the
-closing arc to close it (never lifts it; `research/REAL_ARM_DOOR_CLOSE.md`).
+The robot opens the door by pulling the bar and never lifts it. It pushes the
+bar only along the closing arc, holding it: the real arm's close tree
+(`tools/printer/close_door_bt`,
+[`research/REAL_ARM.md`](../../../research/REAL_ARM.md#closing-close_door_bt),
+letting go at 20 deg) and `tools/printer/unload_printer` (simulation, letting go
+at about 6 deg). It never presses the closed door.
 
 ## Limits (hand calculations, unverified on a real printer)
 
-* **The robot pulls the bar to open; closing pushes it.** A 10-15 N push can
-  peel a glued handle off the pane: closing is the untested case (if the
-  handle comes off, `research/REAL_ARM_DOOR_CLOSE.md` lists other options). The arm's 30 N force limit is the protection (its enforcement in
-  ICON is unverified); the design pull is 12 N.
+* **The robot pulls the bar to open; closing pushes it along the arc.** A
+  10-15 N push can peel a glued handle off the pane: closing is the untested
+  case (if the handle comes off,
+  [`research/REAL_ARM.md`](../../../research/REAL_ARM.md#4-door-open-and-close)
+  lists other options), and the closed door is never pressed. The arm's 30 N
+  force limit is the protection (its enforcement in ICON is unverified); the
+  design pull is 12 N.
 * The weak point is the foam tape of a glued stock handle: safety factor about
   2.8 at 12 N and about 1.1 at 30 N. The flange root sees 33 MPa at 12 N and
   83 MPa at 30 N; the core's bending is about 11 MPa at 30 N.

@@ -2,7 +2,7 @@
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 #
 # view, the tool pose from which the real arm's wrist D415 sees the printer's
-# bed (research/REAL_ARM_PERCEPTION.md, step 7d). Applied after
+# bed (research/REAL_ARM.md#3-the-cell-and-calibration). Applied after
 # configs/rebot/scene.updates.pbtxt in the real D415 build only
 # (--//:rebot_hardware=real --//:camera=realsense --//:realsense_driver), with
 # the mount it is computed for (realsense_mount.updates.pbtxt); the sim cell

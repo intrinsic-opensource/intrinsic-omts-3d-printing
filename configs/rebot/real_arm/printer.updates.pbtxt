@@ -8,10 +8,10 @@
 # the front face 250 mm ahead of the base's centre, the centre of the front
 # face 350 mm to the robot's left, facing the robot's right as before: origin
 # (0.250 + 0.2065, 0.350) = (0.4565, 0.35), yaw +90 deg. Chosen offline
-# (research/REAL_ARM_PERCEPTION.md) so that the door (open to its 90 deg stop)
-# clears the robot's base by 12 cm, a view within the joint limits sees the
-# whole bed under the front crossbar (view.updates.pbtxt), and a grasp at the
-# bed's front edge holds the shoulder at about 10.7 N·m.
+# (research/REAL_ARM.md#3-the-cell-and-calibration) so that the door (open to
+# its 90 deg stop) clears the robot's base by 12 cm, a view within the joint
+# limits sees the whole bed under the front crossbar (view.updates.pbtxt), and a
+# grasp at the bed's front edge holds the shoulder at about 10.7 N·m.
 #
 # Fifth placement (2026-12-18, by tape): front face 225 mm ahead, its centre
 # 280 mm to the left: origin (0.4315, 0.28). No view within the joint limits saw
@@ -27,8 +27,7 @@
 # Third placement (2026-12-18): the printer's front face 390 mm from
 # the robot's base centre and 21 cm to the robot's left of the second placement
 # (tape): origin (0.390 + 0.2065, -0.0013 + 0.21) = (0.5965, 0.2087). The D415
-# from the square `view` (encoders synced; ~/omts-tools/captures/
-# printer_check_view2), its points aligned to the first placement's capture
+# from the square `view` (encoders synced; capture kept locally, not published), its points aligned to the first placement's capture
 # (median 2.0 mm, 78 % within 5 mm), says the printer moved 104.7 mm nearer and
 # 200.8 mm left and turned +1.0 deg since then: origin (0.5917, 0.2113), yaw
 # 91.02 deg, front face 385 mm. The camera's numbers are used, as for the second
@@ -37,7 +36,7 @@
 # Second placement (2026-12-18): the printer's front face 385 mm from
 # the robot's base centre (tape); the model's front face is 206.5 mm ahead of
 # its origin, so the tape puts the origin at 0.5915. The D415 from `view`
-# (encoders synced; ~/omts-tools/captures/printer_check_view), its points
+# (encoders synced; capture kept locally, not published), its points
 # aligned to the first placement's capture (median 2.9 mm, 64 % within 5 mm),
 # says the printer moved 112.2 mm nearer, 0.4 mm to the left and 0.0 deg in yaw:
 # origin (0.5843, -0.0013), front face 378 mm. The camera's numbers are used,
@@ -48,10 +47,11 @@
 # Moved closer after the first placement (front face 490 mm, origin 0.6965):
 # a grasp near the bed's centre there held the shoulder at about -14.5 N.m and
 # tripped joint2's overload protection after about 40 s above 11 N.m
-# (research/REAL_ARM_PERCEPTION.md). The camera check of that placement (D415
-# at the rest pose, encoders synced; ~/omts-tools/captures/printer_check): the
-# table level at z 0 to 0.5 deg; the bed's front edge, the front panel and the
-# table's edge all about 105 mm further than the shared pose, matching the tape.
+# (research/REAL_ARM.md#3-the-cell-and-calibration). The camera check of that
+# placement (D415 at the rest pose, encoders synced; capture kept locally, not
+# published): the table level at z 0 to 0.5 deg; the bed's front edge, the front
+# panel and the table's edge all about 105 mm further than the shared pose,
+# matching the tape.
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }

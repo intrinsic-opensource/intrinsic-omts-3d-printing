@@ -9,7 +9,9 @@ The path must be absolute and name a file (build_bundle.sh writes the bundle
 into an output directory: pass the .tar inside it, not the directory). If
 `<env>_SHA256` is set, or a `<path>.sha256` file sits next to the bundle (as
 build_bundle.sh writes it), the bundle's SHA-256 must match it; the file holds
-the digest, optionally followed by a file name, as `sha256sum` prints it.
+the digest, optionally followed by a file name, as `sha256sum` prints it (BSD's
+`SHA256 (<file>) = <digest>` works too). A .sha256 file without a 64-hex-digit
+digest in it (empty, truncated) is an error, not a skipped check.
 
 The rule watches the bundle (and its .sha256 file), so building the bundle
 after a build without it, or rebuilding it, refreshes the repository on the
@@ -29,6 +31,18 @@ def _sha256_of(rctx, path):
             return result.stdout.split(" ")[0].strip()
     return None
 
+def _digest_in(text):
+    """Returns the first 64-hex-digit token of `text`, or None.
+
+    Reads sha256sum's "<digest>  <file>" and BSD's "SHA256 (<file>) = <digest>".
+    """
+    for ws in ("\t", "\n", "\r"):
+        text = text.replace(ws, " ")
+    for token in text.split(" "):
+        if len(token) == 64 and all([c in "0123456789abcdefABCDEF" for c in token.elems()]):
+            return token.lower()
+    return None
+
 def _problem(rctx, path):
     """Returns why the bundle at `path` cannot be used, or None."""
     env = rctx.attr.env
@@ -45,20 +59,26 @@ def _problem(rctx, path):
         return "{} is a directory: {} must name the bundle file inside it".format(path, env)
 
     sha_env = env + "_SHA256"
-    expected = rctx.getenv(sha_env)
+    text = rctx.getenv(sha_env)
     source = sha_env
-    if not expected:
+    if not text:
+        text = None
         sibling = rctx.path(path + ".sha256")
         rctx.watch(sibling)
         if sibling.exists:
-            expected = rctx.read(sibling).strip().replace("\t", " ").split(" ")[0]
+            text = rctx.read(sibling)
             source = path + ".sha256"
-    if expected:
+    if text != None:
+        # A digest source that is there but holds no digest (an empty or
+        # truncated file) fails, rather than silently skipping the check.
+        expected = _digest_in(text)
+        if expected == None:
+            return "{} holds no SHA-256 (64 hex digits): rebuild the bundle, fix {} or remove it".format(source, source)
         actual = _sha256_of(rctx, path)
         if actual == None:
             return "cannot compute the SHA-256 of {} (needs sha256sum or shasum)".format(path)
-        if actual.lower() != expected.strip().lower():
-            return "{} has SHA-256 {}, but {} says {}: rebuild the bundle or fix {}".format(path, actual, source, expected.strip(), source)
+        if actual.lower() != expected:
+            return "{} has SHA-256 {}, but {} says {}: rebuild the bundle or fix {}".format(path, actual, source, expected, source)
     return None
 
 def _local_bundle_impl(rctx):

@@ -19,7 +19,8 @@ bed at a random offset, so the next cycle has to find it again.
 
 * **Printer API and skills (no motion).** The reBot deployment includes the
   PrusaLink service (it reads each print job's G-code and builds its STL) and
-  four skills (printer status and readiness, job model ready). Follow the
+  five skills (printer status and readiness, job model ready, and lowering a
+  finished print's bed, off unless `--//:printer_unload_bed_z_mm` is set). Follow the
   [step by step](../tools/printer/README.md#step-by-step): a separate mock
   printer, one `curl` upload, and a live skills monitor. That exercise needs
   no perception models.
@@ -279,26 +280,38 @@ bazel run -c opt //:rebot_solution -- --address=localhost:17080
 
 `--//:rebot_hardware=real` builds the cell for the real B601-RS on CAN: the
 actuator_chain hardware module on the realtime node, ICON at 200 Hz, no Gazebo
-(`research/REAL_ARM_HANDOFF.md`, step 3). It needs the library checked out at
-`../actuator_chain`, and its module config is one specific arm's
-(`configs/rebot/real_arm/README.md`). Have someone at the arm with the E-stop.
+([`research/REAL_ARM.md`](REAL_ARM.md#2-deploy-and-run)). It needs the library
+checked out at `../actuator_chain` and `--config=rebot_real` (`.bazelrc`: it
+builds the module from that checkout instead of the in-repo stub and sets
+`--//:rebot_hardware=real`; run it from the repository's root), and its module
+config is one specific arm's (`configs/rebot/real_arm/README.md`). Have someone
+at the arm with the E-stop.
 
 ```bash
-bazel run -c opt --//:rebot_hardware=real //:rebot_solution -- \
-  --address=127.0.0.1:17080
+bazel run -c opt --config=rebot_real \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box \
+  --//models/printer:door=closed \
+  //:rebot_solution -- --address=127.0.0.1:17080
 ```
+
+The printer flags are the real runs' cell: the mockup bed, the collision
+around the printer's safe box (with the detailed collision every grasp was
+refused, [`research/REAL_ARM.md`](REAL_ARM.md#the-printer)) and the door
+closed.
 
 Without the USB-CAN adapter the arm's module reports "CAN interface 'can0': No
 such device" and ICON stays down. Deploy the plain solution to go back to
 simulation.
 
-With the wrist D415 instead of the Orbbec (`research/REAL_ARM_PERCEPTION.md`,
-step 7c), its driver as a service (the bundle built as
-`services/realsense_driver/README.md` says), the test parts for the 40 mm
-cube's scene object, and the pose estimator's models:
+With the wrist D415 instead of the Orbbec
+([`research/REAL_ARM.md`](REAL_ARM.md#the-d415)), its driver as a service (the
+bundle built as `services/realsense_driver/README.md` says), the test parts for
+the 40 mm cube's scene object, and the pose estimator's models:
 
 ```bash
-bazel run -c opt --//:rebot_hardware=real \
+bazel run -c opt --config=rebot_real \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box \
+  --//models/printer:door=closed \
   --//:camera=realsense --//:realsense_driver --//:test_parts \
   --//:perception_models \
   --repo_env=REALSENSE_DRIVER_BUNDLE=$HOME/.cache/omts/realsense_driver/realsense_driver.bundle.tar \
@@ -307,8 +320,39 @@ bazel run -c opt --//:rebot_hardware=real \
 ```
 
 The camera is the `realsense_camera` instance (the camera tools take
-`--camera realsense_camera`). The camera flags work only with
-`--//:rebot_hardware=real`, both together; anything else fails analysis.
+`--camera realsense_camera`). On the real arm the D415 needs its driver:
+`--//:camera=realsense` with `--//:realsense_driver`. On the simulated arm
+`--//:camera=realsense` alone mounts the simulated D415 on the wrist as the
+`wrist_camera` instance, with its mount (the unload flow, `tools/printer/README.md`);
+the driver flag is ignored there. The real arm with the RealSense but without
+its driver, or the Orbbec with the driver, fails analysis.
+
+### Run on the real arm
+
+With someone at the E-stop, from the repository's root, after the deploy
+above (details, faults and recovery:
+[`research/REAL_ARM.md`](REAL_ARM.md#2-deploy-and-run)):
+
+```bash
+# Open the door (it is closed), pick and set down the cube, close the door.
+bazel run //tools/printer:open_door_bt -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml --door_is_closed --allow_real
+bazel run //src:omts_app -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml
+bazel run //tools/printer:close_door_bt -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml --door_is_open --allow_real
+```
+
+Jog with `//tools/jogging:move_to_joint --robot_name=rebot --ignore_is_settled`
+(`tools/jogging/README.md`). Recovery:
+
+* After switching from simulation, if ICON waits for its module, delete the
+  `rs-icon-0` pod.
+* After a fault: `inctl icon clear-faults` (twice if needed), then
+  `inctl icon enable`.
+* Before planning again after a fault, an E-stop or the arm moved by hand,
+  set the belief world's joints to the sensed ones:
+  `bazel run //tools/world:sync_joints_from_icon -- --address=127.0.0.1:17080 --write`.
 
 On that build, one cycle finds the 40 mm cube on the bed with the D415, picks
 it and releases it at A, as one tree on the cluster
@@ -386,12 +430,17 @@ The steps are those of the quick start, with the layout flag on the deploy:
      --files "$PWD/configs/rebot/cube40.updates.pbtxt" --reset_sim
    ```
 
-Do not use `apply_scene_updates --setup rebot` here: without `--files` it
-applies every file of `configs/rebot/` alphabetically, so the files after
-`cube40.updates.pbtxt` override the layout; it prints a warning. Likewise
-`configure_cell --apply` and `fill_outfeed` assume the default printer distance
-(0.5895 m) and refuse, with the live printer at another distance, unless you
-accept the move.
+`apply_scene_updates --setup rebot` skips the layout files (`cube40`,
+`printer_door_test`) and the closed-door state (`printer_door_closed`), so it
+restores the default printer pose and parent (`printer.updates.pbtxt` reparents
+it to `root`; checked in the files and a unit test, UNVERIFIED on a live
+cluster); it prints what it skipped.
+`test_parts.updates.pbtxt` is still applied (its rules for objects that are not
+deployed are skipped). `configure_cell --apply` uses `--printer_distance` if
+given, else `printer_distance_m` from `configs/rebot/cell_params.yaml`
+(0.5895 m), and `fill_outfeed` always the latter: on the default layout a
+mismatch only warns, but with a layout that reparents the printer (cube40,
+door test) they refuse unless you pass `--accept_printer_move`.
 
 ## Go back to the normal reBot cell
 

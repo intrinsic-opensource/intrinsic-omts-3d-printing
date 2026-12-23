@@ -25,7 +25,7 @@ import math
 import os
 
 from absl.testing import absltest
-from google.protobuf import any_pb2, text_format
+from google.protobuf import any_pb2, text_format, wrappers_pb2
 from intrinsic.assets.services.proto import service_manifest_pb2
 from intrinsic.icon.control.parts.hal.adio_part import (
   hal_adio_part_config_pb2,
@@ -43,6 +43,7 @@ from intrinsic.icon.hardware_modules.universal_robots import (
 from intrinsic.icon.server.config import icon_main_config_pb2
 from intrinsic.perception.proto.v1 import camera_config_pb2
 from intrinsic.perception.skills.calibration import sample_calibration_poses_pb2
+from intrinsic.scene.proto.v1 import scene_object_updates_pb2
 from intrinsic.world.proto import object_world_updates_pb2
 from intrinsic_perception.intrinsic.perception.service.nvidia_pose_estimator.proto import (
   nvidia_service_config_pb2,
@@ -66,9 +67,24 @@ _REGISTERED_ANY_DESCRIPTORS = (
 # Every world update config is expected to be an ObjectWorldUpdates. Configs
 # that are not world updates, such as calibration_waypoints.pbtxt, are excluded
 # by the naming convention rather than by an explicit list. The leading "*" is
-# the robot cell directory, or "common".
-_UPDATES_GLOB = "configs/*/*.updates.pbtxt"
-_TEXTPROTO_GLOB = "configs/*/*.textproto"
+# the robot cell directory, or "common"; "**" also reaches a cell's
+# subdirectories, such as configs/rebot/real_arm/.
+_UPDATES_GLOB = "configs/**/*.updates.pbtxt"
+# Updates of a scene object's own properties (SceneObjectUpdates), applied to
+# a model at build time rather than to the world.
+_SCENE_OBJECT_UPDATES = frozenset(
+  {
+    "configs/rebot/real_arm/rebot_gripper_limits.updates.pbtxt",
+  }
+)
+# The NVIDIA pose estimator's default config at the pinned intrinsic-core
+# commit (a data dependency of this test); its foundation_pose values stand in
+# for the fields an override config leaves unset.
+_ESTIMATOR_DEFAULT_CONFIG = (
+  "intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/"
+  "configs/default_config.textproto"
+)
+_TEXTPROTO_GLOB = "configs/**/*.textproto"
 
 # The frame names are a published interface: the application and
 # tools/jogging/move_to_frame.py refer to them by name. lab_bb_01 has no
@@ -98,12 +114,38 @@ _EXPECTED_SCENE_FRAMES = {
 
 def _config_paths() -> list[str]:
   """Returns the world update configs, resolved from the runfiles root."""
-  return sorted(glob.glob(_UPDATES_GLOB))
+  return sorted(
+    p
+    for p in glob.glob(_UPDATES_GLOB, recursive=True)
+    if p not in _SCENE_OBJECT_UPDATES
+  )
 
 
 def _textproto_paths() -> list[str]:
   """Returns all .textproto service configs and manifests under configs/."""
-  return sorted(glob.glob(_TEXTPROTO_GLOB))
+  return sorted(glob.glob(_TEXTPROTO_GLOB, recursive=True))
+
+
+def _estimator_default_config() -> (
+  nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig
+):
+  """The pose estimator's default config, read from @intrinsic-core."""
+  srcdir = os.environ.get("TEST_SRCDIR", "")
+  candidates = [
+    os.path.join(srcdir, repo, _ESTIMATOR_DEFAULT_CONFIG)
+    for repo in ("intrinsic-core+", "intrinsic-core")
+  ] + [os.path.join("external", "intrinsic-core+", _ESTIMATOR_DEFAULT_CONFIG)]
+  path = next((c for c in candidates if os.path.exists(c)), None)
+  if path is None:
+    raise FileNotFoundError(
+      f"{_ESTIMATOR_DEFAULT_CONFIG} not in the runfiles: {candidates}"
+    )
+  with open(path, encoding="utf-8") as f:
+    any_msg = text_format.Parse(f.read(), any_pb2.Any())
+  config = nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
+  if not any_msg.Unpack(config):
+    raise ValueError(f"{path} is not a NvidiaPoseEstimatorServiceConfig")
+  return config
 
 
 def _load_updates_proto(
@@ -137,6 +179,34 @@ class WorldUpdateConfigsTest(absltest.TestCase):
         self.assertNotEmpty(
           updates.updates, f"{path} parsed but declares no updates."
         )
+
+  def test_scene_object_updates_parse(self):
+    for path in sorted(_SCENE_OBJECT_UPDATES):
+      with self.subTest(path=path):
+        with open(path, encoding="utf-8") as f:
+          updates = text_format.Parse(
+            f.read(), scene_object_updates_pb2.SceneObjectUpdates()
+          )
+        self.assertNotEmpty(updates.updates)
+
+  def test_real_arm_updates_move_frames_the_scene_creates(self):
+    # The real arm's updates only move frames; the shared scene creates them.
+    scene = _load_updates_proto("configs/rebot/scene.updates.pbtxt")
+    created = {
+      u.create_frame.new_frame_name
+      for u in scene.updates
+      if u.HasField("create_frame")
+    }
+    for path in sorted(glob.glob("configs/rebot/real_arm/*.updates.pbtxt")):
+      if path in _SCENE_OBJECT_UPDATES:
+        continue
+      for update in _load_updates_proto(path).updates:
+        if not update.HasField("update_transform"):
+          continue
+        frame = update.update_transform.node_b.by_name.frame
+        if frame.object_name == "root" and frame.frame_name:
+          with self.subTest(path=path, frame=frame.frame_name):
+            self.assertIn(frame.frame_name, created)
 
   def test_scene_declares_the_expected_frames(self):
     for path, expected in _EXPECTED_SCENE_FRAMES.items():
@@ -230,9 +300,14 @@ class WorldUpdateConfigsTest(absltest.TestCase):
 
   def test_app_config_frames_exist_in_cell_scene_updates(self):
     """Every static frame referenced by app_config.yaml must exist in scene.updates.pbtxt."""
-    for cell in ("omts", "lab_bb_01", "rebot"):
-      with self.subTest(cell=cell):
-        app_cfg = load_app_config(f"configs/{cell}/app_config.yaml")
+    for cell, app_config in (
+      ("omts", "app_config.yaml"),
+      ("lab_bb_01", "app_config.yaml"),
+      ("rebot", "app_config.yaml"),
+      ("rebot", "app_config_real.yaml"),
+    ):
+      with self.subTest(cell=cell, app_config=app_config):
+        app_cfg = load_app_config(f"configs/{cell}/{app_config}")
         scene_updates = _load_updates_proto(
           f"configs/{cell}/scene.updates.pbtxt"
         )
@@ -256,9 +331,45 @@ class WorldUpdateConfigsTest(absltest.TestCase):
           self.assertIn(
             frame_name,
             scene_frames,
-            f"Frame '{frame_name}' in configs/{cell}/app_config.yaml is not "
+            f"Frame '{frame_name}' in configs/{cell}/{app_config} is not "
             f"defined in configs/{cell}/scene.updates.pbtxt",
           )
+
+  def test_estimator_default_config_sets_the_batch_fields(self):
+    # The fallbacks above need both fields in the default config.
+    fp = _estimator_default_config().foundation_pose
+    self.assertTrue(fp.HasField("n_hypotheses"))
+    self.assertTrue(fp.HasField("batch_size"))
+    self.assertGreater(fp.batch_size, 0)
+
+  def test_rebot_printer_file_attaches_the_printer_to_root_first(self):
+    # The door test and cube40 layouts attach the printer to rebot_ground;
+    # reapplying the default file must put it back under root (configure_cell
+    # refuses a printer on rebot_ground), at the default pose from root.
+    updates = _load_updates_proto("configs/rebot/printer.updates.pbtxt")
+    self.assertIsNotNone(updates)
+    first, second = updates.updates[0], updates.updates[1]
+    self.assertTrue(first.HasField("reparent_object"))
+    reparent = first.reparent_object
+    self.assertEqual(reparent.object.by_name.object_name, "printer")
+    parent = (
+      reparent.parent_object
+      if reparent.HasField("parent_object")
+      else reparent.new_parent
+    )
+    self.assertEqual(parent.reference.by_name.object_name, "root")
+    self.assertTrue(second.HasField("update_transform"))
+    move = second.update_transform
+    self.assertEqual(move.node_a.by_name.object.object_name, "root")
+    self.assertEqual(move.node_to_update.by_name.object.object_name, "printer")
+    pose = move.a_t_b
+    self.assertAlmostEqual(pose.position.x, 0.5895)
+    self.assertAlmostEqual(pose.position.y, -0.0064)
+    self.assertAlmostEqual(pose.position.z, 0.0)
+    self.assertAlmostEqual(pose.orientation.z, math.sqrt(0.5), places=6)
+    self.assertAlmostEqual(pose.orientation.w, math.sqrt(0.5), places=6)
+    # Nothing else in the file reparents or moves the printer.
+    self.assertLen(updates.updates, 2)
 
   def test_apply_scene_updates_default_files_exist(self):
     """Every default update file in apply_scene_updates must exist and parse."""
@@ -318,6 +429,14 @@ class WorldUpdateConfigsTest(absltest.TestCase):
             ur_cfg = ur_module_config_pb2.UniversalRobotsModuleConfig()
             self.assertTrue(hw_cfg.module_config.Unpack(ur_cfg))
             self.assertTrue(ur_cfg.robot_ip)
+          elif path.endswith("rebot_module_config.textproto"):
+            # The actuator_chain module's config is its chain config text.
+            hw_cfg = hardware_module_config_pb2.HardwareModuleConfig()
+            self.assertTrue(any_msg.Unpack(hw_cfg))
+            self.assertEqual(hw_cfg.name, "rebot")
+            chain = wrappers_pb2.StringValue()
+            self.assertTrue(hw_cfg.module_config.Unpack(chain))
+            self.assertIn("joints = 7", chain.value)
           elif path.endswith("gemini_device_config.textproto"):
             cam_cfg = camera_config_pb2.CameraConfig()
             self.assertTrue(any_msg.Unpack(cam_cfg))
@@ -332,9 +451,25 @@ class WorldUpdateConfigsTest(absltest.TestCase):
               nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
             )
             self.assertTrue(any_msg.Unpack(pe_cfg))
+            # An override config (configs/perception_check) leaves fields it
+            # does not change unset; the service then uses the default
+            # config's value, so check against that.
+            fp = pe_cfg.foundation_pose
+            default_fp = _estimator_default_config().foundation_pose
+            n_hypotheses = (
+              fp.n_hypotheses
+              if fp.HasField("n_hypotheses")
+              else default_fp.n_hypotheses
+            )
+            batch_size = (
+              fp.batch_size
+              if fp.HasField("batch_size")
+              else default_fp.batch_size
+            )
+            self.assertGreater(batch_size, 0, path)
+            self.assertGreater(n_hypotheses, 0, path)
             self.assertEqual(
-              pe_cfg.foundation_pose.n_hypotheses
-              % pe_cfg.foundation_pose.batch_size,
+              n_hypotheses % batch_size,
               0,
               f"{path}: foundation_pose.batch_size must divide n_hypotheses",
             )

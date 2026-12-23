@@ -1,0 +1,64 @@
+<?xml version="1.0" ?>
+<!--
+Copyright 2026 Intrinsic Innovation LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<!--
+The arm that holds the RealSense D415 on the reBot's gripper: a stand-in, one
+box, so that the planner and Gazebo know that the space between the gripper
+body and the camera is taken. Not the real part: there is no CAD of it here.
+The box is the geometry study's conservative envelope of the arm in the
+annotated side view: centre (0.0745, 0, 0.04725) in the flange frame, its long
+axis pitched 40.56 deg (quaternion xyzw 0, 0.34662, 0, 0.93801), 77.7 x 40 x
+22 mm. It overlaps the top of the gripper body. The model's origin is the
+arm's flange frame, so it is mounted with no offset
+(configs/rebot/wrist_camera_d415.updates.pbtxt). If the camera's pose there
+changes, this box does not follow.
+-->
+<sdf version="1.11">
+  <model name="realsense_d415_mount">
+    <static>true</static>
+    <link name="base_link">
+      <inertial>
+        <pose>0.0745 0 0.04725 0 0.70793 0</pose>
+        <mass>0.04</mass>
+        <inertia>
+          <ixx>6.9e-06</ixx>
+          <iyy>2.2e-05</iyy>
+          <izz>2.5e-05</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <pose>0.0745 0 0.04725 0 0.70793 0</pose>
+        <geometry>
+          <box>
+            <size>0.0777 0.040 0.022</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.25 0.28 1</ambient>
+          <diffuse>0.35 0.35 0.38 1</diffuse>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0.0745 0 0.04725 0 0.70793 0</pose>
+        <geometry>
+          <box>
+            <size>0.0777 0.040 0.022</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

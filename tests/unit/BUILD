@@ -149,6 +149,15 @@ py_test(
 )
 
 py_test(
+    name = "test_joint_fit",
+    srcs = ["test_joint_fit.py"],
+    deps = [
+        "//tools/world:joint_fit",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_sync_door",
     srcs = ["test_sync_door.py"],
     deps = [
@@ -444,7 +453,12 @@ py_test(
 py_test(
     name = "test_apply_scene_updates",
     srcs = ["test_apply_scene_updates.py"],
+    data = [
+        "//:BUILD",
+        "//configs:all_configs",
+    ],
     deps = [
+        ":root_build",
         "//src/utils:world_utils",
         "//tools/world:apply_scene_updates_lib",
         "//tools/world:inspect_world_lib",
@@ -479,7 +493,10 @@ py_test(
 py_test(
     name = "test_world_configs",
     srcs = ["test_world_configs.py"],
-    data = ["//configs:all_configs"],
+    data = [
+        "//configs:all_configs",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:configs/default_config.textproto",
+    ],
     deps = [
         ":hal_adio_part_config_py_pb2",
         ":hal_arm_part_config_py_pb2",
@@ -495,6 +512,7 @@ py_test(
         "@intrinsic_apis//intrinsic/assets/services/proto:service_manifest_py_pb2",
         "@intrinsic_apis//intrinsic/icon/server/config:icon_main_config_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:camera_config_py_pb2",
+        "@intrinsic_apis//intrinsic/scene/proto/v1:scene_object_updates_py_pb2",
     ],
 )
 
@@ -810,6 +828,7 @@ py_test(
         "//src/core:config",
         "@ai_intrinsic_sdks_pip_deps//pyyaml",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
     ],
 )
 
@@ -839,6 +858,8 @@ py_test(
     deps = [
         "//research/tools:cell",
         "//research/tools:kin",
+        "//src/core:config",
+        "//src/core:grasp_math",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/world/proto:object_world_updates_py_pb2",
@@ -875,6 +896,7 @@ py_test(
         "synthetic_depth.py",
         "test_camera_tools.py",
     ],
+    data = ["//configs:rebot/cube40.updates.pbtxt"],
     deps = [
         "//research/tools:box_pose",
         "//research/tools:calibration_to_scene",
@@ -897,6 +919,8 @@ py_test(
     deps = [
         "//research/tools:configure_cell",
         "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
     ],
 )
 # ---- end camera tools ----
@@ -910,5 +934,126 @@ py_test(
         "@com_google_absl_py//absl/testing:absltest",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
         "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_py_pb2",
+    ],
+)
+
+# ---- depth perception (locate_known_part, locate_door_handle) ----
+py_library(
+    name = "depth_scene",
+    testonly = True,
+    srcs = ["testdata/depth_scene.py"],
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
+    ],
+)
+
+py_test(
+    name = "test_locate_known_part",
+    size = "medium",
+    srcs = ["test_locate_known_part.py"],
+    deps = [
+        ":depth_scene",
+        "//skills/perception:depth_capture",
+        "//skills/perception:known_part_pose",
+        "//skills/perception:locate_known_part",
+        "//skills/perception:locate_known_part_py_pb2",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+    ],
+)
+
+py_test(
+    name = "test_locate_door_handle",
+    size = "medium",
+    srcs = ["test_locate_door_handle.py"],
+    deps = [
+        ":depth_scene",
+        "//skills/perception:depth_capture",
+        "//skills/perception:door_handle_pose",
+        "//skills/perception:locate_door_handle",
+        "//skills/perception:locate_door_handle_py_pb2",
+        "//src/core:door",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+    ],
+)
+# ---- end depth perception ----
+
+# The explore-and-unload flow (tools/printer/unload_printer): its trees, its
+# sequencing and checks against a fake cell, and its helpers. No cluster.
+
+py_library(
+    name = "unload_fake_cell",
+    testonly = True,
+    srcs = ["unload_fake_cell.py"],
+    deps = [
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//tools/printer:unload_flow",
+    ],
+)
+
+py_test(
+    name = "test_unload_flow",
+    srcs = ["test_unload_flow.py"],
+    deps = [
+        ":unload_fake_cell",
+        "//src/core:door",
+        "//src/core:poses",
+        "//tools/printer:unload_flow",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_absl_py//absl/testing:parameterized",
+    ],
+)
+
+py_test(
+    name = "test_unload_trees",
+    srcs = ["test_unload_trees.py"],
+    data = ["//configs:all_configs"],
+    deps = [
+        "//src/behaviors:explore_unload",
+        "//src/behaviors:open_door",
+        "//src/behaviors:pick",
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//src/hardware:gripper",
+        "//src/hardware:robot",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@com_google_protobuf//:protobuf_python",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_call_py_pb2",
+        "@intrinsic_apis//intrinsic/executive/proto:behavior_tree_py_pb2",
+    ],
+)
+
+py_test(
+    name = "test_unload_support",
+    srcs = ["test_unload_support.py"],
+    data = [
+        "//configs:all_configs",
+        "//models/rebot_b601_rs:rebot_b601_rs_limits.updates.pbtxt",
+    ],
+    deps = [
+        ":unload_fake_cell",
+        "//src/core:config",
+        "//src/core:door",
+        "//src/core:poses",
+        "//src/hardware:gripper",
+        "//src/utils:execution_utils",
+        "//tools/printer:sync_door_lib",
+        "//tools/printer:unload_printer_lib",
+        "@ai_intrinsic_sdks_pip_deps//pyyaml",
+        "@com_google_absl_py//absl/testing:absltest",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
     ],
 )

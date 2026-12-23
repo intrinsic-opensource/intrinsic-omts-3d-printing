@@ -97,6 +97,297 @@ class LifecycleTest(parameterized.TestCase):
           process.wait(timeout=5)
 
 
+class _Clock:
+  """A fake clock that a fake sleep advances."""
+
+  def __init__(self):
+    self.now = 0.0
+
+  def __call__(self):
+    return self.now
+
+  def sleep(self, seconds):
+    self.now += seconds
+
+
+class RealPrinterTest(parameterized.TestCase):
+  """What a real CORE One answers (research/PRINTER_SERVICE_HANDOFF.md §4)."""
+
+  def setUp(self):
+    super().setUp()
+    self.mock_server, self.simulator = mock.make_mock_server()
+    thread = threading.Thread(
+      target=self.mock_server.serve_forever, daemon=True
+    )
+    thread.start()
+    self.addCleanup(self.mock_server.server_close)
+    self.addCleanup(thread.join)
+    self.addCleanup(self.mock_server.shutdown)
+
+  def client(self, **kwargs):
+    return client.PrusaLinkClient(
+      f"http://127.0.0.1:{self.mock_server.server_port}",
+      mock.MOCK_USERNAME,
+      mock.MOCK_PASSWORD,
+      2,
+      **kwargs,
+    )
+
+  def finish(self, temp_bed=25):
+    self.simulator.update({"state": "FINISHED", "temp_bed": temp_bed})
+
+  def test_the_status_of_a_real_finished_print(self):
+    printer = self.client()
+    self.assertEqual(printer.get_status().job_id, 42)  # seen printing
+    self.finish()
+    raw = printer.request("GET", "/api/v1/status")
+    self.assertNotIn("job", raw)  # as the real printer: no job once FINISHED
+    self.assertIsNone(printer.request("GET", "/api/v1/job"))  # 204
+    status = printer.get_status()
+    self.assertEqual(status.job_id, 42)
+    self.assertTrue(status.job_id_remembered)
+    self.assertAlmostEqual(status.axis_z_mm, mock.FINISH_Z)
+    self.assertEqual(status.target_bed_c, 0.0)
+    self.assertTrue(status.ready_for_unload)
+
+  def test_a_finished_print_never_seen_is_unknown(self):
+    self.finish()
+    status = self.client().get_status()
+    self.assertFalse(status.HasField("job_id"))
+    self.assertFalse(status.job_id_remembered)
+
+  def test_the_live_job_wins_over_the_memory(self):
+    printer = self.client()
+    printer.get_status()
+    self.simulator.update({"job_id": 43})
+    status = printer.get_status()
+    self.assertEqual(status.job_id, 43)
+    self.assertFalse(status.job_id_remembered)
+    self.finish()
+    self.assertEqual(printer.get_status().job_id, 43)
+
+  @parameterized.parameters(
+    (None, 167.9, False, True),
+    (230.0, 167.9, False, False),
+    (230.0, 229.5, True, True),
+    (230.0, 229.4, False, False),
+    (230.0, 250.0, True, True),
+  )
+  def test_the_unload_height(self, target, z, at_height, ready):
+    printer = self.client(unload_bed_z_mm=target)
+    printer.get_status()
+    self.finish()
+    self.simulator.update({"axis_z": z})
+    status = printer.get_status()
+    self.assertEqual(status.HasField("unload_bed_z_mm"), target is not None)
+    self.assertEqual(status.bed_at_unload_height, at_height)
+    self.assertEqual(status.ready_for_unload, ready)
+
+  @parameterized.parameters(0.0, -1.0, 271.0, float("nan"))
+  def test_invalid_unload_height(self, target):
+    with self.assertRaises(ValueError):
+      self.client(unload_bed_z_mm=target)
+
+  def test_the_bed_move_gcode_never_homes_and_declares_input_shaping(self):
+    gcode = client.bed_move_gcode(230).decode()
+    self.assertIn("G1 Z230.00 F600", gcode)
+    self.assertIn('M862.6 P"Input shaper"', gcode)
+    self.assertNotIn("G28", gcode)
+    self.assertIsNotNone(mock.MockPrinter._last_z(gcode.encode(), True))
+
+  def test_lower_bed(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()
+    self.finish(temp_bed=45)  # still hot: the bed moves while it cools
+    move = printer.lower_bed()
+    self.assertTrue(move.moved)
+    self.assertAlmostEqual(move.axis_z_mm, 275)  # parked below the target
+    self.assertEqual(move.target_z_mm, 230)
+    self.assertEqual(move.move_job_id, 43)
+    self.assertIn(f"usb/{client.BED_MOVE_FILE}", self.simulator.files)
+    status = printer.get_status()
+    # The move job is not a print: the print is still the one remembered.
+    self.assertEqual(status.job_id, 42)
+    self.assertTrue(status.job_id_remembered)
+    self.assertTrue(status.bed_at_unload_height)
+    self.assertEqual(status.bed_temperature_c, 45)  # the move heats nothing
+    self.assertFalse(status.ready_for_unload)  # still hot
+    again = printer.lower_bed()  # already there: no second job
+    self.assertFalse(again.moved)
+    self.assertEqual(self.simulator.job_id, 43)
+
+  def test_a_move_job_ending_short_is_a_failure(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()
+    self.finish()
+    self.simulator._park = staticmethod(lambda z: z - 10)
+    with self.assertRaises(client.ServiceError) as cm:
+      printer.lower_bed()
+    self.assertEqual(cm.exception.code, "bed_move_incomplete")
+
+  def test_the_move_job_seen_running_is_not_a_print(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()
+    self.finish()
+    seen = []
+    original = printer._parse_status
+
+    def parse(data):
+      result = original(data)
+      if data and "job" in data:
+        seen.append((data["job"]["id"], result.job_id))
+      return result
+
+    printer._parse_status = parse
+    printer.lower_bed()
+    self.assertIn((43, 42), seen)  # the move job (43) reported as print 42
+
+  @parameterized.parameters(
+    "PRINTING", "PAUSED", "ERROR", "ATTENTION", "BUSY", "IDLE", "STOPPED"
+  )
+  def test_lower_bed_refuses_unless_finished(self, state):
+    printer = self.client(unload_bed_z_mm=230)
+    self.simulator.update({"state": state})
+    with self.assertRaises(client.ServiceError) as cm:
+      printer.lower_bed()
+    self.assertEqual(cm.exception.status, 409)
+    self.assertNotIn(f"usb/{client.BED_MOVE_FILE}", self.simulator.files)
+
+  def test_lower_bed_needs_a_configured_or_valid_height(self):
+    self.finish()
+    with self.assertRaises(client.ServiceError) as cm:
+      self.client().lower_bed()
+    self.assertEqual(cm.exception.code, "bed_lowering_disabled")
+    for target in (0, 300, float("inf")):
+      with self.assertRaises(client.ServiceError) as cm:
+        self.client().lower_bed(target)
+      self.assertEqual(cm.exception.code, "invalid_target")
+
+  def test_a_move_job_stopped_at_a_dialog_fails_clearly(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()
+    self.finish()
+
+    begin = self.simulator._begin
+
+    def dialog(key, data):  # the print preview's checks stop it
+      begin(key, data)
+      self.simulator._set_state("ATTENTION")
+
+    self.simulator._begin = dialog
+    with self.assertRaises(client.ServiceError) as cm:
+      printer.lower_bed()
+    self.assertEqual(cm.exception.code, "printer_needs_attention")
+    # Told apart by its file name: still the print, not the move job.
+    self.simulator.update({"state": "FINISHED"})
+    self.assertEqual(printer.get_status().job_id, 42)
+
+  def test_a_job_is_told_apart_by_its_file_name_whatever_its_id(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()
+    self.finish()
+    printer.lower_bed()  # job 43 is the move
+    # The printer restarts and reuses id 43 for a real print.
+    self.simulator.start_job("part.gcode", b"G1 X1 E1\n")
+    self.simulator.job_id = 43
+    status = printer.get_status()
+    self.assertEqual(status.job_id, 43)
+    self.assertFalse(status.job_id_remembered)
+
+  def test_a_move_job_that_never_starts_times_out(self):
+    clock = _Clock()
+    printer = self.client(unload_bed_z_mm=230, sleep=clock.sleep, clock=clock)
+    self.finish()
+    self.simulator._begin = lambda key, data: None
+    with self.assertRaises(client.ServiceError) as cm:
+      printer.lower_bed()
+    self.assertEqual(cm.exception.code, "bed_move_not_started")
+    # The settle wait before the upload, then the start window.
+    self.assertLess(
+      clock.now, client.BED_SETTLE_S + client.BED_MOVE_START_S + 2
+    )
+
+  def test_a_bed_still_parking_is_waited_for_before_any_move(self):
+    clock = _Clock()
+    printer = self.client(unload_bed_z_mm=230, sleep=clock.sleep, clock=clock)
+    printer.get_status()
+    self.finish()
+    parking = iter([190.0, 240.0, 260.0])
+
+    def sleep(seconds):  # the firmware's park, still going on
+      clock.sleep(seconds)
+      z = next(parking, None)
+      if z is not None:
+        self.simulator.update({"axis_z": z})
+
+    printer._sleep = sleep
+    move = printer.lower_bed()
+    # The park took it past the target: no move job, never back up.
+    self.assertFalse(move.moved)
+    self.assertEqual(move.axis_z_mm, 260.0)
+    self.assertEqual(self.simulator.job_id, 42)
+
+  def test_an_unnamed_new_job_is_never_remembered_as_the_print(self):
+    printer = self.client(unload_bed_z_mm=230)
+    printer.get_status()  # job 42, a print
+    self.simulator.job_id = 99  # a job whose name cannot be read
+    request = printer.request
+
+    def no_job(method, path, *args, **kwargs):
+      if path == "/api/v1/job":
+        raise client.ServiceError(504, "printer_timeout", "no answer")
+      return request(method, path, *args, **kwargs)
+
+    printer.request = no_job
+    status = printer.get_status()  # reported live, not remembered
+    self.assertEqual((status.job_id, status.job_id_remembered), (99, False))
+    self.simulator.update({"state": "FINISHED"})  # no longer listed
+    status = printer.get_status()  # never named: the last named print
+    self.assertEqual((status.job_id, status.job_id_remembered), (42, True))
+    self.simulator.update({"state": "PRINTING"})
+    printer.request = request
+    status = printer.get_status()  # named now: a print
+    self.assertEqual((status.job_id, status.job_id_remembered), (99, False))
+
+  def test_lower_bed_over_grpc_and_http(self):
+    printer = self.client(unload_bed_z_mm=200)
+    printer.get_status()
+    self.finish()
+    grpcd, port = server.make_grpc_server(printer, False, "127.0.0.1", 0)
+    grpcd.start()
+    self.addCleanup(lambda: grpcd.stop(0).wait())
+    with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
+      stub = rpc.PrusaLinkServiceStub(channel)
+      move = stub.LowerBed(pb.LowerBedRequest(target_z_mm=190), timeout=10)
+      self.assertTrue(move.moved)
+      with self.assertRaises(grpc.RpcError) as cm:
+        stub.LowerBed(pb.LowerBedRequest(target_z_mm=300), timeout=10)
+      self.assertEqual(cm.exception.code(), grpc.StatusCode.INVALID_ARGUMENT)
+
+    def serve(enabled):
+      httpd = server.make_http_server(printer, enabled, "127.0.0.1", 0)
+      thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+      thread.start()
+      self.addCleanup(httpd.server_close)
+      self.addCleanup(thread.join)
+      self.addCleanup(httpd.shutdown)
+      return urllib.request.Request(
+        f"http://127.0.0.1:{httpd.server_port}/v1/bed/lower", method="POST"
+      )
+
+    # It starts a job: over HTTP only with job commands enabled.
+    with self.assertRaises(urllib.error.HTTPError) as cm:
+      urllib.request.urlopen(serve(False), timeout=10)
+    self.assertEqual(cm.exception.code, 403)
+    cm.exception.close()
+    with urllib.request.urlopen(serve(True), timeout=10) as response:
+      body = json.loads(response.read())
+    # The park after the gRPC move (190 + 50) left it lower than 200.
+    self.assertFalse(body["moved"])
+    self.assertEqual(body["target_z_mm"], 200)
+    self.assertGreaterEqual(body["axis_z_mm"], 200)
+
+
 class PrusaLinkTest(parameterized.TestCase):
   def setUp(self):
     super().setUp()

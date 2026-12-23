@@ -1,7 +1,7 @@
 # Printer service handoff: PrusaLink service, job models and skills
 
 Status and plan for the printer-side service work on `feat/prusalink-skills`
-(service `ai.omts.prusalink`, the four `ai.omts.*` printer skills, the mock
+(service `ai.omts.prusalink`, the five `ai.omts.*` printer skills, the mock
 printer, and the G-code to STL converter). It was split out of
 `research/HANDOFF.md` (its former sections 5e, Printer LAN telemetry and
 readiness skills, and 5f, What the printer will print, plus part of 7; removed
@@ -40,9 +40,11 @@ G-code sent to the printer -> printer prints as usual
   except the purge line), `part.stl` (the designed object: no supports, brim,
   skirt or wipe tower), `supports.stl`, and `by_type/<type>.stl`. Supports are
   whatever the slicer labelled `;TYPE:Support material*`.
-* **Skills** (read-only, never move a robot): `read_printer_status`,
-  `wait_for_printer_ready` (`FINISHED` and bed strictly below 30 C; the 30 C is
-  a placeholder, not a Prusa value), `read_job_model`, `wait_for_job_model`.
+* **Skills** (none moves a robot; all but `lower_printer_bed`, which moves the
+  printer's bed, are read-only): `read_printer_status`,
+  `wait_for_printer_ready` (`FINISHED` and bed strictly below 30 C, and at the
+  unload height when one is set; the 30 C is a placeholder, not a Prusa
+  value), `read_job_model`, `wait_for_job_model`, `lower_printer_bed`.
   PrusaLink has no `print_finished` or `ready_for_unload`; the service computes
   them. Readiness is never latched; observations older than 10 s are rejected.
 * **`tools/printer/gcode_to_stl.py`.** Rebuilds an STL from `.gcode` or
@@ -60,9 +62,10 @@ G-code sent to the printer -> printer prints as usual
   Executive; `--mode=monitor` is a live screen.
 * **Skill allowlist patch.** The pinned SDK refuses new skill manifests that
   declare equipment unless they are in `skill_manifest_deps`;
-  `bazel/patches/printer_skill_dependencies.patch` adds the four printer
+  `bazel/patches/printer_skill_dependencies.patch` adds the five printer
   skills' manifests (the only entries it adds).
   See section 5.
+* **Bed lowering** (`LowerBed`, `ai.omts.lower_printer_bed`): section 4.3.
 
 ## 2. Verified
 
@@ -107,14 +110,84 @@ service, converter and skills:
 * Discovery treats a server that does not speak HTTP on the mock's port as
   "not the mock".
 
-## 4. Unverified, and not built
+## 4. The real printer, and what is still unverified
+
+### 4.1 Seen on a real CORE One (2026-12-22, over the LAN, curl)
+
+One reading, in `FINISHED` with the bed cool, captured as raw HTTP:
+
+* Login: Digest, `realm="Printer API"` (the mock's is `PrusaLink mock`, which
+  is how discovery tells them apart).
+* `GET /api/v1/status`: `{"storage":{"path":"/usb/","name":"usb",
+  "read_only":false},"printer":{"state":"FINISHED","temp_bed":28.6,
+  "target_bed":0.0,"temp_nozzle":29.5,"target_nozzle":0.0,"axis_z":167.9,
+  "axis_x":242.0,"axis_y":211.0,"flow":100,"speed":100,"fan_hotend":0,
+  "fan_print":0}}`. **No `job` key.**
+* `GET /api/v1/job`: **204**.
+
+Before this change the skills could therefore never report
+`READY_TO_UNLOAD` on a real printer: readiness needs a job id, and
+`wait_for_printer_ready` needs it to match. The service now remembers the
+last print it saw (`job_id_remembered`), and the mock behaves like the
+printer (`--keep-finished-job` for the old behaviour).
+
+### 4.2 From the firmware source (Prusa-Firmware-Buddy, master and v6.8.1)
+
+Read, not tried on the printer:
+
+* A job is listed (status `job`, `/api/v1/job` 200) only while PRINTING,
+  PAUSED or ATTENTION (`printer_state::has_job()`): it disappears the moment
+  the print is FINISHED, by design. FINISHED lasts until the finished screen
+  is closed, a new print starts, the printed file is deleted, Prusa Connect
+  sets the printer idle, or a reboot. PrusaLink never reports READY.
+* `PUT /api/v1/files/usb/<name>` with `Print-After-Upload: ?1` answers 201.
+  A new print is accepted in IDLE, READY, STOPPED and FINISHED (no need to
+  close the finished screen); 409 when printing, paused, busy or at a dialog
+  (the file is stored anyway).
+* A remote start still runs the print preview's checks: unfinished selftest,
+  new firmware available, printer/G-code compatibility, filament missing or of
+  the wrong type, and input shaping. A file without `M862.6 P"Input
+  shaper"` stops at "Not sliced for Input Shaping" by default: the printer
+  shows ATTENTION and waits for someone at the screen.
+* No PrusaLink endpoint runs G-code or moves an axis (only Prusa Connect, the
+  cloud, has a G-code command).
+* `G1` is never refused before homing and never triggers homing. Z homes
+  toward the nozzle (load-cell probing on the bed). The stock end G-code's
+  `M84 X Y E` and the idle timeout leave Z enabled and homed; a bare `M84`
+  unhomes Z, and the Z soft-endstop clamp is then skipped.
+* At the end of a print the firmware parks the bed at
+  `max(z, top of the print) + 50` mm, at least 168 mm in v6.8.1 (the 167.9
+  seen) and at least `Z_MAX_POS - 50` (225) in master. Max Z: 270
+  (slicer), 275 (firmware).
+* `axis_x`/`axis_y` are only reported while nothing moves; `axis_z` always.
+
+### 4.3 Bed lowering, as built
+
+`LowerBed` / `ai.omts.lower_printer_bed` (services/prusalink/README.md):
+the one-move job `omts_lower_bed.gcode` (`M862.6`, `G90`, `G1 Z`, `M400`, no
+`G28`) moves the bed down to `unload_bed_z_mm` when a print is FINISHED, hot
+or not, before the door opens. The firmware's park when that job ends puts
+the bed about 50 mm lower still (at most at the bottom), so "at the unload
+height" means "at least that low", and a bed parked below the tuned height
+is not raised back: the arm must reach a part lower than tuned. `unload_printer` does it in its status step;
+`watch_printers_bt` before its readiness check. The simulated printer's bed is
+fixed at about Z 230 (bed top 0.143 m, hotend box bottom about 0.37 m in the
+model's collision boxes: an estimate), which is where the bed views and grasps
+were tuned, so 230 is the first value to try; measure the real bed height at a
+known `axis_z` before trusting it.
+
+### 4.4 Still unverified
 
 Check before building on them.
 
-* **Mock vs a real PrusaLink.** Unchecked on a real printer: the
-  `refs.download` path form, the Digest realm, whether `FINISHED` accepts a new
-  job before it is cleared, 8.3 short `file.name`, and the status/job bodies in
-  `FINISHED` (does `job` stay present?).
+* **On the printer:** the bed-move job end to end (201, no dialog with
+  `M862.6`, the move, FINISHED again), `file.refs.download` and its path form
+  while printing, the 8.3 short `file.name`, and the status/job bodies while
+  PRINTING and PAUSED (`pwatch` across a print).
+* **Lost memory:** a print that finishes while the service is down is
+  `JOB_UNKNOWN` (the memory is in-process only); unloading it needs a person.
+* **Bed height vs reach:** whether the reBot reaches a part with the bed at the
+  chosen height through the door; the simulation has no bed joint.
 * **Pulling a job's G-code from a real Core One**, once, with a job running:
   * that `GET /api/v1/job` lists `file.refs.download` and the path serves the
     file (Prusa's spec gives `/api/files/local/<name>/raw`; the file `GET`

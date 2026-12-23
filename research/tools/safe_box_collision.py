@@ -14,8 +14,8 @@
 
 """Writes the printer's collision boxes around its safe box.
 
-Reads models/printer/safe_box.json (the box drawn in RViz with
-~/omts-tools/rviz_ghost/safe_box_editor.py; "printer" holds it in the
+Reads models/printer/safe_box.json (the source of truth: the box drawn with a
+local RViz editor, not in this repository; "printer" holds it in the
 printer's frame) and writes models/printer/safe_box_collision.xml: the
 enclosure's bounds minus the safe box, as five boxes (below, above, the two
 sides, behind). The front is left open from the safe box out, so the arm

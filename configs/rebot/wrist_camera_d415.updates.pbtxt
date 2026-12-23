@@ -1,0 +1,63 @@
+# proto-file: intrinsic/world/public/proto/object_world_updates.proto
+# proto-message: intrinsic_proto.world.ObjectWorldUpdates
+
+# Mounts the RealSense D415 (models/realsense_d415, instance wrist_camera) on
+# the reBot's wrist, tilted 30.7 deg down toward the gripper. Loaded by
+# //:rebot_solution only with --//:camera=realsense, in place of
+# orbbec_gemini.updates.pbtxt. The camera's pose is the first a_t_b below and
+# nowhere else.
+#
+# Source: an annotated side view of the real mount, its labels and its pixels
+# (they agree to about 1 mm). Not a hand-eye calibration. In the flange frame
+# (x up, on the camera's side; z the tool axis):
+#   * the DEPTH origin (the left infrared imager) is at x 0.1027, z 0.038 and
+#     17 mm to the side;
+#   * the optical axis leans 30.7 deg from the tool axis toward the gripper:
+#     camera z = (-sin 30.7, 0, cos 30.7), camera x (right) = flange +y.
+# This model's origin is the COLOUR optical frame, 15.2 mm from the left imager
+# along camera -x (models/realsense_d415/realsense_d415.sdf), so
+#   y = -0.017 - 0.0152 = -0.0322.
+# ASSUMED, not stated by the drawing: the sign of the 17 mm (-y, because the
+# left imager is left of the housing's centre seen from behind the camera).
+updates {
+  update_transform {
+    node_a { by_name { frame { object_name: "rebot" frame_name: "flange" } } }
+    node_b { by_name { object { object_name: "wrist_camera" } } }
+    node_to_update { by_name { object { object_name: "wrist_camera" } } }
+    a_t_b {
+      position { x: 0.1027 y: -0.0322 z: 0.0380 }
+      orientation { x: -0.187179 y: -0.187179 z: 0.681884 w: 0.681884 }
+    }
+  }
+}
+updates {
+  reparent_object {
+    object { by_name { object_name: "wrist_camera" } }
+    new_parent {
+      reference { by_name { object_name: "rebot" } }
+      entity_filter { include_final_entity: true }
+    }
+  }
+}
+
+# The mount's arm (models/realsense_d415_mount): its origin is the flange.
+updates {
+  update_transform {
+    node_a { by_name { frame { object_name: "rebot" frame_name: "flange" } } }
+    node_b { by_name { object { object_name: "wrist_camera_mount" } } }
+    node_to_update { by_name { object { object_name: "wrist_camera_mount" } } }
+    a_t_b {
+      position { x: 0 y: 0 z: 0 }
+      orientation { x: 0 y: 0 z: 0 w: 1 }
+    }
+  }
+}
+updates {
+  reparent_object {
+    object { by_name { object_name: "wrist_camera_mount" } }
+    new_parent {
+      reference { by_name { object_name: "rebot" } }
+      entity_filter { include_final_entity: true }
+    }
+  }
+}

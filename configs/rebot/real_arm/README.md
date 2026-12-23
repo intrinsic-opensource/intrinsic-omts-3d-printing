@@ -10,8 +10,9 @@ closed. To use another arm, scan and calibrate it (see "Another arm" below)
 and replace these files.
 
 They are the real-mode config of the reBot cell's arm device
-(`--//:rebot_hardware=real`, `research/REAL_ARM_HANDOFF.md` step 3). Simulation
-does not read them.
+(`--//:rebot_hardware=real`,
+[`research/REAL_ARM.md`](../../../research/REAL_ARM.md#2-deploy-and-run)).
+Simulation does not read them.
 
 | File | What it is | From |
 | --- | --- | --- |
@@ -27,13 +28,18 @@ does not read them.
 | `printer.updates.pbtxt` | The real printer's pose, over the shared `configs/rebot/printer.updates.pbtxt`: its front face 250 mm ahead of the base, the face's centre 350 mm to the robot's left, facing the robot's right: origin at (0.4565, 0.35), yaw +90 deg (tape, 2026-12-18) | measured, see its header |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
 
-The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`
-`License.md`); the generated textproto keeps the generator's MIT header.
+The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`):
+the licence is [`License.md`](License.md) in this directory, and each copied or
+adapted file names its source on its first line. The generated files keep the
+generator's MIT header, which points at that `License.md`. The `.local.cfg`
+files are tracked on purpose: they are this bench's overlays (strang's
+`.local` marker), and regenerating `rebot_module_config.textproto` needs them.
 
 ## Regenerating the module config
 
 After changing any `.cfg` here, with the actuator_chain library checked out at
-`../actuator_chain` (`hardware_modules/actuator_chain/README.md`):
+`../actuator_chain` (`hardware_modules/actuator_chain/README.md`; build with
+`--config=rebot_real`):
 
 ```bash
 bazel build @actuator_chain//:chain_cli

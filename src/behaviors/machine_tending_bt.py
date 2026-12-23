@@ -95,9 +95,9 @@ def build_machine_tending_behavior_tree(
         `config.cycle.with_door` is set and refused otherwise.
 
   Raises:
-      ValueError: If `stop_after` is not one of `CYCLE_STAGES`, or is set
-        with an `outfeed` section; or if `door_nodes` does not match
-        `config.cycle.with_door`.
+      ValueError: If `stop_after` is not one of `CYCLE_STAGES`, is set
+        with an `outfeed` section, or shortens a cycle run more than once;
+        or if `door_nodes` does not match `config.cycle.with_door`.
 
   Returns:
       Executable SBL BehaviorTree instance.
@@ -131,6 +131,13 @@ def build_machine_tending_behavior_tree(
   )
 
   cycle_sequence: bt.Node
+  if stop_after not in (None, "return") and num_cycles != 1:
+    raise ValueError(
+      f"num_cycles {num_cycles} is not supported with stop_after"
+      f" {stop_after!r}: the shortened cycle leaves the part away from the"
+      " infeed, so the next cycle would pick from an empty infeed (and the"
+      " belief world would still show the part there). Run one cycle."
+    )
   if config.outfeed is not None and stop_after is not None:
     raise ValueError(
       f"stop_after {stop_after!r} is for the machine-tending cycle; an"

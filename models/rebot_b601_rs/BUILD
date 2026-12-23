@@ -6,11 +6,14 @@ load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/services/build_defs:servic
 
 package(default_visibility = ["//visibility:public"])
 
+# The arm's limits, read by tests (tests/unit/test_unload_support.py).
+exports_files(["rebot_b601_rs_limits.updates.pbtxt"])
+
 # ICON hardware device for the reBot Arm B601-RS (no gripper; see
 # //models/rebot_b601_rs_gripper). In sim, Gazebo runs the hardware module and
 # infers its interfaces from the arm's joints, and the device ships Intrinsic's
 # Gazebo stub image. With --//:rebot_hardware=real
-# (research/REAL_ARM_HANDOFF.md step 3) its real-mode image is the
+# (research/REAL_ARM.md#2-deploy-and-run) its real-mode image is the
 # actuator_chain hardware module (//hardware_modules/actuator_chain), on the
 # realtime node, configured for one specific arm (configs/rebot/real_arm/).
 

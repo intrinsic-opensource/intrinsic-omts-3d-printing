@@ -23,7 +23,12 @@ exports_files([
 
 filegroup(
     name = "all_configs",
-    srcs = glob(_CONFIG_GLOB),
+    # The real arm's files too, so test_world_configs parses them; they stay
+    # out of all_world_updates, which apply_scene_updates --setup discovers.
+    srcs = glob(_CONFIG_GLOB + [
+        "rebot/real_arm/*.pbtxt",
+        "rebot/real_arm/*.textproto",
+    ]),
 )
 
 filegroup(

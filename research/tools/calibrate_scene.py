@@ -24,6 +24,18 @@ the left when facing the wall).
 Aim the camera so the wall fills the upper part of the image and the table the
 lower strip (--wall_rows, --ground_rows), clear of the objects.
 
+Choosing the strips. Each strip must show one surface only. --wall_rows (default
+0 0.5: the upper half) must stop above the corner where the wall meets the
+table, and start below anything over the wall (its top edge, a shelf). A camera
+low and pitched down can see the corner well above the middle of the image: on
+the D415 rig (0.32 m up, 30 deg down) the default strip held table too, and
+only about 56 % of it fit one plane. Look at the captured image
+(capture_camera writes a PNG per sensor) and narrow it, e.g. --wall_rows
+0 0.3. --ground_rows (default 0.82 1: the bottom strip) must be clear of
+objects and of the sensor's minimum range (a D415 reads nothing nearer than
+about 0.39 m, so a strip that ends at 1 may have its bottom rows empty; the
+valid-fraction check reports that). A low inlier fraction names the strip.
+
   bazel run //research/tools:capture_camera -- --out /tmp/capture
   bazel run //research/tools:calibrate_scene -- \\
     --depth_npy /tmp/capture/depth.npy --out /tmp/calibration.json
@@ -42,8 +54,22 @@ the experiments that chose them in tests/unit/test_calibrate_scene.py):
 
   * enough of each strip has a reading and fits its plane (inlier fraction): a
     box, a slab or a hand in the strip fails it;
-  * the planes are square: wall_ground_angle_deg within MAX_ANGLE_ERROR_DEG of
-    90 (no wall in view gives about 0; a wrong table strip a large error).
+  * the planes are square: wall_ground_angle_deg within MAX_ANGLE_ERROR_DEG
+    (1) of 90 (no wall in view gives about 0; a wrong table strip a large
+    error). One image cannot tell a wall that leans from a table that slopes
+    towards it: both give the same depth image. A leaning wall leaves the
+    pose right (it comes from the table and the wall's heading; only
+    wall_distance_m moves, by a few millimetres), but a sloping table is the
+    pose's "up", so its tilt goes straight into pitch and height. So 1 deg is
+    a hard limit unless you have checked the table is level (a spirit level)
+    and say so with --level_table: then the error is taken to be the wall's,
+    and 1 to MAX_WALL_LEAN_DEG (5) deg off square is only reported, in
+    "notes". A table tilted sideways (about the axis towards the wall) does
+    not change the angle at all and is not detected.
+
+The planes are fitted with a tolerance that grows with the square of the
+depth, as a stereo camera's noise does (point_tolerance), so a far wall is not
+refused for its noise.
 
 A failed check prints the problems on stderr, writes nothing and exits 1;
 --force writes the JSON anyway (with "forced": true and the problems listed).
@@ -85,6 +111,9 @@ all in the table frame above unless a key says otherwise:
   world_t_camera_link        the same as world_t_camera_body (the name older
                              consumers read)
   problems                   the failed checks (empty unless "forced")
+  notes                      things worth knowing that do not fail a check
+                             (with --level_table: a wall 1 to 5 deg off
+                             square)
   forced                     true if --force overrode a failed check
 
 research/tools/calibration_to_scene.py turns this into the numbers of a scene
@@ -115,23 +144,35 @@ _BODY_FROM_OPTICAL = np.array(
 
 # Thresholds of check(). Chosen from synthetic experiments, written up as the
 # ThresholdExperiments tests in tests/unit/test_calibrate_scene.py:
-#  * A depth noise sigma of 1 / 2 / 3 mm biases the wall-table angle by -0.09 /
-#    -0.3 / -0.9 deg (a plane fit to a narrow strip is biased by noise), so
-#    1 deg tolerates about 3 mm of noise (a D415 is under 1 mm at this range)
-#    and still flags a wall that is 1.1 deg off square.
-#  * A plane tolerance of 3 mm (3 sigma of 1 mm): at 6 mm a slab of up to 12 mm
-#    in the table rows is absorbed into a tilted plane that every reading
-#    "fits" (RMS under 3 mm), and no check can see it.
+#  * A depth noise sigma of 1 / 2 / 3 mm biases the wall-table angle by about -0.1 /
+#    -0.3 / -0.6 to -1.1 deg (a plane fit to a narrow strip is biased by noise), so
+#    a 1 deg limit tolerates about 3 mm of noise. The D415 rig's wall measured
+#    88.9 deg; a leaning wall changes none of the pose's angles (only
+#    wall_distance_m, by about 6 mm at 1.1 deg), but a table sloping by the
+#    same angle gives the same image and moves pitch by all of it. So the
+#    limit stays 1 deg, and only --level_table (the user has checked the
+#    table) raises it to 5 deg for the wall, which still flags a missing wall
+#    (about 0) and a wrong strip (tens of degrees); 1 to 5 deg is then
+#    reported as a note.
+#  * A plane tolerance of 3 mm (3 sigma of 1 mm) near the camera: at 6 mm a
+#    slab of up to 12 mm in the table rows is absorbed into a tilted plane that
+#    every reading "fits" (RMS under 3 mm), and no check can see it. Further
+#    away it grows as 3 sigma of the D415's noise, sigma = DEPTH_SIGMA_PER_M2
+#    * z^2 (subpixel 0.08 / (f 920 px * baseline 0.055 m) at 1280 x 720), which
+#    passes 3 mm only past 0.79 m: the table strip keeps 3 mm, a wall at 1.2 m
+#    gets 6.9 mm (with 3 mm, 3.6 mm of noise there left 61 % inliers).
 #  * A box in the rows shows as inliers under 80 %: a 10 mm slab over half the
 #    strip gives 72 %, a 12 mm one 63 %, a 20 mm one 52 %; sigma 2.5 mm gives
 #    79-88 %, 3 mm 70-80 %.
 #  * The RMS of the inliers is reported but not checked: inliers lie within
-#    the 3 mm tolerance, so it stays under 1.7 mm for any scene.
+#    the tolerance, so it stays under about 0.6 of it for any scene.
 # Not detectable from one image: an object under about 8 mm tall in the table
 # rows (up to 7 mm of height error and 1.4 deg of roll), or one covering all
 # of them.
 PLANE_TOLERANCE_M = 0.003
+DEPTH_SIGMA_PER_M2 = 0.0016
 MAX_ANGLE_ERROR_DEG = 1.0
+MAX_WALL_LEAN_DEG = 5.0
 MIN_INLIER_FRACTION = 0.8
 MIN_VALID_FRACTION = 0.25
 MIN_INLIERS = 2000
@@ -154,22 +195,35 @@ def _fit(points: np.ndarray) -> tuple[np.ndarray, float]:
   return normal, float(-(normal @ centre))
 
 
+def point_tolerance(
+  points: np.ndarray, floor: float = PLANE_TOLERANCE_M
+) -> np.ndarray:
+  """Each point's distance from a plane that still counts as on it: 3 sigma of
+  the depth noise at its depth (sigma = DEPTH_SIGMA_PER_M2 * z^2), and at
+  least `floor`."""
+  z = points[:, 2]
+  return np.maximum(floor, 3.0 * DEPTH_SIGMA_PER_M2 * z**2)
+
+
 def fit_plane(
   points: np.ndarray,
-  tolerance: float = PLANE_TOLERANCE_M,
+  tolerance=PLANE_TOLERANCE_M,
   iterations: int = 400,
   sample_size: int = 20000,
 ) -> tuple[np.ndarray, float, np.ndarray]:
   """RANSAC plane fit. Returns the normal (towards the camera), the distance
-  from the camera and the inlier mask over `points`. Hypotheses are scored on
-  a random subset of `sample_size` points (for speed), then the best is refit
-  on all of them."""
+  from the camera and the inlier mask over `points`. `tolerance` is one
+  distance or one per point (point_tolerance). Hypotheses are scored on a
+  random subset of `sample_size` points (for speed), then the best is refit on
+  all of them."""
   if len(points) < 3:
     raise ValueError("no plane found: fewer than 3 points")
+  tolerance = np.broadcast_to(np.asarray(tolerance, float), (len(points),))
   rng = np.random.default_rng(0)
-  scored = points
+  scored, scored_tolerance = points, tolerance
   if len(points) > sample_size:
-    scored = points[rng.choice(len(points), sample_size, replace=False)]
+    chosen = rng.choice(len(points), sample_size, replace=False)
+    scored, scored_tolerance = points[chosen], tolerance[chosen]
   best, best_count = None, 0
   for _ in range(iterations):
     sample = points[rng.choice(len(points), 3, replace=False)]
@@ -178,7 +232,9 @@ def fit_plane(
     if norm < 1e-9:
       continue
     normal /= norm
-    count = int((np.abs((scored - sample[0]) @ normal) < tolerance).sum())
+    count = int(
+      (np.abs((scored - sample[0]) @ normal) < scored_tolerance).sum()
+    )
     if count > best_count:
       best, best_count = (sample[0], normal), count
   if best is None or best_count < 3:
@@ -223,11 +279,16 @@ def calibrate(
   tolerance: float = PLANE_TOLERANCE_M,
 ) -> dict:
   """The camera's pose in the table-and-wall frame; see the module doc. `depth`
-  in metres; zeros and NaNs are readings that are missing."""
+  in metres; zeros and NaNs are readings that are missing. `tolerance` is the
+  plane tolerance near the camera; it grows with depth (point_tolerance)."""
   wall_pts, wall_px = _strip(depth, k, *wall_rows, near, far)
   ground_pts, ground_px = _strip(depth, k, *ground_rows, near, far)
-  wall_n, wall_d, wall_in = fit_plane(wall_pts, tolerance)
-  ground_n, ground_d, ground_in = fit_plane(ground_pts, tolerance)
+  wall_n, wall_d, wall_in = fit_plane(
+    wall_pts, point_tolerance(wall_pts, tolerance)
+  )
+  ground_n, ground_d, ground_in = fit_plane(
+    ground_pts, point_tolerance(ground_pts, tolerance)
+  )
   wall = _plane_stats(wall_pts, wall_n, wall_d, wall_in, wall_px)
   ground = _plane_stats(ground_pts, ground_n, ground_d, ground_in, ground_px)
   z_w = ground_n / np.linalg.norm(ground_n)  # up, in the optical frame
@@ -268,16 +329,29 @@ def calibrate(
   }
 
 
-def check(result: dict) -> list[str]:
-  """The reasons not to trust a `calibrate` result (empty if it is fine)."""
+def check(result: dict, level_table: bool = False) -> list[str]:
+  """The reasons not to trust a `calibrate` result (empty if it is fine).
+  `level_table`: the user has checked that the table is level, so a wall-table
+  angle off square is the wall's and is allowed up to MAX_WALL_LEAN_DEG; else
+  the hard limit is MAX_ANGLE_ERROR_DEG (a sloping table looks the same)."""
   problems = []
   error = abs(result["wall_ground_angle_deg"] - 90.0)
-  if error > MAX_ANGLE_ERROR_DEG:
+  limit = MAX_WALL_LEAN_DEG if level_table else MAX_ANGLE_ERROR_DEG
+  if error > limit:
+    cause = (
+      "or a wall that is not square to the table"
+      if level_table
+      else "a wall that is not square to the table, or a table that is not "
+      "level, which one image cannot tell apart (a sloping table moves the "
+      "pitch and height by the same angle). If the table is level (check "
+      f"with a spirit level), --level_table allows a wall up to "
+      f"{MAX_WALL_LEAN_DEG:g} deg off square"
+    )
     problems.append(
       f"the wall and table planes are {result['wall_ground_angle_deg']:.1f} "
-      f"deg apart, {error:.1f} off square (limit {MAX_ANGLE_ERROR_DEG} deg): "
-      "no wall in the wall rows, an object in the table rows, or a wall that "
-      "is not square to the table"
+      f"deg apart, {error:.1f} off square (limit {limit:g} deg): "
+      "no wall in the wall rows, an object in the table rows, a strip that "
+      f"holds two surfaces (--wall_rows, --ground_rows), {cause}"
     )
   for name in ("wall", "ground"):
     where = "upper" if name == "wall" else "lower"
@@ -296,9 +370,25 @@ def check(result: dict) -> list[str]:
       problems.append(
         f"only {result[f'{name}_inlier_fraction']:.0%} of the readings in the "
         f"{name} rows lie on one plane (need {MIN_INLIER_FRACTION:.0%}): an "
-        "object or a second surface is in the rows"
+        "object or a second surface is in the rows (narrow "
+        f"--{name}_rows to the {name} only; see the tool's doc)"
       )
   return problems
+
+
+def notes(result: dict, level_table: bool = False) -> list[str]:
+  """Things about a `calibrate` result worth reporting that do not fail
+  check(): with `level_table`, a wall MAX_ANGLE_ERROR_DEG to MAX_WALL_LEAN_DEG
+  off square (without it, check() refuses that)."""
+  error = abs(result["wall_ground_angle_deg"] - 90.0)
+  if level_table and MAX_ANGLE_ERROR_DEG < error <= MAX_WALL_LEAN_DEG:
+    return [
+      f"the wall is {error:.1f} deg off square to the table "
+      f"({result['wall_ground_angle_deg']:.1f} deg): with the table level "
+      "(--level_table), the pose comes from the table and the wall's heading "
+      "and is unaffected, but wall_distance_m is measured to a leaning plane"
+    ]
+  return []
 
 
 def _intrinsics(args, depth_shape) -> tuple[np.ndarray, str]:
@@ -358,14 +448,25 @@ def main(argv: list[str] | None = None) -> int:
     type=float,
     nargs=2,
     default=(0.0, 0.5),
-    help="rows of the image (0 top, 1 bottom) that show the wall",
+    help="rows of the image (0 top, 1 bottom) that show the wall and nothing "
+    "else: stop above the wall-table corner (a low camera pitched down sees "
+    "it above the middle; try 0 0.3)",
   )
   parser.add_argument(
     "--ground_rows",
     type=float,
     nargs=2,
     default=(0.82, 1.0),
-    help="rows of the image that show the table, clear of objects",
+    help="rows of the image that show the table, clear of objects and "
+    "farther than the sensor's minimum range (D415: about 0.39 m)",
+  )
+  parser.add_argument(
+    "--level_table",
+    action="store_true",
+    help="the table is level (checked with a spirit level): a wall-table "
+    f"angle up to {MAX_WALL_LEAN_DEG:g} deg off square is then the wall's and "
+    f"only noted (default limit {MAX_ANGLE_ERROR_DEG:g} deg: a sloping table "
+    "gives the same image and tilts the pose)",
   )
   parser.add_argument(
     "--force",
@@ -413,7 +514,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"calibration failed: {error}", file=sys.stderr)
     return 1
 
-  problems = check(result)
+  problems = check(result, args.level_table)
+  result["notes"] = notes(result, args.level_table)
   result["intrinsics"] = {
     "k": np.asarray(k).tolist(),
     "width": depth.shape[1],
@@ -438,6 +540,8 @@ def main(argv: list[str] | None = None) -> int:
     f"{result['ground_inliers']} ({result['ground_inlier_fraction']:.0%}, rms "
     f"{result['ground_rms_m'] * 1000:.1f} mm)"
   )
+  for note in result["notes"]:
+    print(f"NOTE: {note}")
   if problems:
     for problem in problems:
       print(f"CHECK FAILED: {problem}", file=sys.stderr)

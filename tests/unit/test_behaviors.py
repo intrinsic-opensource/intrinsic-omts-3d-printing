@@ -217,6 +217,29 @@ class BehaviorsTest(absltest.TestCase):
         stop_after="lunch",
       )
 
+  def test_build_master_behavior_tree_shortened_cycle_runs_once(self):
+    kwargs = {
+      "robot": self.robot,
+      "gripper": self.gripper,
+      "machine": self.machine,
+      "vision": self.vision,
+      "infeed_strategy": self.infeed_strategy,
+      "config": self.config,
+    }
+    # A cycle that stops before 'return' leaves the part away from the
+    # infeed: looping it would pick from an empty infeed.
+    for cycles in (0, 2):
+      with self.subTest(num_cycles=cycles):
+        with self.assertRaisesRegex(ValueError, "Run one cycle"):
+          build_machine_tending_behavior_tree(
+            **kwargs, num_cycles_override=cycles, stop_after="load"
+          )
+    # The whole cycle (stop_after 'return') still loops.
+    tree = build_machine_tending_behavior_tree(
+      **kwargs, num_cycles_override=2, stop_after="return"
+    )
+    self.assertIsInstance(tree.root, bt.Loop)
+
   def test_build_master_behavior_tree_stops_where_the_config_says(self):
     config = dataclasses.replace(
       self.config,
@@ -295,6 +318,30 @@ class BehaviorsTest(absltest.TestCase):
       ],
       name="Infeed Pick: Linear Retract (1.5 cm, -Z Tool)",
     )
+
+  def test_the_pick_lifts_the_part_straight_up_after_the_grasp(self):
+    """With a post-grasp lift, the held part leaves the grasp straight up in
+    the parent frame, not back along the tilted approach."""
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    pick_subtree = build_pick_from_infeed_subtree(
+      robot=self.robot,
+      gripper=self.gripper,
+      vision=self.vision,
+      infeed_strategy=self.infeed_strategy,
+      config=config,
+    )
+    lift = self.robot.build_move_relative_cartesian_task.call_args
+    self.assertEqual(lift.kwargs["translation"], (0.0, 0.0, 0.10))
+    self.assertEqual(lift.kwargs["reference_object"], "root")
+    self.assertEqual(lift.kwargs["motion_type"], "LINEAR")
+    self.assertIn(
+      ("gripper", "test_cuboid_40x40x40"),
+      lift.kwargs["excluded_collision_pairs"],
+    )
+    names = [child.name for child in pick_subtree.children]
+    self.assertEqual(names[-1], "Lift to Post-Grasp (10.0 cm up in root)")
+    self.assertEqual(names[-3], "Close Gripper (Grasp Part)")
+    self.assertFalse(any("Retract to Dynamic Pre-Grasp" in n for n in names))
 
   def test_build_infeed_pick_subtree_runs_grasp_planner_after_perception(self):
     planner = _FakeGraspPlanner()
@@ -817,7 +864,8 @@ class BehaviorsTest(absltest.TestCase):
         "Infeed Pick: Linear Approach to Standoff (root/grasp)",
         "Infeed Pick: Linear Seat (root/grasp)",
         f"Attach {cube} to Gripper",
-        "Retract to Dynamic Pre-Grasp (root/pre_grasp)",
+        # app_config_real.yaml (its base) lifts 10 cm in place of the retract.
+        "Lift to Post-Grasp (10.0 cm up in root)",
       ],
     )
     perception = self.vision.build_perception_and_spawn_task.call_args.kwargs
@@ -921,8 +969,12 @@ class BehaviorsTest(absltest.TestCase):
     )
     # Pick and release at A only (cycle.stop_after: load).
     self.assertLen(cycle.children[0].children, 2)
-    # A loop goes between the door trees, not around them.
-    tree = self._build_door_cycle(config, door_nodes, num_cycles=3)
+    # A loop goes between the door trees, not around them. It needs a full
+    # cycle: a shortened one runs once.
+    full = dataclasses.replace(
+      config, cycle=dataclasses.replace(config.cycle, stop_after=None)
+    )
+    tree = self._build_door_cycle(full, door_nodes, num_cycles=3)
     self.assertIsInstance(tree.root.children[1], bt.Loop)
     self.assertEqual(tree.root.children[0].name, "Open the printer door")
 
@@ -1174,7 +1226,9 @@ class BehaviorsTest(absltest.TestCase):
     infeed_strategy = PerceptionInfeedStrategy(
       config=config.vision, view_frame_name=config.frames.view_frame
     )
-    for num_cycles in (1, 3):
+    # The config stops after 'load', which runs once; the loop runs the
+    # whole cycle.
+    for num_cycles, stop_after in ((1, None), (3, "return")):
       tree = build_machine_tending_behavior_tree(
         robot=self.robot,
         gripper=self.gripper,
@@ -1183,6 +1237,7 @@ class BehaviorsTest(absltest.TestCase):
         infeed_strategy=infeed_strategy,
         config=config,
         num_cycles_override=num_cycles,
+        stop_after=stop_after,
       )
       cycle = tree.root
       if isinstance(cycle, bt.Sequence) and cycle.name != "Cycle, then home":

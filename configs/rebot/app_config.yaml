@@ -138,8 +138,8 @@ cycle:
 # --//models/printer:layout=real_cell --//models/printer:bed=mockup
 # --//models/printer:collision=safe_box --//models/printer:door=closed
 # --//models/printer:hinge=passive), the rehearsal of the real arm's door
-# opening (research/REAL_ARM_DOOR.md); app_config_real.yaml has the same
-# section for the real arm. omts_app does not use this section.
+# opening (research/REAL_ARM.md#4-door-open-and-close); app_config_real.yaml has
+# the same section for the real arm. omts_app does not use this section.
 door:
   printer_object_name: "printer"
   # Frames of the printer object (models/printer/3d_printer.sdf): the hinge
@@ -156,15 +156,15 @@ door:
   hinge_closed_q: 1.5708
   # The wrist camera sees the marker from here (rad). The marker is on the
   # handle's plate (design G; src/core/door.py MARKERS). Solved offline for
-  # the real cell's layout (2026-12-18, research/REAL_ARM_DOOR.md 8b) for both
-  # the sim's Orbbec and the real arm's D415 at the same joints: the Orbbec
-  # 0.27 m from the marker at 25 deg incidence (13..39 deg with the printer
-  # 3 cm and 3 deg off, the whole marker in the image at every such offset),
-  # the arm 17 cm from the printer's and door's boxes, joints 0.18 rad from
-  # their limits, and the closest of the three to the grasp (0.97 rad).
-  # The door-test layout's poses (printer at d 0.80) were below joint2's
-  # limit (-0.05) since the arm model's joint2 turned positive; they were
-  # dropped.
+  # the real cell's layout (2026-12-18,
+  # research/REAL_ARM.md#4-door-open-and-close) for both the sim's Orbbec and
+  # the real arm's D415 at the same joints: the Orbbec 0.27 m from the marker at
+  # 25 deg incidence (13..39 deg with the printer 3 cm and 3 deg off, the whole
+  # marker in the image at every such offset), the arm 17 cm from the printer's
+  # and door's boxes, joints 0.18 rad from their limits, and the closest of the
+  # three to the grasp (0.97 rad). The door-test layout's poses (printer at d
+  # 0.80) were below joint2's limit (-0.05) since the arm model's joint2 turned
+  # positive; they were dropped.
   look_joints: [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
   # More look poses (rad, 6 joints each, all different), tried in order when
   # the marker is not located from the previous pose (not found, ambiguous, or
@@ -196,8 +196,9 @@ door:
   # 90 deg: the door's stop (the hinge's upper limit since the door was
   # measured, 2026-12-18; it was 130 deg, the handle's clearance at the open
   # door, before).
-  # The arm only ever PULLS the bar to open the door, never pushes it towards
-  # the printer and never lifts it (src/core/door.py; keep pitch_deg 0, so
+  # To open, the arm only PULLS the bar, never pushes it towards the printer
+  # and never lifts it; it pushes the bar only along the closing arc
+  # (close_door_bt here, unload_printer in its own config) (src/core/door.py; keep pitch_deg 0, so
   # the grasp and the back-offs stay level). The arm's reach ends near 145
   # deg.
   # Waypoints every 2.5 deg (at most 10 deg, DOOR_MAX_STEP_DEG), so the
@@ -221,15 +222,15 @@ door:
   # from the door at 460 mm, 2.96 deg). The gripper turns with the door from
   # about 63 deg on. Offline: every 5 deg reachable, the body at least 29 mm
   # clear, and with the printer 3 cm or 3 deg off it still ends square
-  # (REAL_ARM_DOOR.md, Gazebo pass).
+  # (research/REAL_ARM.md#4-door-open-and-close).
   end_angle_to_radius_deg: -87.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
   # The fingers open 50 mm at the door, 17 mm a side around the 16 mm bar. At
   # 90 deg the jaws open along the door, towards the stock handle's rail: from
-  # about 88 mm they reach it (REAL_ARM_DOOR.md, Gazebo pass). The sim's pinch
-  # gripper still opens fully (~102 mm), in Gazebo too; the tree then sets
-  # the belief fingers to this width, so only the plans see it.
+  # about 88 mm they reach it (research/REAL_ARM.md#4-door-open-and-close). The
+  # sim's pinch gripper still opens fully (~102 mm), in Gazebo too; the tree
+  # then sets the belief fingers to this width, so only the plans see it.
   open_width_m: 0.050
   # Where the tree ends, opened or not (after releasing the bar, and before
   # failing). park_left is the real arm's `home` (joint1 -1.5708), which the
@@ -239,5 +240,5 @@ door:
   # The closing tree (tools/printer:close_door_bt) pushes the door back from
   # its 90 deg stop to here and lets go, as on the real cell (no magnet here:
   # Gazebo's door stays near 20 deg). 0 fails the retreat at the wrist
-  # singularity, 30 blocks home (research/REAL_ARM_DOOR_CLOSE.md, C2).
+  # singularity, 30 blocks home (research/REAL_ARM.md#4-door-open-and-close).
   close_release_deg: 20.0

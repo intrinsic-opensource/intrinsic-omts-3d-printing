@@ -122,7 +122,10 @@ plane), so the box's centre is 8.9 mm behind it.
             </intrinsics>
           </lens>
           <clip>
-            <!-- The D415's minimum distance at 1280 x 720 is about 0.45 m. -->
+            <!-- At 1280 x 720 the D415 measures nothing closer than about
+                 0.39 m (f x B / 126 px), and its depth coverage falls off
+                 below about 0.5 m (research/HANDOFF.md 5h). The clip is kept
+                 at 0.45 m. -->
             <near>0.45</near>
             <far>10</far>
           </clip>

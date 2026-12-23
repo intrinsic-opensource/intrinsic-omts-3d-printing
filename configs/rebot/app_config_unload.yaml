@@ -1,0 +1,226 @@
+# The explore-and-unload flow of the reBot cell (tools/printer/unload_printer,
+# simulation only): find the printer, open its door, take the part off its bed
+# to the outfeed, close the door. Deploy //:rebot_solution with
+# --//:camera=realsense --//models/printer:layout=unload
+# --//models/printer:door=closed --//models/printer:hinge=self_closing.
+# omts_app does not use this file.
+#
+# Poses and distances come from the offline geometry study (geometry.json of
+# the 2026-12-17 plan); "provisional" there means checked, with exact margins
+# still to come. Values the study has not settled are listed in
+# unload.placeholders: while that list is not empty the tool refuses to run.
+
+cell_name: "rebot"
+
+robot:
+  arm_part_name: "rebot"
+  tool_object_name: "gripper"
+  tool_frame_name: "tool_frame"
+  enclosure_object_name: null
+  force_sensing: false
+
+gripper:
+  type: "pinch"
+  resource_name: "gripper"
+
+# Required by the loader; the flow's own perception is ai.omts.locate_known_part
+# (unload below). min_safe_z is plan_cuboid_grasp's floor for the grasp.
+vision:
+  camera_name: "wrist_camera"
+  perception_service_name: "nvidia_pose_estimator_service"
+  pose_estimator_id: "unused"
+  scene_object_id: "unused"
+  sensor_ids: [1]
+  min_num_instances: 1
+  infeed_mode: "perception"
+  min_safe_z: 0.13
+  frame_calculator: "skill"
+
+frames:
+  parent_object: "root"
+  # Written by the flow from the measured printer (unload.printer_t_view_*).
+  view_frame: "view"
+  pregrasp_frame: "pre_grasp"
+  grasp_frame: "grasp"
+  machine_approach_frame: "machine_approach"
+  preplace_vise_frame: "pre_place_vise"
+  place_vise_frame: "place_vise"
+  transit_frame: "view"
+
+grasp:
+  planner: "cuboid_center"
+  approach_tilt_degrees: 75.0
+  # Replaced by the located part's own.
+  yaw_symmetry_degrees: 90.0
+
+outfeed:
+  spots:
+    - place_frame: "outfeed_0_place"
+      preplace_frame: "outfeed_0_preplace"
+      approach_frame: "outfeed_0_approach"
+    - place_frame: "outfeed_1_place"
+      preplace_frame: "outfeed_1_preplace"
+      approach_frame: "outfeed_1_approach"
+    - place_frame: "outfeed_2_place"
+      preplace_frame: "outfeed_2_preplace"
+      approach_frame: "outfeed_2_approach"
+    - place_frame: "outfeed_3_place"
+      preplace_frame: "outfeed_3_preplace"
+      approach_frame: "outfeed_3_approach"
+    - place_frame: "outfeed_4_place"
+      preplace_frame: "outfeed_4_preplace"
+      approach_frame: "outfeed_4_approach"
+  # `view` turned by unload.outfeed_yaw_degrees about the robot's base; the
+  # flow writes it with `view`.
+  transit_frame: "outfeed_transit"
+
+cycle:
+  num_cycles: 1
+  # The located part is created under this name.
+  workpiece_id: "unload_part"
+  approach_offset_z: 0.06
+  standoff_distance_meters: 0.03
+  retract_distance_meters: 0.0
+  pick_touchdown_force_newtons: 5.0
+  load_seat_force_newtons: 5.0
+  unload_touchdown_force_newtons: 5.0
+  return_touchdown_force_newtons: 5.0
+  touchdown_timeout_seconds: 2.0
+  machining_timeout_seconds: 30.0
+  place_press_meters: 0.006
+  workpiece_support_objects: ["printer/heatbed_link", "rebot_ground"]
+  # Not used by unload_printer: its pick leaves by unload.lift_m and
+  # unload.retract_m (up, then level), never back to the pre-grasp.
+  lift_after_grasp_m: 0.0
+
+door:
+  printer_object_name: "printer"
+  hinge_frame_name: "door_hinge_axis"
+  grip_frame_name: "handle_grip"
+  radial_origin_object_name: "root"
+  hinge_joint_name: "door_hinge"
+  # The measured hinge (src/core/door.py): closed at pi/2, open to the door's
+  # 90 deg stop at 0.
+  hinge_closed_q: 1.5708
+  # Not used by unload_printer: the scan measured the printer, so the door
+  # tree neither looks for the marker nor moves here; it plans the pre-grasp
+  # from where the scan left the arm.
+  look_joints: [-1.5708, 0.05, 0.05, 0.0, 0.0, 0.0]
+  detect: false
+  camera_name: "wrist_camera"
+  rgb_sensor: "rgb"
+  marker_size_m: 0.074
+  markers:
+    - id: 1
+      position: [-0.10295, 0.2457, 0.476]
+      quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
+  # To the door's 90 deg stop in one swing, as on the real arm
+  # (app_config_real.yaml): the hinge goes no further, so there is no shorter
+  # fallback worth opening to.
+  target_deg: 90.0
+  fallback_deg: []
+  num_waypoints: 36
+  grip_depth_m: 0.015
+  approach_offset_m: 0.06
+  handle_entity_name: "crank_handle"
+  orientation_mode: "RADIAL"
+  pitch_deg: 0.0
+  # At the 90 deg stop the bar is beside the robot's base: RADIAL alone ends
+  # with the tool pointing away from the base and its 60 mm back-off puts the
+  # wrist centre on joint 1's axis (0 mm at 90 deg), where the planner finds
+  # no IK (Gazebo 2026-12-23: the door reached 89.2 deg, then the back-off
+  # failed, exit 14). Here the grip's turn on the bar ends 140 deg clockwise
+  # of the hinge-to-bar line, from about 75 deg on: the tool ends pointing
+  # 37 deg (root) instead of 69, and the back-off keeps the wrist 112 mm off
+  # the axis. Offline (analytic IK, real limits, 2.5 deg steps): continuous,
+  # joint steps up to 0.47 rad, joint-limit margin 0.07 rad (joint 4). A
+  # narrow choice: -135 and -145 jump branches or keep 0.02 rad.
+  end_angle_to_radius_deg: -140.0
+  joint_tightness_rad: 0.05
+  frame_prefix: "door_arc"
+
+unload:
+  # The poses and angles below are geometry.json's (final, 2026-12-17, offline
+  # study), since run in Gazebo (research/HANDOFF.md 5i). Nothing is a
+  # stand-in, so the list is empty. The joint poses are in the real arm's
+  # joint signs (every axis flipped, 2026-12-23: geometry.json's negated) and
+  # within its limits (models/rebot_b601_rs/rebot_b601_rs_limits.updates.pbtxt);
+  # the poses that fell outside are re-solved or dropped (below; not yet run
+  # in Gazebo).
+  placeholders: []
+  # geometry.json start.park_left (final).
+  start_joints: [-1.5708, 0.05, 0.05, 0.0, 0.0, 0.0]
+  printer_asset_id: "ai.intrinsic.printer"
+  # geometry.json printer (final): d 0.75, yaw 90 deg.
+  nominal_printer_position: [0.75, -0.0064, 0.0]
+  nominal_printer_yaw_degrees: 90.0
+  # geometry.json scan.poses (final), in order. The third and the last were
+  # outside the real arm's limits (joint 4, and joint 6 for the third):
+  # re-solved for the same camera position and optical axis (the camera
+  # rolled 4.7 and 3.2 deg about it), at least 0.096 rad inside every limit.
+  # The fourth (scan_4_below, joint 6 at 2.877) has no such solution short
+  # of a 57 deg roll and another arm configuration, and is dropped.
+  scan_joints:
+    - [0.84367, 0.7719, 2.10532, -1.21992, 0.49191, -0.05379]
+    - [0.52487, 0.36086, 2.03434, -1.30704, 0.16434, -0.06271]
+    - [0.75908, 0.50002, 1.86305, -1.30436, 0.76894, 1.45887]
+    - [-1.6022, 0.32782, 2.40674, -1.29971, -1.17592, 0.68358]
+  # geometry.json bed_views.bed_view_A.printer_t_tool (final).
+  printer_t_view_position: [-0.02579, 0.41124, 0.4267]
+  printer_t_view_quaternion: [0.56743, -0.56743, 0.421928, 0.421928]
+  # skills/perception/locate_known_part.proto's typical call.
+  bed_centre: [0.006, 0.0295, 0.1434]
+  bed_half_extents: [0.115, 0.105]
+  parts:
+    - name: "test_cuboid_40x40x40"
+      asset_id: "ai.intrinsic.test_cuboid_40x40x40"
+      size_m: [0.04, 0.04, 0.04]
+      yaw_symmetry_degrees: 90.0
+    - name: "test_cuboid_80x20x40"
+      asset_id: "ai.intrinsic.test_cuboid_80x20x40"
+      size_m: [0.08, 0.02, 0.04]
+      yaw_symmetry_degrees: 180.0
+    - name: "test_benchy"
+      asset_id: "ai.intrinsic.test_benchy"
+      size_m: [0.0595, 0.031, 0.048]
+      yaw_symmetry_degrees: 180.0
+      mesh: "test_benchy"
+  # geometry.json bed_views.bed_view_B (final), tried when the part is not
+  # located from `view` (bed view A).
+  bed_view_fallback_joints:
+    - [0.85558, 0.92857, 1.01739, -0.37883, 1.01111, 0.24769]
+  # None. At the 90 deg stop the bar is beside the robot's base (root
+  # (0.076, 0.197) at d 0.75), and no wrist-camera pose within the real arm's
+  # joint limits sees it from beyond the D415's 0.45 m depth minimum with the
+  # bar above the gripper rows (unload.ignore_rows_from): offline, the best
+  # in-limit views hold joints 2 and 4 at their bounds and still put the bar
+  # at rows 580-620, the old look_door_100_180 at row ~636 and 0.40 m. The
+  # door is then taken from the world reading (Gazebo; on the real arm, where
+  # the opening left it) and the bar from the door model
+  # (tools/printer/unload_flow.py, research/HANDOFF.md 5i).
+  handle_look_joints: []
+  # geometry.json closing.release_command_deg (final). The arm guides the door
+  # back along the opening's own arc (same origin, same capped grip turn: it
+  # planned there), from where the opening left it, and lets go at the
+  # waypoint nearest this angle (about 2 deg apart); the self-closing hinge
+  # shuts the rest from about 15 deg (tools/printer/unload_flow.py).
+  close_release_deg: 6.0
+  # geometry.json outfeed (final): one per outfeed spot, on the ground to the
+  # robot's right, at y -0.50.
+  outfeed_positions:
+    - [0.30, -0.50]
+    - [0.20, -0.50]
+    - [0.10, -0.50]
+    - [0.00, -0.50]
+    - [-0.10, -0.50]
+  outfeed_yaw_degrees: -90.0
+  # geometry.json lift_retract (final): after the grasp, up (world z), then
+  # level out of the printer along its +y.
+  lift_m: 0.02
+  retract_m: 0.2
+  # The gripper covers image rows 488..719 (geometry.md section 3).
+  ignore_rows_from: 480
+  min_score: 0.85
+  min_margin: 0.1
+  min_coverage: 0.4
+  settle_seconds: 1.0

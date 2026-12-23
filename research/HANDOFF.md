@@ -13,6 +13,7 @@ This file records what has been decided and what to do next.
 | Repo | `https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing`, branch `added-rebot-solution` |
 | Research commit | `87a4fb8` "Printer unloading viability research", on top of upstream `main` at `48be90d` (#151). Upstream has since been merged in through #156. |
 | Cluster-native plan | `research/CLUSTER_NATIVE_HANDOFF.md`: where the cell deviates from Intrinsic Core's services-and-skills design, and the steps to close it. C1 (the cell registers its own pose estimator with a skill) is done. |
+| Real arm | [`research/REAL_ARM.md`](REAL_ARM.md): the real reBot B601-RS through the actuator_chain ICON hardware module (`--//:rebot_hardware=real`): status, deploy and run, calibration, the wrist D415 and the real pick, opening and closing the printer door, faults, decisions and a run log (section 5g points there) |
 | Printer design notes | `research/PRINTER_UNLOADING.md` (trimmed 2026-10-22; the full feasibility study, including the SO-101 evaluation, is at commit `d2501bb`) |
 | Arm comparison (decided) | Summarized in section 6.3; the full comparison (`ARM_SELECTION_REQUEST.md`) is in git history at `6f15cc8` |
 | SO-101 URDF | `research/so101_new_calib.urdf`, from the earlier SO-101 evaluation; superseded by the reBot decision |
@@ -77,9 +78,9 @@ pip; it was installed per-user with `get-pip.py --user`, then
 | Decision | Consequence |
 | --- | --- |
 | **Arm: Seeed reBot Arm** | Replaces the SO-101 plan (study section 7, at commit `d2501bb`). The B601-RS is the working assumption until the variant is confirmed. |
-| ~~**ICON support for the reBot is expected from Intrinsic Core**~~ Superseded 2026-12-15 | Was: hardware only, likely for the B601-RS; this project would not write or validate a driver. Neither the pinned Core nor Core's `main` has one (2026-12-14). Now: the real arm runs on `strang_prototype_icon`'s actuator_chain ICON hardware module (`hardware_modules/actuator_chain`, built in OMTS since step 1 of `REAL_ARM_HANDOFF.md`), behind a build flag. The simulation model stays ours, and is to be corrected to the real arm's conventions (section 5g). |
+| ~~**ICON support for the reBot is expected from Intrinsic Core**~~ Superseded 2026-12-15 | Was: hardware only, likely for the B601-RS; this project would not write or validate a driver. Neither the pinned Core nor Core's `main` has one (2026-12-14). Now: the real arm runs on `strang_prototype_icon`'s actuator_chain ICON hardware module (`hardware_modules/actuator_chain`, built in OMTS since step 1 of [`REAL_ARM.md`](REAL_ARM.md#1-status)), behind a build flag. The simulation model stays ours, and is to be corrected to the real arm's conventions (section 5g). |
 | **Target compute: NVIDIA Jetson (Orin or Thor)** | ARM64 support is expected. Seeed sells reBot kits bundled with Jetson Orin or Thor. |
-| **Simulation first** | Hardware waits for ICON support for the arm. All milestone 1 work runs in Gazebo (`--operation_mode=sim`). |
+| ~~**Simulation first**~~ Superseded 2026-12-15 | Was: hardware waits for ICON support for the arm. Milestone 1 ran in Gazebo (`--operation_mode=sim`); the real arm now runs through the actuator_chain module ([`research/REAL_ARM.md`](REAL_ARM.md)), and new behavior is still rehearsed in simulation first. |
 | **No target printer yet** | The target printer stays undecided; the project is currently tested with the Prusa Core One+ (Gen 2). Milestone 1 started in an empty cell; a stand-in printer joined in step 2a, and a Prusa Core One model replaced it in step 3c-2 as the cell's printer for now. |
 | **Spiral workflow** | Start simple and add complexity in small steps, with something to demo at every step (section 5, and `CLAUDE.md`). |
 
@@ -1265,7 +1266,10 @@ tall parts come first, tilted grasps after.
     over the bed may behave differently; untested.
   * **`apply_scene_updates --files` with no file names applies nothing**; it
     only resets Gazebo to the current world. Restore the cell with
-    `--setup rebot`, which applies every `configs/rebot/*.updates.pbtxt`.
+    `--setup rebot`, which applies the `configs/rebot/*.updates.pbtxt` files except
+    the layout ones (`cube40`, `printer_door_test`) and the closed-door state
+    (`printer_door_closed`). `test_parts.updates.pbtxt` is still applied; its
+    rules for objects that are not deployed are skipped.
 * **4d. MoveIt's planning service for the reBot, offline.** Build the
   intrinsic-moveit workspace (ROS 2 Lyrical). Write a reBot description from
   the URDF behind `models/rebot_b601_rs`, with the gripper and camera, and a
@@ -2072,7 +2076,10 @@ knows one printer; the loop holds the list). `connected` is explicit: a printer
 that does not answer, refuses the login or errors gives `connected = false`
 with decision `PRINTER_UNREACHABLE` and the skill still succeeds; only a service
 that is itself down, or a bad observation, fails it. If a printer is connected,
-finished, cool and its job is not the one already handled, the tree looks for
+finished, cool and its job is not the one already handled (and, when the
+printer service has an unload bed height, after `ai.omts.lower_printer_bed` has
+lowered a finished print's bed, in an earlier pass: PRINTER_SERVICE_HANDOFF.md
+4.3), the tree looks for
 **that printer's own marker id** (so a marker that is not found means the arm is
 not in front of that printer) and opens the door, then remembers the job id on
 the blackboard. A failed unload remembers it too and is not retried (the
@@ -2097,7 +2104,8 @@ SIGTERM stopped it and printed the report.
 **Not done / not verified.** Only the door is wired in: taking the part out,
 the outfeed and closing the door are later (until then the door must be closed
 by hand before the next unload; the tool refuses to start with the door open).
-The loop uses `read_printer_status` only: `wait_for_printer_ready` needs the
+The loop reads with `read_printer_status` (and moves only the bed, with
+`lower_printer_bed`): `wait_for_printer_ready` needs the
 job id it waits for and blocks on one printer. Nothing checks that grasps were
 computed from the job model (`read_job_model` exists; the gate is today
 `ready_for_unload`). `Data` nodes with `cel_expression` are deprecated by the
@@ -2191,12 +2199,15 @@ printed or fitted; the door geometry is the original Core One STEP.
   90 and 60 deg. Setup tool: default marker 74 mm (5f.12).
 * **Pull to open, no lift:** opening, the arm only ever pulls the bar; it
   never pushes it towards the printer, never lifts it and never brushes the
-  plate. Closing (`build_close_door_tree`, `research/REAL_ARM_DOOR_CLOSE.md`)
-  pushes the bar only along the opening's arc, in reverse, and releases it
-  short of closed (`door.close_release_deg`) for the magnet to finish. The
-  trees keep to it (opening arc about the vertical hinge axis, level grasp
-  and back-offs with `pitch_deg` 0, back-offs along tool -Z;
-  `src/behaviors/open_door.py`,
+  plate. Closing pushes the bar only along an arc about the hinge and lets go
+  short of closed, never pressing the door shut: the real arm's
+  `build_close_door_tree` ([`research/REAL_ARM.md`](REAL_ARM.md#closing-close_door_bt)) runs the
+  opening's arc in reverse and releases at `door.close_release_deg` (20 deg)
+  for the magnet to finish; the simulated unload (5i) guides it back by the
+  held bar and lets go at about 6 deg (`unload.close_release_deg`) for the
+  self-closing hinge. The trees keep to it (opening arc about the vertical
+  hinge axis, level grasp and back-offs with `pitch_deg` 0, back-offs along
+  tool -Z; `src/behaviors/open_door.py`,
   `test_opening_pulls_the_bar_away_from_the_printer`). Not modelled: the push
   or lift damage, the ~30 N force limit.
 * **Verified in simulation (2026-12-10):** `demo_open_door.sh 130`: exit 0,
@@ -2249,11 +2260,11 @@ jaws by width, gripper type `icon_jaws`): the module image builds in OMTS, and O
 model, which was mirrored against the real arm (every joint axis had the
 opposite sign), now follows the real arm's conventions and moves through its
 named poses in simulation. Plan, steps and
-open questions: [`REAL_ARM_HANDOFF.md`](REAL_ARM_HANDOFF.md).
+open questions: [`REAL_ARM.md`](REAL_ARM.md).
 
 ---
 
-## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-14)
+## 5h. RealSense D415 pose estimation, and a measured cube in the simulation (2026-12-09 to 12-17)
 
 **Status: done on real hardware for estimates (repeatability only), simulation
 for the pick. Nothing here touches the arm or the printer.**
@@ -2262,7 +2273,7 @@ What exists (flags default to the Orbbec cell; `omts`, `lab_bb_01` and the
 default reBot cell are unchanged):
 
 * `//:perception_check_solution`: a camera, the NVIDIA pose estimator, the
-  train service and known parts (four generated boxes in `models/perception_box/`,
+  train service and known parts (three generated boxes in `models/perception_box/`,
   the 40 mm cube `ai.intrinsic.test_cuboid_40x40x40` and the test Benchy). No arm.
   `--//:camera=orbbec|realsense` picks the camera (the estimator's sensor ids
   follow it). The estimator's models are opt-in (`--//:perception_models`).
@@ -2302,8 +2313,12 @@ protractor, so accuracy in mm and degrees is NOT measured):
 The "spread" of the cubes is the range along the view axis only. Height of the
 40 mm cube's centre above the table (20 mm expected): 18.1 mm in the first
 session and 19.3 mm in the session run with the driver as a service (the
-cube had been moved in between). In the sim demo the estimate put the grasp frame
-within 0.2 mm of where the cube was placed (sim against sim, not accuracy).
+cube had been moved in between). In the sim demo (2026-12-10, with the
+estimator's models, the earlier asset `ai.omts.perception_box_40x40x40` and
+`view` at x 0.2375) the simulated estimate put the grasp frame 0.1 mm from
+where the cube was placed (earlier variants 0.2 mm; sim against sim, not
+accuracy). The current layout (`ai.intrinsic.test_cuboid_40x40x40`, `view` at
+x 0.238) was not re-run with the models (UNVERIFIED).
 
 Findings:
 
@@ -2318,17 +2333,269 @@ Findings:
   (unchecked through the adapter) or a D405.
 * The 25 mm cube is marginal even at 0.58 m; do not treat it as validated.
 * The 40 mm cube's steady 2 deg tilt may be the calibration (the wall and table
-  planes were 88.9 deg apart) or the cube; unresolved. Yaw accuracy against a
+  planes were 88.9 deg apart; `calibrate_scene` now refuses that unless
+  `--level_table` says the table was checked with a spirit level) or the cube;
+  unresolved. Yaw accuracy against a
   protractor is unmeasured.
 * The platform sends the old rmw_zenoh attachment format; Lyrical's 0.10.6
   reads only the new one, so the driver patches it (`services/realsense_driver`).
   The cluster admitted the privileged pod with the `/dev/bus/usb` hostPath.
 * A deploy removes registered estimators: run `register_box` after each deploy.
+* A `perception_check_solution` deploy needs `--//:perception_models` for the
+  estimator to start: its config names the three model assets, and the service
+  does not start with a model dependency unresolved (from the comment in
+  `configs/perception_check/nvidia_pose_estimator_config.textproto`; not
+  re-checked on a cluster with the shortened override, UNVERIFIED).
+* `estimate_box --symmetry N` (`research/tools/box_pose.py`,
+  `nearest_symmetric`) folds only turns about the object's own z axis. A cube
+  is also symmetric about x and y; an estimate that comes back turned 90 deg
+  about one of those is not folded and shows as a large rotation spread.
 
 Open / not done: mounting the D415 on the arm and calibrating it to the robot;
 the Jetson (arm64) build is configured but not build-tested; publishing the
 driver bundle (a local build, not published); accuracy against a ruler and
 protractor; a depth pipeline check at 848 x 480.
+
+## 5i. Explore and unload: one command from a blank belief to a closed door (2026-12-17/18; simulation only)
+
+**Status: done in simulation. Nothing ran on the real arm, printer or camera.**
+How to run it: `tools/printer/README.md`, "Explore and unload". The goal is
+the real reBot: that needs the real D415 perception (5f.11) and camera or
+joint checks in place of the Gazebo ones, and the first real run is planned
+only with a part the perception is set up for (one of `unload.parts`). The
+status step reads the printer right after the scan, with the door shut and
+the arm outside, lowers a finished print's bed once, and waits (every 15 s,
+`--wait_ready_min`, default 60) while the printer prints, cools or lowers
+the bed; only `ready_for_unload` opens the door.
+
+**Real arm (`--real_arm`).** The decisions
+already came from the belief world; Gazebo was read only as a sensor for
+what a real cell does not measure (the door angle, where the part is) and as
+a check of perception against the truth. With `--real_arm` the world is
+assumed from the belief: the door where each tree left it (the opening
+swing writes its angle), the camera's handle angle before closing, the
+release angle after the closing arc, shut once let go (self-closing hinge);
+the checks against Gazebo (restore agreement, part pose, rise, hold, place)
+are skipped and said so. It is required on a real deployment and rehearses
+that run in simulation. Rehearsed on the local cluster (2026-12-22, unload
+cell, `--real_arm --skip_status`, Gazebo never read): every step passed,
+exit 0: door assumed 115 deg after opening, the camera's handle 113.9 deg
+(bar agreeing within 0.00 deg) taken as the door, closing arc planned with
+47 waypoints, door assumed 6 deg at the release and 0 once let go. Gazebo,
+read only afterwards: door -0.0 deg (belief 0.0), the cube at (0.301,
+-0.505, 0.020) m, 5.5 mm from outfeed spot 0, resting. Open: the reBot ICON hardware module, the
+real D415 perception, and what a real failure leaves (a door that did not
+follow the arm is not seen until the camera looks for the handle).
+
+`//tools/printer:unload_printer` starts from a belief world without the printer
+or parts and fills it as the wrist camera finds them: it scans for the door's
+marker from fixed joint poses, spawns the printer at the measured pose, opens
+the door, identifies the part on the bed, picks it, lifts it 20 mm to unstick
+it, takes it out level, places it on the outfeed line, finds the handle again
+and guides the door back, letting go at about 6 deg so the hinge closes it.
+Each step is its own executive operation; the host checks the result against
+Gazebo before the next step and stops at the first failure with that step's
+exit code (README table). This is the documented exception to "one tree"
+(docs/ARCHITECTURE.md).
+
+What it needs, all opt-in (default cells unchanged; behavior trees of the
+existing configs compared identical before and after):
+* `--//:camera=realsense` now also puts the D415 on the reBot's wrist
+  (`configs/rebot/wrist_camera_d415.updates.pbtxt`, mount collision box
+  `models/realsense_d415_mount/`) and adds `create_object` and the two new CPU
+  skills to `rebot_solution`.
+* `--//models/printer:layout=unload` (printer at d = 0.75 m on `rebot_ground`,
+  one part on the bed), `door=closed`, `hinge=self_closing` (a closing torque
+  only below about 15 deg, as the user describes the real hinge; the torque,
+  0.4 N m, is an assumption).
+* `ai.omts.locate_known_part` and `ai.omts.locate_door_handle`
+  (`skills/perception/`): depth-based, CPU only, no learned model. They replace
+  the NVIDIA estimator for this flow because the development laptop's GPU has
+  8 GB and the estimator needs 16 GB plus the SAM 3 export.
+* `configs/rebot/app_config_unload.yaml` (`unload:` section); poses and limits
+  from an offline geometry study with the real D415 mount.
+
+Decisions (user): the camera is a D415 on the standard reBot mount, 30.7 deg
+down; the first scan uses fixed poses known to be clear (the planner does not
+know the printer yet); the arm closes the door by guiding the bar and lets go
+at 10 deg or less, never pressing it shut; after release an open door may
+drift from 90 to 180 deg, so the angle is measured again before every step.
+
+Results (Gazebo truth, independent reader): cube 6 of 6, Benchy 2 of 2,
+80x20x40 block 1 of 1, about 130 s a run; part rises 20.0 mm, lands within
+6 mm of its spot at rest height; door released at 4.4-6.2 deg and closed to
+0.0. Refused cleanly: empty bed, part outside the reachable bed region, printer
+5 cm off, door past 122 deg. Ctrl-C stops within 0.3 s and lets go of the
+handle (a second Ctrl-C during the release waits for its end); an
+unplannable opening lets go too. Closing after drift works from 95
+to 121 deg. Perception on 28 simulated captures: all correct, within 1 mm and
+0.4 deg (synthetic noisy depth: 192 of 192, p95 0.8 mm, 1.4 deg).
+After the user's first run (2026-12-18) the opening no longer returns to the
+start pose after the scan: `build_open_door_tree(move_to_look=False)` plans
+the pre-grasp from the scan pose that found the marker; 2 of 2 full cube runs
+passed (door 114.2 deg, part 5.6-5.7 mm from its spot, door closed to 0.0).
+Closing from 90 deg (2026-12-18; the user: the real hinges hold the released
+door at 90, and opening to exactly 90 or to 130 is not possible at d 0.75: at
+90 the back-off has no IK, at 130 a finger touches the door on release, so the
+opening stays 115). Near 90 the bar is ~0.22 m from the base and the radial
+tool puts the wrist centre on joint 1's axis (1.2 mm at 90), so the straight
+approach to the bar crosses the singularity. Below 93.5 deg the closing arc
+points the tool away from a side origin, root (-0.19, 0.095) at the nominal
+printer, written in the printer's frame (`unload.close_low_*`, frame
+`door_close_low_origin`); its own shoulder singularity is at 52.05 deg
+(`close_low_avoid_deg`). Offline (analytic IK and FCL, real meshes): approach
+continuous at 88-94, held swing clear by >= 19.7 mm, release at 6 deg clear by
+19.4 mm; 2 cm off and the swing jumps branches near 50 deg. Gazebo, drift
+test: 88, 90, 92.5, 93, 93.4 closed with it, 93.6, 94 and a normal run with the
+radial origin; 94 with the side origin failed to plan (margin 0.01), hence the
+switch at 93.5. The 100 deg fallback opening (as the only target): 3 of 4
+runs passed (one full run exit 0, two to the bed look); once the move to the
+bed view failed the planner's own validation ("Trajectory failed validation",
+gripper_right vs crank_handle; exit 15), a sampled path, not the geometry
+(offline the fingers clear the handle by 46 mm after the back-off).
+
+Learned:
+* Opening to 130 deg at d 0.75 leaves no room for the fingers to open: 115 deg
+  (fallback 100). Closing reaches only 122 deg or less on one IK branch.
+* The usable bed region is small: lateral +-3 cm, depth -3..+9 cm from the
+  bed's centre, and the part's yaw must follow its lateral offset.
+* The tool-axis retract after a lift hits the mid rail with the D415: lift
+  straight up, then retract level along the printer's +y.
+* Closing passes a shoulder singularity at door 85.2 deg: waypoint layouts keep
+  about 1 deg from it, each planned before the door is touched (as exactly
+  the guide's two `move_robot` calls, chained in one `preplan_motion`; only a
+  FAILED plan tries the next layout), and the door is measured again just
+  before the grasp. The belief gripper's fingers do change on a close
+  (0.05 to 0.0), so the arc is planned with them open and runs with them
+  closed: the only difference is the space between the fingers, where the
+  (excluded) bar is.
+* Solution-reported Gazebo joint values are stale (last reset); only Gazebo's
+  pose stream is live. Gazebo grows about 0.5 GB per run (restart it every ~15).
+* A belief-only delete leaves Gazebo intact; `start_from_world_state=INITIAL`
+  restores both and parks the arm in about 2.4 s.
+* The marker scan reads the printer 3.5-4.5 mm too far in simulation (a 0.8 %
+  range scale from corner detection on rendered images).
+
+Open: an occasional planner validation failure on the move to the bed view
+after the 100 deg fallback opening (1 of 4; no retry), closing below 88 deg
+(not tried), the side origin's
+sensitivity to the printer's pose, no park after a stop before the grasp, nor after a release with the door left part way
+(an interrupted swing at 68 deg: the arm stays backed off), the fingers forced open at about 64 deg on every
+held swing (a risk for a real gripper), the 17 mm lateral camera offset's sign
+(inferred from a picture) and the mount box (no CAD), real D415 depth (edge
+bleed, the gripper blocking the view), the real hinge's torque, and everything
+on hardware.
+
+**Merged with the real-arm door work (2026-12-23).** `feat/rebot-real-door`
+(5g, [`research/REAL_ARM.md`](REAL_ARM.md#4-door-open-and-close)) came in
+with the measured door and the real arm's conventions; this flow keeps
+running in its own build variant. What changed for it, and what is open:
+
+* **The door.** The model now has the measured hinge (pin moved, door 3.7 mm
+  lower, `door.DOOR_SHIFT`), the joint convention q = pi/2 - theta (closed at
+  1.5708) and the real door's 90 deg stop (`door.Q_LOWER` 0), in every
+  variant: `hinge=self_closing` keeps the measured 0..90 range (the merge's
+  widening to 180 deg and `door.hinge_open_q` were removed).
+* **Retuned to the 90 deg stop (2026-12-23).** The unload opens to 90 in one
+  swing (`door.target_deg` 90, no fallback, 36 waypoints); the handle search,
+  `CLOSE_MAX_DEG` and the drift check cover 75..90 (`unload_flow.HANDLE_DEG`,
+  `explore_unload.HANDLE_SEARCH_DEG`, `door_handle_pose.Search`); the side
+  origin first applied to every closing, then gave way to the reversed
+  opening arc (below). `unload.close_release_deg` stays 6. `ARM_START_TOL_RAD` is 0.06: the real
+  arm rests with joints 2 and 3 at 0.05, the simulated deployment at 0.
+  * Opening: with RADIAL alone the door reached 89.2 deg in Gazebo, then the
+    60 mm back-off failed ("Could not compute the IK", exit 14): the bar is
+    beside the base (root (0.076, 0.197)) and the back-off ends with the wrist
+    centre on joint 1's axis (0 mm). `door.end_angle_to_radius_deg` -140 ends
+    the grip's turn from about 75 deg: tool azimuth 37 deg instead of 69 at
+    the stop, wrist 112 mm off the axis. Offline (analytic IK, real limits,
+    2.5 deg steps): continuous, steps up to 0.47 rad, margin 0.07 rad (joint
+    4); -135 and -145 jump branches or keep 0.02 rad. Side origins for the
+    opening all jump branches near 50 deg.
+  * No handle look (`handle_look_joints: []`): no wrist-camera pose within the
+    real limits sees the bar at 85-90 deg from beyond the D415's 0.45 m depth
+    minimum with the bar above the gripper rows (`ignore_rows_from` 480); the
+    best in-limit views pin joints 2 and 4 at their bounds and keep the bar at
+    rows 580-620; the old look at 100-180 deg had it at row ~636, 0.40 m. The
+    flow then takes the door from the world reading (Gazebo, or where the
+    opening left it on `--real_arm`) and the bar from the door model; with
+    looks configured the camera path is unchanged (unit-tested).
+  * Gazebo (unload cell, `--skip_status`): restore, scan, spawn, open (door
+    89.3 deg), bed look, pick (rose 20.0 mm), place (5.9 mm from spot 0) and
+    find_handle passed, so the pick has room with the door at its stop. The
+    `--real_arm --skip_status` rehearsal (GZ env unset) passed the same steps
+    (door assumed 90). Both stopped at guide_door, exit 20, the door
+    untouched: the closing pre-grasp at 90 deg has no IK. The side origin
+    (root (-0.19, 0.095)) was solved with the old limits; under the real ones
+    its grasp keeps 0.002 rad to a limit. Offline, no single side origin
+    (root x -0.5..0.1, y -0.5..0.3) gives a closing arc from 89.3 deg that is
+    continuous within the real limits (joints 2, 4 and 5 at their bounds near
+    49 and 23 deg). After the failed approach no park could be planned either
+    (the arm stays at the outfeed, the open door beside the base).
+  * Closing by the opening's arc in reverse (2026-12-23). The guide writes
+    the opening's own arc again (`open_door.build_approach_handle_tree`: belief
+    door set closed, `generate_arc_frames` from 0 to the measured angle with
+    the same radial origin and the capped grip turn, belief door put back),
+    goes to its retreat (where the opening's back-off ended), grasps its last
+    waypoint (LINEAR) and swings back through the waypoints (blended JOINT) to
+    the one nearest `unload.close_release_deg` (`door.reverse_release`; never
+    the grasp or the closed door). Layouts: steps of at most 2.5 deg, those
+    letting go within 0.25 deg of 6 first, fewest first (`door.reverse_layouts`;
+    at 89.4 deg: 43, 44, 45 waypoints, letting go at 6.24, 6.10, 5.96 deg).
+    The held corrective step keeps its own short arc (`door_close_held_n*`).
+    The side origin (`unload.close_low_*`, frame `door_close_low_origin`) and
+    `close_avoid_deg` are removed: the reversed arc plans where the opening did.
+    Parks (leave_handle, release) try the straight joint move, then one the
+    planner routes around the open door (`motion_type` ANY).
+  * Gazebo, unload cell, `--skip_status`: exit 0. Door opened to 89.4 deg,
+    part rose 20.0 mm, placed 5.8 mm from spot 0, the closing planned with 43
+    waypoints (door +0.00 deg from its measurement before the grasp), let go
+    at 6.1 deg, the hinge shut it: door 0.0 deg (Gazebo), arm parked.
+    `compare_worlds` after: door belief 0.0, Gazebo -0.0 deg; printer 4.4 mm
+    (the scan reads it slightly far); parts under their original names in
+    Gazebo.
+  * `--real_arm --skip_status` rehearsal (GZ env unset, fresh deploy): exit
+    0. Door assumed 90.0 after the opening, the closing planned with 44
+    waypoints, let go at 6.1 deg (assumed), then 0 (the hinge). Gazebo after:
+    door -0.0 deg (belief 0.0), cube at (0.302, -0.506), 5.8 mm from spot 0.
+  * `sync_door`'s live sync (`DoorSync`) and `gazebo_door_deg` clamp at
+    90 deg.
+* **Two release angles, one per closing.** `door.close_release_deg` (20 deg,
+  on an arc waypoint) is the real cell's `build_close_door_tree`
+  (`close_door_bt`): its magnet shuts the door. `unload.close_release_deg`
+  (6 deg, in [3, 10]) is this flow's guided closing on the self-closing
+  hinge. The closing tree checks its release against the arc
+  (`open_door.check_close_release`), not `DoorConfig`, so `open_door_bt
+  --target_deg` works on the real cell's config.
+* **The arm's joint signs and limits.** Every reBot joint axis was flipped to
+  the real arm's (q_new = -q_old) and the real arm's limits apply in every
+  cell, simulation included. The unload's joint poses are negated; the ones
+  that fell outside the limits were re-solved offline for the same camera
+  position and axis (scan 3 and the former scan 5, the camera rolled 4.7 and
+  3.2 deg) or dropped: scan_4_below (joint 6 at 2.877; only a 57 deg roll
+  and another arm configuration see the same) and the handle looks (the
+  90-100 deg one had joint 4 at -1.570; at the 90 deg stop none is left, see
+  the retune above). The scan poses and bed view A ran in Gazebo on
+  2026-12-23 (marker found, part located); `test_unload_support` checks they
+  are within the limits.
+* **The wrist D415s.** `--//:camera=realsense` on the simulated arm mounts
+  PR #17's `wrist_camera` (studied mount, 30.7 deg); on the real arm, with
+  `--//:realsense_driver`, it is `realsense_camera` at the mount measured
+  from the STL (30 deg, about 15 mm from the other). Never both in one build. Open: one
+  instance name and the measured mount for both; the unload config names
+  `wrist_camera`, so the real arm's build needs the name changed.
+* **Two post-grasp lifts.** `cycle.post_grasp_lift_meters` (the real arm's
+  cube pick: a lift in place of the retract) and `cycle.lift_after_grasp_m`
+  (a lift before it); the config refuses both, and this flow passes neither
+  (it lifts with `unload.lift_m`).
+* **The default cells' door.** Their open door (q 0) is now 90 deg open
+  instead of 180, so in the default reBot layout it points at the robot.
+  Open: run `omts_app` on the default cells to check it.
+* **cube40.** With the real arm's limits the measured cube's grasp keeps
+  0.19 rad to a limit (it was over 0.3): `test_cube40_reach` asks 0.15. Over
+  the +-10 deg yaw sweep the margin falls to 0.04 rad (-10 deg) and 0.006
+  rad at the face swap: reachable, but the test now asks only that (0.15
+  before). Open: re-solve the cube's view or grasp for the real limits.
 
 ## 6. Findings
 
@@ -2452,6 +2719,32 @@ Check these before building on them.
   simulation only (5f.9); the model's door, handle and marker are not checked
   against the Prusa Core One+ (Gen 2), and a swing failing mid-motion was never
   run in simulation (5f.10).
+
+* **5h: the RealSense D415 path (2026-12).** Nothing on a real arm or
+  printer; the camera measurements (5h) are repeatability only. The driver
+  image was built and tested only with docker 29 on amd64: no podman build (the
+  Dockerfile's `RUN --mount=type=bind,from=` and `--build-context` are
+  untested there) and no arm64 build or run. The pick of the measured 40 mm cube
+  ran only in simulation: on 2026-12-10, with the estimator and its models, the
+  simulated estimate put the grasp frame about 0.1 mm from the placed cube
+  (5h), but with the earlier asset `ai.omts.perception_box_40x40x40` and `view`
+  at x 0.2375. The current layout (`--//models/printer:layout=cube40`, with
+  `ai.intrinsic.test_cuboid_40x40x40` and `view` at x 0.238) was not re-run
+  with the models (UNVERIFIED). The estimator config override of
+  `perception_check_solution` (`intrinsic_runtime`, the three model names,
+  `foundation_pose` and `sensor_routing`; everything else comes from the
+  default's merge) was analysed by Bazel but never deployed to a cluster after
+  it was shortened, so whether the service starts with it is unverified.
+
+* **5i: explore and unload (2026-12).** Simulation only. The geometry
+  (scan, bed and handle-look poses, lift, retract, reach limits) comes from an
+  offline study with a box model of the D415 mount; the camera's lateral
+  offset sign is inferred; the self-closing hinge's torque is assumed; the
+  status step and `--printer` were run only through the registered-printer
+  fallback; nothing ran on a Jetson. The status step lowers the bed first when
+  the printer service has an unload height (research/PRINTER_SERVICE_HANDOFF.md
+  4.3); tried against the mock printer only, and the simulated bed does not
+  move.
 
 ---
 

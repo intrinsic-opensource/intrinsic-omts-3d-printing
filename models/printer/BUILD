@@ -24,7 +24,10 @@ filegroup(
 # layout=real_cell: the printer where it stands on the real cell, with the real
 # arm's named configurations (configs/rebot/printer_real_cell.updates.pbtxt;
 # deploy with bed=mockup), for rehearsing the real arm's door opening in
-# Gazebo. The layouts are values of one flag, so they cannot be combined: each places the
+# Gazebo. layout=unload: the printer at d 0.75, where the arm reaches both the
+# door's swing and the bed, with the 40 mm cube on the bed and the Benchy and
+# the 80 x 20 x 40 block parked (configs/rebot/printer_unload.updates.pbtxt).
+# The layouts are values of one flag, so they cannot be combined: each places the
 # printer, and a second layout file would silently override the first.
 # layout and door only select world updates of //:rebot_solution; they have no
 # effect in //:omts_solution.
@@ -36,6 +39,7 @@ string_flag(
         "door_test",
         "cube40",
         "real_cell",
+        "unload",
     ],
 )
 
@@ -52,6 +56,11 @@ config_setting(
 config_setting(
     name = "layout_real_cell",
     flag_values = {":layout": "real_cell"},
+)
+
+config_setting(
+    name = "layout_unload",
+    flag_values = {":layout": "unload"},
 )
 
 string_flag(
@@ -82,18 +91,32 @@ config_setting(
 # belief joint writes no longer move them in Gazebo, and crank_pivot's state
 # is not published. The printer asset is shared, so hinge=passive changes the
 # omts cell (//:omts_solution) too.
+#
+# hinge=self_closing: passive, and the hinge shuts the door by itself from
+# about 15 deg (printer_self_closing_sdf below); further open it stays where it
+# is left. The 15 deg is the user's statement about the real hinges; the torque
+# is an ASSUMPTION, not measured on a printer. The door keeps the measured
+# 0..90 deg range (the real door's stop), which the simulated unload flow
+# (tools/printer/unload_printer) opens to. Like hinge=passive it changes the
+# shared printer asset, so it changes the omts cell (//:omts_solution) too. All three apply on top of bed and collision.
 string_flag(
     name = "hinge",
     build_setting_default = "held",
     values = [
         "held",
         "passive",
+        "self_closing",
     ],
 )
 
 config_setting(
     name = "hinge_passive",
     flag_values = {":hinge": "passive"},
+)
+
+config_setting(
+    name = "hinge_self_closing",
+    flag_values = {":hinge": "self_closing"},
 )
 
 # The bed's height. core_one: the Core One's bed at its lowest, its top at
@@ -139,7 +162,8 @@ alias(
 
 # The base link's collision. detailed: the boxes in 3d_printer.sdf, fitted to
 # the Core One's mesh. safe_box: the enclosure around a safe box drawn in RViz
-# (safe_box.json, ~/omts-tools/rviz_ghost/safe_box_editor.py), as the five
+# (safe_box.json, the source of truth; drawn with a local RViz editor, not in
+# this repository), as the five
 # boxes in safe_box_collision.xml (research/tools:safe_box_collision writes
 # it), front open; the front dial's boxes stay. Applied after :bed.
 string_flag(
@@ -187,10 +211,46 @@ genrule(
     cmd = "sed 's|</model>|<plugin filename=\"gz-sim-joint-state-publisher-system\" name=\"gz::sim::systems::JointStatePublisher\"><joint_name>door_hinge</joint_name></plugin></model>|' $< > $@",
 )
 
+# The self-closing hinge, from plugins that are linked into Core's simulator
+# (a spring in the SDF would not do: Core's import keeps only a joint's damping
+# and friction, and a spring acts over the whole range). It is a real torque on
+# the joint, simulated with everything else; nothing writes the door's angle.
+#   1. PosePublisher publishes the printer's link poses in the model's frame.
+#      With the door open by theta, door_link's orientation.z is
+#      -sin(theta / 2), which is 0 at the closed door.
+#   2. TriggeredPublishers watch it: inside |z| <= sin(15 deg / 2) = 0.1305
+#      they command the closing torque, outside they command 0. The link's
+#      name is scoped by the printer's parent ("rebot_ground::printer::
+#      door_link" in the reBot layouts, "printer::door_link" under root), so
+#      there is a pair for each. (The trigger cannot read the joint's angle
+#      from JointStatePublisher: it matches no field inside a repeated one.)
+#   3. ApplyJointForce applies the last command to door_hinge.
+# +0.4 N m closes (q grows to the closed 1.5708). The hinge's own friction
+# (0.2 N m) and damping (0.5 N m s/rad), from 3d_printer.sdf, leave 0.4 rad/s:
+# under a second from 15 deg, and about 0.9 N at the handle's bar.
+genrule(
+    name = "printer_self_closing_sdf",
+    srcs = [
+        "3d_printer_passive.sdf",
+        "self_closing_hinge.sdf.frag",
+    ],
+    outs = ["3d_printer_self_closing.sdf"],
+    # The fragment inserted before </model>; the test fails the build if it
+    # was not.
+    cmd = " ".join([
+        "sed -e '\\#</model>#{' -e 's#</model>##'",
+        "-e 'r $(location self_closing_hinge.sdf.frag)'",
+        "-e 'a </model>' -e '}'",
+        "$(location 3d_printer_passive.sdf) > $@",
+        "&& test $$(grep -c 'gz::sim::systems::ApplyJointForce' $@) -ge 1",
+    ]),
+)
+
 sdf_scene_object(
     name = "printer_scene_object",
     src = select({
         ":hinge_passive": ":3d_printer_passive.sdf",
+        ":hinge_self_closing": ":3d_printer_self_closing.sdf",
         "//conditions:default": ":printer_collision_sdf",
     }),
     sdf_assets = [

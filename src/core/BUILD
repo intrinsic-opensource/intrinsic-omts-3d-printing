@@ -21,6 +21,11 @@ py_library(
 )
 
 py_library(
+    name = "poses",
+    srcs = ["poses.py"],
+)
+
+py_library(
     name = "tray",
     srcs = ["tray.py"],
     deps = [

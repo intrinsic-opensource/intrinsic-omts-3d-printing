@@ -133,7 +133,7 @@ class MoveToFrameTest(absltest.TestCase):
     self.assertEqual(args.arm_part_name, "ur_module")
     self.assertEqual(args.tool_object_name, "gripper")
     self.assertEqual(args.tool_frame_name, "tool_frame")
-    self.assertTrue(args.ignore_is_settled)
+    self.assertFalse(args.ignore_is_settled)
 
   def test_parse_args_custom_values(self):
     args = parse_args(
@@ -152,7 +152,7 @@ class MoveToFrameTest(absltest.TestCase):
         "custom_gripper",
         "--tool_frame_name",
         "custom_tcp",
-        "--no-ignore_is_settled",
+        "--ignore_is_settled",
       ]
     )
     self.assertEqual(args.address, "192.168.1.50:17080")
@@ -162,7 +162,7 @@ class MoveToFrameTest(absltest.TestCase):
     self.assertEqual(args.arm_part_name, "robot_arm")
     self.assertEqual(args.tool_object_name, "custom_gripper")
     self.assertEqual(args.tool_frame_name, "custom_tcp")
-    self.assertFalse(args.ignore_is_settled)
+    self.assertTrue(args.ignore_is_settled)
 
 
 if __name__ == "__main__":

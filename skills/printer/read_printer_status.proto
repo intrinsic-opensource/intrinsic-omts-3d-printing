@@ -44,12 +44,19 @@ message PrinterReadiness {
     // The printer did not answer (read_printer_status only; the wait skill
     // fails instead). connected is false and printer_status is empty.
     PRINTER_UNREACHABLE = 8;
+    // Finished and cool, but the bed is not yet at the service's unload
+    // height (unload_bed_z_mm): see ai.omts.lower_printer_bed.
+    WAITING_FOR_BED = 9;
   }
   enum Outcome {
     OUTCOME_UNSPECIFIED = 0;
     SNAPSHOT = 1;
     READY = 2;
     TIMED_OUT = 3;
+    // wait_for_printer_ready: finished and cool, but the bed is not at the
+    // unload height, and waiting will not change that: lower it
+    // (ai.omts.lower_printer_bed), then wait again.
+    BED_NOT_LOWERED = 4;
   }
   omts.prusalink.PrinterStatus printer_status = 1;
   Decision decision = 2;
@@ -61,4 +68,20 @@ message PrinterReadiness {
   // printer is not reachable, refuses the login or answers with an error.
   bool connected = 5;
   string connection_error = 6;
+}
+
+message LowerPrinterBedParams {
+  // Given: the finished print must be this job (as wait_for_printer_ready).
+  optional int64 expected_job_id = 1;
+  // Absent: the service's unload_bed_z_mm.
+  optional double target_z_mm = 2;
+  // How long the move may take, in seconds. Default 330 (the service waits
+  // at most 300), at most 600.
+  optional double timeout_seconds = 3;
+}
+
+message LowerPrinterBedResult {
+  omts.prusalink.BedMove move = 1;
+  // A fresh observation once the bed is down.
+  PrinterReadiness readiness = 2;
 }

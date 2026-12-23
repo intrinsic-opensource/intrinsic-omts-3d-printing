@@ -284,6 +284,23 @@ class HardwareAdaptersTest(absltest.TestCase):
       mock_move_robot.intrinsic_proto.skills.MotionSegment.call_args.kwargs,
     )
 
+    rel_segment = mock_move_robot.intrinsic_proto.skills.MotionSegment
+    self.assertFalse(
+      rel_segment.call_args.kwargs["relative_cartesian_pose"].HasField(
+        "reference_frame"
+      )
+    )
+
+    # Relative Cartesian move along a world object's axes
+    robot.build_move_relative_cartesian_task(
+      translation=(0.0, 0.0, 0.10), reference_object="root"
+    )
+    relative = rel_segment.call_args.kwargs["relative_cartesian_pose"]
+    self.assertEqual(
+      relative.reference_frame.by_name.object.object_name, "root"
+    )
+    self.assertAlmostEqual(relative.relative_pose.position.z, 0.10)
+
     # Relative Cartesian move with collision exclusion
     mock_move_robot.intrinsic_proto.skills.MotionSegment.reset_mock()
     rel_exclude_task = robot.build_move_relative_cartesian_task(

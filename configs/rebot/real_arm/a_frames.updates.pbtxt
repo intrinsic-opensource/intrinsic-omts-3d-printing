@@ -21,7 +21,7 @@
 # machine_approach 10 cm above it. Joints 0.34 rad (place_vise), 0.41
 # (pre_place_vise) and 0.64 (machine_approach) from their limits; the gripper
 # 68 mm in front of the printer's front face and 236 mm from the open door.
-# The release, seen in RViz (~/omts-tools/rviz_ghost/run_release_a.sh).
+# The release, seen in RViz (a local script, not in this repository).
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }

@@ -2,12 +2,12 @@
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 
 # Real cell layout (//models/printer:layout=real_cell): the simulated cell laid
-# out as the real one (research/REAL_ARM_DOOR.md), for rehearsing the real arm's
-# door opening in Gazebo. The printer stands where it was measured on the real
-# cell (configs/rebot/real_arm/printer.updates.pbtxt, 2026-12-18): its front
-# face 250 mm ahead of the robot's base, its centre 350 mm to the robot's left,
-# facing the robot's right (yaw +90 deg). Applied after printer.updates and
-# printed_part.updates, so it overrides both.
+# out as the real one (research/REAL_ARM.md#3-the-cell-and-calibration), for
+# rehearsing the real arm's door opening in Gazebo. The printer stands where it
+# was measured on the real cell (configs/rebot/real_arm/printer.updates.pbtxt,
+# 2026-12-18): its front face 250 mm ahead of the robot's base, its centre 350
+# mm to the robot's left, facing the robot's right (yaw +90 deg). Applied after
+# printer.updates and printed_part.updates, so it overrides both.
 #
 # The part keeps its place on the bed (the door test's offset from the printer,
 # 0.0064 m along the printer's x and 0.0295 m along its y) at the mockup bed's

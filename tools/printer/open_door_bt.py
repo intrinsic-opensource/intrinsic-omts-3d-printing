@@ -256,9 +256,11 @@ def outline(
     children = [t.node for t in node.fallback.tries] + list(
       node.fallback.children
     )
+  elif kind == "selector":
+    # The swings: each branch's condition plans a swing and its node runs it;
+    # the last one, without a condition, releases the handle and fails.
+    children = [b.node for b in node.selector.branches]
   elif kind == "branch":
-    # The swings are a chain of Branches: the condition plans a swing, `then`
-    # runs it, `else` is the next shorter swing (or the release and fail).
     children = [node.branch.then, getattr(node.branch, "else")]
   else:
     children = []

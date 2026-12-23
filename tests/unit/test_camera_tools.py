@@ -18,6 +18,7 @@ calibration_to_scene."""
 import io
 import json
 import os
+import re
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -111,14 +112,14 @@ class RegisterBoxMainTest(MainTestCase):
 
   def test_the_default_estimator_is_per_object(self):
     code, out, _ = self.run_main(
-      register_box, "--scene_object", "ai.omts.perception_box_40x40x40"
+      register_box, "--scene_object", "ai.intrinsic.test_cuboid_40x40x40"
     )
     self.assertEqual(code, 0)
     self.assertEqual(
       self._register_kwargs()["pose_estimator"].name,
-      "perception_box_40x40x40_estimator",
+      "test_cuboid_40x40x40_estimator",
     )
-    self.assertIn("registered ai.omts.perception_box_40x40x40_estimator", out)
+    self.assertIn("registered ai.omts.test_cuboid_40x40x40_estimator", out)
 
   def test_two_objects_do_not_share_an_estimator(self):
     self.run_main(
@@ -126,9 +127,17 @@ class RegisterBoxMainTest(MainTestCase):
     )
     first = self._register_kwargs()["pose_estimator"].name
     self.run_main(
-      register_box, "--scene_object", "ai.omts.perception_box_40x40x40"
+      register_box, "--scene_object", "ai.intrinsic.test_cuboid_40x40x40"
     )
     self.assertNotEqual(first, self._register_kwargs()["pose_estimator"].name)
+
+  def test_a_bare_estimator_name_shows_the_qualified_form(self):
+    code, _, err = self.run_main(
+      register_box, "--pose_estimator", "test_benchy_estimator"
+    )
+    self.assertEqual(code, 2)
+    self.assertIn("--pose_estimator ai.omts.test_benchy_estimator", err)
+    self.solution.skills.ai.omts.register_pose_estimator.assert_not_called()
 
   def test_already_registered_says_so_instead_of_registered(self):
     self.solution.executive.operation.blackboard.get_value.return_value.already_registered = True
@@ -198,13 +207,43 @@ class EstimateBoxMainTest(MainTestCase):
 
   def test_the_estimator_follows_the_scene_object(self):
     self.run_main(
-      estimate_box, "--scene_object", "ai.omts.perception_box_40x40x40"
+      estimate_box, "--scene_object", "ai.intrinsic.test_cuboid_40x40x40"
     )
     kwargs = self.solution.skills.ai.intrinsic.estimate_pose_multi_view.call_args.kwargs
     self.assertEqual(
-      kwargs["pose_estimator"].id, "perception_box_40x40x40_estimator"
+      kwargs["pose_estimator"].id, "test_cuboid_40x40x40_estimator"
     )
     self.assertEqual(kwargs["pose_estimator"].package, "ai.omts")
+
+  def test_a_bare_estimator_name_shows_the_qualified_form(self):
+    code, _, err = self.run_main(
+      estimate_box,
+      "--object",
+      "test_benchy",
+      "--scene_object",
+      "ai.intrinsic.test_benchy",
+      "--size",
+      "0.0595,0.031,0.048",
+      "--estimator",
+      "test_benchy_estimator",
+    )
+    self.assertEqual(code, 2)
+    self.assertIn("--estimator ai.omts.test_benchy_estimator", err)
+    self.solution.skills.ai.intrinsic.estimate_pose_multi_view.assert_not_called()
+
+  def test_a_qualified_estimator_is_used_as_given(self):
+    self.run_main(
+      estimate_box,
+      "--scene_object",
+      "ai.intrinsic.test_benchy",
+      "--size",
+      "0.0595,0.031,0.048",
+      "--estimator",
+      "ai.omts.test_benchy_estimator",
+    )
+    kwargs = self.solution.skills.ai.intrinsic.estimate_pose_multi_view.call_args.kwargs
+    self.assertEqual(kwargs["pose_estimator"].package, "ai.omts")
+    self.assertEqual(kwargs["pose_estimator"].id, "test_benchy_estimator")
 
   def test_the_sensor_ids_can_be_chosen(self):
     self.run_main(estimate_box, "--sensor_ids", "1,4")
@@ -358,6 +397,34 @@ class CaptureCameraTest(absltest.TestCase):
     self.assertEqual(str(out), "capture_20261210_114405")
 
 
+_NUMBER = r"(-?[\d.]+)"
+_POSE = re.compile(
+  rf"position {{ x: {_NUMBER} y: {_NUMBER} z: {_NUMBER} }}\s*"
+  rf"orientation {{ x: {_NUMBER} y: {_NUMBER} z: {_NUMBER} w: {_NUMBER} }}"
+)
+
+
+def _pose_in(text: str):
+  """(position, quaternion xyzw) of the one pose in `text`."""
+  (match,) = list(_POSE.finditer(text))
+  values = [float(v) for v in match.groups()]
+  return values[:3], values[3:]
+
+
+def _cube40_pose():
+  """The cube's pose in configs/rebot/cube40.updates.pbtxt: the
+  update_transform whose node_b is test_cuboid_40x40x40."""
+  text = open("configs/rebot/cube40.updates.pbtxt").read()
+  blocks = [
+    block
+    for block in text.split("update_transform {")[1:]
+    if re.search(r'node_b {[^\n]*object_name: "test_cuboid_40x40x40"', block)
+  ]
+  if len(blocks) != 1:
+    raise AssertionError(f"{len(blocks)} cube transforms in cube40")
+  return _pose_in(blocks[0].split("updates {")[0])
+
+
 class CalibrationToSceneTest(absltest.TestCase):
   def _calibration(self, pitch, yaw, roll, height):
     forward, left, up = sd.body_axes(pitch, yaw, roll)
@@ -425,14 +492,18 @@ class CalibrationToSceneTest(absltest.TestCase):
     estimate = self._estimate(optical, 0.324, [0.4740, -0.1336, 0.0193], 137.6)
     text = calibration_to_scene.pbtxt_snippet(
       calibration_to_scene.scene_numbers(calibration, estimate),
-      "perception_box_40x40x40",
+      "test_cuboid_40x40x40",
       (0.1953, 0.0288),
     )
-    # The values of configs/rebot/cube40.updates.pbtxt.
     self.assertIn("position { x: 0.6693 y: -0.1048 z: 0.0200 }", text)
-    self.assertIn("z: 0.403545 w: 0.914960", text)
     self.assertIn("height 0.3240 m, pitch 29.60 deg down", text)
-    self.assertIn('object_name: "perception_box_40x40x40"', text)
+    self.assertIn('object_name: "test_cuboid_40x40x40"', text)
+    # The measured cube of configs/rebot/cube40.updates.pbtxt, which rounds
+    # the snippet's position to 5 mm: they agree within 1 mm.
+    position, orientation = _cube40_pose()
+    snippet_position, snippet_orientation = _pose_in(text)
+    np.testing.assert_allclose(snippet_position, position, atol=0.001)
+    np.testing.assert_allclose(snippet_orientation, orientation, atol=1e-4)
 
   def test_without_an_estimate_only_the_camera_is_printed(self):
     calibration, _ = self._calibration(30.0, 0.0, 0.0, 0.3)

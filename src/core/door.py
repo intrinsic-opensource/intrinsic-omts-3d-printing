@@ -27,15 +27,16 @@ import math
 Vec = tuple[float, float, float]
 Mat = tuple[Vec, Vec, Vec]
 
-# The real door, measured by hand (2026-12-18; research/REAL_ARM_DOOR.md
-# 8a): its hinge pin is 283 mm across the door from the marker's centre and
-# 32 mm behind the marker's face, and the marker's centre is 476 mm above the
-# printer's bottom. The Core One mesh had the pin 276.95 and 40.7 mm from it
-# (the marker 479.69 mm up). The pane and the handle keep their place in the
-# printer and the pin moves: DOOR_SHIFT is added to every door-frame x and y
-# below (the pane, the handle and the marker, as drawn on the mesh's hinge),
-# and the hinge moves by minus it. The 3.7 mm in z lowers the whole door
-# (the handle sits on the stock strip's top end, so it moves with the pane).
+# The real door, measured by hand (2026-12-18;
+# research/REAL_ARM.md#3-the-cell-and-calibration): its hinge pin is 283 mm
+# across the door from the marker's centre and 32 mm behind the marker's face,
+# and the marker's centre is 476 mm above the printer's bottom. The Core One
+# mesh had the pin 276.95 and 40.7 mm from it (the marker 479.69 mm up). The
+# pane and the handle keep their place in the printer and the pin moves:
+# DOOR_SHIFT is added to every door-frame x and y below (the pane, the handle
+# and the marker, as drawn on the mesh's hinge), and the hinge moves by minus
+# it. The 3.7 mm in z lowers the whole door (the handle sits on the stock
+# strip's top end, so it moves with the pane).
 DOOR_SHIFT: tuple[float, float] = (-0.00605, -0.0087)
 # door_link's origin (the hinge axis, +Z) in the printer's base_link frame.
 HINGE_IN_PRINTER: Vec = (
@@ -63,17 +64,25 @@ THETA_MAX_DEG = 90.0
 # free edge, the bar is not behind the pane, seen from the robot's base, at
 # any door angle (tested for the door-test layout).
 #
-# PULL ONLY: the robot only ever pulls the bar to open the door. It must
-# never push the bar towards the printer, press the closed door or close the
-# door with the arm (a 12 N push loads the pane's edge with about 77 N and
-# the stock flange's root with about 51 MPa; 30 N reaches the flange's
-# yield), and it must never lift the bar upward (the rail is held down only
-# by its weight and the pimples' friction, about 8..37 N, and would slide up
-# off the strip). The simulation cannot show either
-# (a push or a lift costs nothing there); the behavior tree
-# (src/behaviors/open_door.py) only swings the door open, level. The marker
-# plate is a fragile 1 mm flag: nothing may brush or lean on it (the open
-# gripper passes 17.7 mm from it at the grasp).
+# NEVER PRESS, NEVER LIFT: the robot pulls the bar to open the door. It must
+# never press the closed door (a 12 N push loads the pane's edge with about
+# 77 N and the stock flange's root with about 51 MPa; 30 N reaches the
+# flange's yield), and it must never lift the bar upward (the rail is held
+# down only by its weight and the pimples' friction, about 8..37 N, and would
+# slide up off the strip). To close the door it may guide the held bar, level,
+# along the door's own arc only, and lets go BEFORE the closed position; after
+# that release it never touches the door again. Pull to open, push only to
+# close, and only along the closing arc
+# (research/REAL_ARM.md#4-door-open-and-close). Two trees close it: the closing
+# tree (src/behaviors/open_door.py build_close_door_tree,
+# tools/printer/close_door_bt, run on the real arm) lets go at
+# door.close_release_deg (20 deg) and the magnet shuts the rest; the simulated
+# unload flow (tools/printer/unload_printer) lets go at unload.close_release_deg
+# (about 6 deg) and the self-closing hinge shuts the rest. The simulation cannot
+# show a press's or a lift's damage (both cost nothing there); opening and
+# closing swings stay level. The marker plate is a fragile 1 mm flag: nothing
+# may brush or lean on it (the open gripper passes 17.7 mm from it at the
+# grasp).
 PANE_EDGE_X = -0.354 + DOOR_SHIFT[0]  # the pane's free edge, door frame
 # E was drawn on the real pane's outer face, y 0.005 (as the door mesh); the
 # simulation's pane collision has its outer face at OUTER_FACE_Y (0.0075).
@@ -248,6 +257,42 @@ def knob_in_printer(theta_deg: float) -> Vec:
   return point_in_printer(KNOB_POS, theta_deg)
 
 
+def theta_from_bar(p_printer: Vec, tolerance_m: float = 0.015) -> float:
+  """The door angle (deg) at which the handle bar's grip point is `p_printer`.
+
+  The inverse of `knob_in_printer`, for a measured bar.
+
+  Args:
+      p_printer: The bar's centre in the printer frame, metres.
+      tolerance_m: How far the point may be off the bar's circle about the
+        hinge, and off the bar's height.
+
+  Raises:
+      ValueError: The point is not finite, is off the circle or the height, or
+        is at an angle the door cannot have: it is not the handle, or the
+        printer's pose is wrong.
+  """
+  if not all(math.isfinite(v) for v in p_printer):
+    raise ValueError(f"the bar's position is not finite: {p_printer}")
+  x, y, z = (p_printer[i] - HINGE_IN_PRINTER[i] for i in range(3))
+  radial = math.hypot(x, y) - math.hypot(KNOB_POS[0], KNOB_POS[1])
+  height = z - KNOB_POS[2]
+  if abs(radial) > tolerance_m or abs(height) > tolerance_m:
+    raise ValueError(
+      f"the point is {radial * 1000:+.1f} mm off the bar's circle about the"
+      f" hinge and {height * 1000:+.1f} mm off its height (limit"
+      f" {tolerance_m * 1000:g} mm): not the door's handle, or the printer is"
+      " not where it is thought to be"
+    )
+  theta = math.degrees(math.atan2(KNOB_POS[1], KNOB_POS[0]) - math.atan2(y, x))
+  theta = (theta + 90.0) % 360.0 - 90.0
+  # A measured bar may read a hair outside the hinge's range.
+  slack = math.degrees(tolerance_m / math.hypot(KNOB_POS[0], KNOB_POS[1]))
+  if not -slack <= theta <= THETA_MAX_DEG + slack:
+    raise ValueError(f"the bar is at {theta:.1f} deg, outside the door's range")
+  return min(max(theta, 0.0), THETA_MAX_DEG)
+
+
 def theta_to_q(theta_deg: float) -> float:
   """Hinge joint position (rad) for a door angle (deg)."""
   q = Q_UPPER - math.radians(theta_deg)
@@ -310,3 +355,49 @@ def mat_to_rpy(m: Mat) -> Vec:
     roll = math.atan2(-m[1][2], m[1][1])
     yaw = 0.0
   return roll, pitch, yaw
+
+
+# Closing arcs step at most this far between waypoints (open_door's guide).
+CLOSE_MAX_STEP_DEG = 2.5
+# A layout lets go this close to the configured release angle, or it is only
+# tried after those that do.
+RELEASE_MATCH_DEG = 0.25
+
+
+def reverse_release(
+  start_deg: float, release_deg: float, n: int
+) -> tuple[int, float]:
+  """Where a closing that reverses the opening's arc lets go.
+
+  The arc is the opening's, from the closed door to `start_deg` in `n`
+  waypoints: waypoint i is at start_deg * (i + 1) / n. The closing passes them
+  backwards and lets go at the waypoint nearest `release_deg`, never the one at
+  `start_deg` (the grasp) and never the closed door. Returns its index and
+  angle.
+  """
+  if n < 2 or not start_deg > 0.0:  # False for NaN
+    raise ValueError(f"need n >= 2 and start_deg > 0, got {n}, {start_deg}")
+  step = start_deg / n
+  k = min(max(round(release_deg / step), 1), n - 1)
+  return k - 1, k * step
+
+
+def reverse_layouts(
+  start_deg: float, release_deg: float, count: int = 3
+) -> list[int]:
+  """Waypoint counts for a closing along the opening's arc, in the order to
+  try them.
+
+  Every layout steps at most CLOSE_MAX_STEP_DEG. The layouts that let go
+  within RELEASE_MATCH_DEG of `release_deg` come first, fewest waypoints first;
+  then the closest of the rest; `count` in all.
+  """
+  fewest = max(2, math.ceil(start_deg / CLOSE_MAX_STEP_DEG - 1e-9))
+  candidates = range(fewest, 3 * fewest + 1)
+
+  def miss(n: int) -> float:
+    return abs(reverse_release(start_deg, release_deg, n)[1] - release_deg)
+
+  near = [n for n in candidates if miss(n) <= RELEASE_MATCH_DEG]
+  rest = sorted((n for n in candidates if n not in near), key=miss)
+  return (near + rest)[:count]

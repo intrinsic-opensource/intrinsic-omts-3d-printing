@@ -1,0 +1,91 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+syntax = "proto3";
+
+package omts.perception;
+
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+import "intrinsic/math/proto/pose.proto";
+import "intrinsic/world/proto/object_world_refs.proto";
+
+// Finds the printer door's handle (design G, src/core/door.py: two arms and a
+// turning bar beyond the pane's free edge) at any door angle, from one depth
+// image, and so measures the door angle. It searches the circle the handle
+// moves on about the hinge. It looks only at the arms and the bar: never at the
+// pane (clear, so it may give no depth) nor at what is fixed to it. Read-only:
+// it never moves a robot and never writes the world. The robot must stand
+// still, and the handle should be at least 0.5 m from a D415.
+//
+// 0 (or unset) selects the default of every number below.
+message LocateDoorHandleParams {
+  // Required. The camera to capture from (a camera instance, by name).
+  intrinsic_proto.assets.v1.ResolvedDependency camera = 1
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.perception.v1.CameraService",
+        requires: "grpc://intrinsic_proto.perception.v1.CameraConfigService",
+        requires_object: {}
+      }];
+  // Sensor name of the camera's depth image. Default "depth".
+  string depth_sensor = 2;
+  // Required. The printer object in the world; only its pose is read (its
+  // joints are not). It may be wrong by about 10 mm and 1 deg.
+  intrinsic_proto.world.TransformNodeReference printer = 3;
+  // The door angles to search, deg: 0 is closed, 90 fully open (the door's
+  // stop). Defaults 75 and 90. A minimum of exactly 0 cannot be asked for;
+  // use 0.1.
+  double min_theta_deg = 4;
+  double max_theta_deg = 5;
+  // The handle needs at least this score (0 to 1). Default 0.8.
+  double min_score = 6;
+  // At least this share of the visible surface of the arms and the bar must
+  // have been measured. Default 0.4.
+  double min_coverage = 7;
+  // The measured bar axis may be this far off the circle that the printer's
+  // pose gives, m. Default 0.015.
+  double max_arc_error_m = 8;
+  // Image rows from this one down are ignored: what the arm's own gripper
+  // covers. 0 ignores none. On the reBot with the wrist D415 the gripper
+  // covers rows 488 to 719 of the 1280x720 image: use 480.
+  int32 ignore_rows_from = 9;
+}
+
+message LocateDoorHandleResult {
+  // The door angle, deg: where the measured bar is on its circle about the
+  // printer's hinge.
+  double theta_deg = 1;
+  // The same as the printer's joint values, rad: door_hinge (pi/2 - theta,
+  // src/core/door.py), and crank_pivot for the measured heading of the bar
+  // (within half a turn).
+  double door_hinge_rad = 2;
+  double crank_pivot_rad = 3;
+  // The bar: its position is the centre of the bar on its axis (the grasp
+  // point), as measured, not moved onto the circle. x is along the bar's 40 mm
+  // side, y along its 16 mm side, z up along its axis.
+  intrinsic_proto.Pose root_t_bar = 4;
+  double score = 5;
+  double coverage = 6;
+  double residual_rms_mm = 7;
+  // Depth points on the arms and the bar.
+  int32 num_points = 8;
+  // The measured bar axis's distance outward (+) or inward (-) from its circle
+  // and up (+) or down (-) from its height, for the printer's pose in the
+  // world.
+  double radial_error_mm = 9;
+  double height_error_mm = 10;
+  // The score of the best other door angle, at least 5 deg away.
+  double second_score = 11;
+}

@@ -50,16 +50,20 @@ from src.utils.math_utils import (
 def build_exclusion_collision_settings(
   solution: Any,
   excluded_collision_pairs: Sequence[tuple[str, str]] | None,
+  *,
+  require_excluded_objects: bool = False,
 ) -> collision_settings_pb2.CollisionSettings | None:
   """Builds CollisionSettings excluding the given pairs; checking stays on.
 
   Each name is an object, or "object/entity" to name one of its entities
   (links), for example "printer/crank_handle". Pairs whose objects are not
-  in the world are skipped; a named entity must exist in its object, since
-  a misspelled one would exclude nothing and hide a needed exclusion.
+  in the world are skipped, or rejected with `require_excluded_objects`; a
+  named entity must exist in its object, since a misspelled one would exclude
+  nothing and hide a needed exclusion.
 
   Raises:
-      ValueError: A malformed name, or an entity its object does not have.
+      ValueError: A malformed name, an entity its object does not have, or
+        (with `require_excluded_objects`) an object not in the world.
   """
   if not excluded_collision_pairs:
     return None
@@ -108,6 +112,20 @@ def build_exclusion_collision_settings(
     if object_exists_in_world(solution, split(left)[0])
     and object_exists_in_world(solution, split(right)[0])
   ]
+  if require_excluded_objects:
+    missing = sorted(
+      {
+        split(name)[0]
+        for pair in excluded_collision_pairs
+        for name in pair
+        if not object_exists_in_world(solution, split(name)[0])
+      }
+    )
+    if missing:
+      raise ValueError(
+        f"Collision exclusions name object(s) {missing} that are not in the"
+        " belief world; the motion would lack an exclusion it needs."
+      )
   if not valid_pairs:
     return None
   for pair in valid_pairs:
@@ -143,14 +161,21 @@ class Robot:
     self,
     solution: Any,
     config: RobotConfig,
+    *,
+    require_excluded_objects: bool = False,
   ) -> None:
     """Initializes the robot adapter with collision checking enabled.
 
     Args:
         solution: Connected SBL deployment instance (from deployments.connect).
         config: Scoped RobotConfig defining arm part and tool frame names.
+        require_excluded_objects: Raise when a collision exclusion names an
+          object that is not in the belief world. By default such a pair is
+          skipped, so a cell can list optional objects; but a tree built
+          before its object exists then silently lacks the exclusion.
     """
     self._solution = solution
+    self._require_excluded_objects = require_excluded_objects
     self._arm_part_name = config.arm_part_name
     self._tool_object_name = config.tool_object_name
     self._tool_frame_name = config.tool_frame_name
@@ -417,9 +442,12 @@ class Robot:
     excluded_collision_pairs: Sequence[tuple[str, str]] | None,
   ) -> collision_settings_pb2.CollisionSettings | None:
     """Builds scoped CollisionSettings for valid world object pairs (see
-    `build_exclusion_collision_settings`)."""
+    `build_exclusion_collision_settings`; with `require_excluded_objects`,
+    pairs whose objects are not in the world are rejected, not skipped)."""
     return build_exclusion_collision_settings(
-      self._solution, excluded_collision_pairs
+      self._solution,
+      excluded_collision_pairs,
+      require_excluded_objects=self._require_excluded_objects,
     )
 
   def build_move_blended_cartesian_task(
@@ -528,7 +556,9 @@ class Robot:
     """Builds an `ai.intrinsic.preplan_motion` task for move_robot tasks.
 
     It plans `move_task`'s motion with the same parameters and moves
-    nothing. move_robot itself plans and executes in one call, so its
+    nothing. Given several move tasks, it plans them in order, each from
+    where the one before ends (preplan_motion's ordered list of calls).
+    move_robot itself plans and executes in one call, so its
     failure cannot tell the two apart. The preplan is a close proxy for
     move_robot's own plan, not an exact one: it plans in a copy of the
     belief world from the arm's belief joint positions, while move_robot
@@ -584,7 +614,8 @@ class Robot:
         )
       calls.append(skills_ns.PreplanMotionSkillCall(**{field: params}))
     action = preplan(skills=calls)
-    return bt.Task(action=action, name=name or f"Plan {tasks[0].name}")
+    first = tasks[0].name if len(tasks) == 1 else f"{len(tasks)} moves"
+    return bt.Task(action=action, name=name or f"Plan {first}")
 
   def build_move_relative_cartesian_task(
     self,
@@ -592,8 +623,14 @@ class Robot:
     motion_type: str = "LINEAR",
     excluded_collision_pairs: Sequence[tuple[str, str]] | None = None,
     name: str | None = None,
+    reference_object: str | None = None,
   ) -> bt.Node:
-    """Builds a relative Cartesian motion task along tool frames using RelativePoseEquality."""
+    """Builds a relative Cartesian motion task using RelativePoseEquality.
+
+    The translation is along the tool frame's axes at the start of the motion,
+    or, with `reference_object`, along that world object's axes (e.g. `root`
+    for straight up whatever the tool's orientation).
+    """
     task_name = (
       name
       or f"Move relative ({translation[0]:.3f}, {translation[1]:.3f}, {translation[2]:.3f}) [{motion_type}]"
@@ -608,6 +645,10 @@ class Robot:
         orientation=quaternion_pb2.Quaternion(x=0.0, y=0.0, z=0.0, w=1.0),
       ),
     )
+    if reference_object is not None:
+      relative_cartesian_pose.reference_frame.CopyFrom(
+        create_transform_node_ref(reference_object)
+      )
     segment_kwargs: dict[str, Any] = {
       "relative_cartesian_pose": relative_cartesian_pose,
       "motion_type": self._motion_type_enum(motion_type),

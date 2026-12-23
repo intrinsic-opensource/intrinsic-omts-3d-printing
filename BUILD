@@ -3,6 +3,7 @@ load("@intrinsic-core//intrinsic/assets/build_defs:solution.bzl", "intrinsic_sol
 load("@intrinsic-core//intrinsic_sdk/intrinsic/assets/build_defs:asset.bzl", "intrinsic_asset_instance")
 load("@printer_profiles//:printers.bzl", "PRINTERS")
 load("//bazel:imported_asset.bzl", "imported_asset_bundle")
+load("//bazel:invalid_flags.bzl", "invalid_flags")
 load("//bazel:solution_manifest.bzl", "solution_manifest_only")
 
 package(default_visibility = ["//visibility:public"])
@@ -48,12 +49,13 @@ config_setting(
 
 # Which arm rebot_solution drives: "sim" (default) is the simulated reBot in
 # Gazebo; "real" is the real B601-RS through the actuator_chain ICON hardware
-# module on the realtime node (research/REAL_ARM_HANDOFF.md step 3). Real mode
+# module on the realtime node (research/REAL_ARM.md#2-deploy-and-run). Real mode
 # deploys in the "real" operation mode, without Gazebo or the simulated gripper
 # service, with ICON at the chain's 200 Hz (configs/rebot/real_icon_config.textproto)
-# and the module configured for one specific arm (configs/rebot/real_arm/). It
-# needs the actuator_chain library checked out at ../actuator_chain
-# (hardware_modules/actuator_chain/README.md).
+# and the module configured for one specific arm (configs/rebot/real_arm/).
+# Building it needs the actuator_chain library checked out at ../actuator_chain
+# and --config=rebot_real, which also sets this flag; without the library an
+# in-repo stub resolves, so it analyses (hardware_modules/actuator_chain/README.md).
 string_flag(
     name = "rebot_hardware",
     build_setting_default = "sim",
@@ -63,11 +65,20 @@ string_flag(
     ],
 )
 
-# Which 3D camera perception_check_solution uses: the Orbbec Gemini 335Le
-# (default, as everywhere else) or the Intel RealSense D415 through the
-# flowstate_realsense adapter. The RealSense's driver runs on the host unless
-# --//:realsense_driver (below). The camera also selects the pose estimator's
-# sensor ids (perception_check_pose_estimator_service).
+# Which 3D camera perception_check_solution and rebot_solution use: the Orbbec
+# Gemini 335Le (default, as everywhere else) or the Intel RealSense D415. The
+# camera also selects the pose estimator's sensor ids.
+#   * perception_check_solution (the real camera): the RealSense comes through
+#     the flowstate_realsense adapter; its driver runs on the host unless
+#     --//:realsense_driver (below).
+#   * rebot_solution, simulated arm (--//:rebot_hardware=sim, the default):
+#     the D415 is on the wrist, tilted toward the gripper
+#     (configs/rebot/wrist_camera_d415.updates.pbtxt), as the instance
+#     wrist_camera in place of orbbec_camera. No driver is deployed for it,
+#     with or without --//:realsense_driver: Gazebo renders the images.
+#   * rebot_solution, real arm (--//:rebot_hardware=real): the real D415 at its
+#     measured mount (configs/rebot/real_arm/realsense_mount.updates.pbtxt),
+#     with its driver as a service; it needs --//:realsense_driver.
 string_flag(
     name = "camera",
     build_setting_default = "orbbec",
@@ -127,13 +138,13 @@ config_setting(
 # realsense_driver) matches nothing and fails analysis with this message.
 _REALSENSE_DRIVER_NEEDS_CAMERA = "--//:realsense_driver needs --//:camera=realsense: the driver serves a RealSense, which the default --//:camera=orbbec does not use. Use both flags, or neither."
 
-# rebot_solution's wrist camera: the real arm's D415 with its driver as a
-# service (research/REAL_ARM_PERCEPTION.md, step 7c), with
+# rebot_solution's wrist camera on the real arm: the real D415 with its driver
+# as a service (research/REAL_ARM.md#2-deploy-and-run), with
 #   --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver \
 #   --repo_env=REALSENSE_DRIVER_BUNDLE=<bundle .tar>
-# Any other use of the camera flags in rebot_solution fails analysis with
-# _REBOT_REALSENSE_NEEDS (the simulated cell has no D415, and the cell has no
-# host driver); without them it keeps the Orbbec.
+# It specializes :camera_realsense, so in rebot_solution's selects it wins over
+# the simulated arm's D415 (the :camera_realsense branches), which needs no
+# driver.
 config_setting(
     name = "rebot_real_realsense",
     flag_values = {
@@ -143,7 +154,44 @@ config_setting(
     },
 )
 
-_REBOT_REALSENSE_NEEDS = "rebot_solution carries the D415 only on the real arm, with its driver: --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver. Without the camera flags it keeps the Orbbec."
+# The two combinations rebot_solution refuses: the real arm with the D415 but
+# no driver (the cell has no host driver), and the Orbbec with the driver. Its
+# assets then include :rebot_camera_flags_invalid, which fails analysis with
+# _REBOT_REALSENSE_NEEDS.
+config_setting(
+    name = "rebot_real_realsense_without_driver",
+    flag_values = {
+        ":rebot_hardware": "real",
+        ":camera": "realsense",
+        ":realsense_driver": "False",
+    },
+)
+
+config_setting(
+    name = "camera_orbbec_with_driver",
+    flag_values = {
+        ":camera": "orbbec",
+        ":realsense_driver": "True",
+    },
+)
+
+_REBOT_REALSENSE_NEEDS = "rebot_solution carries the D415 on the simulated arm (--//:camera=realsense) or on the real arm with its driver (--//:rebot_hardware=real --//:camera=realsense --//:realsense_driver). Without the camera flags it keeps the Orbbec; the Orbbec takes no --//:realsense_driver."
+
+invalid_flags(
+    name = "rebot_camera_flags_invalid",
+    message = _REBOT_REALSENSE_NEEDS,
+    tags = ["manual"],
+)
+
+# The unload layout (--//models/printer:layout=unload) puts the parts of
+# _UNLOAD_PARTS in rebot_solution; they are already part of --//:test_parts.
+config_setting(
+    name = "unload_without_test_parts",
+    flag_values = {
+        "//models/printer:layout": "unload",
+        ":test_parts": "False",
+    },
+)
 
 # Whether rebot_solution also carries the test parts (models/test_cuboids,
 # models/test_cylinders, models/test_benchy, models/test_grid) for the
@@ -222,6 +270,15 @@ string_flag(
     build_setting_default = "",
 )
 
+# The bed height to unload at: PrusaLink's axis_z (the nozzle-to-bed distance,
+# mm; larger is a lower bed). Set, a finished print is ready to unload only
+# with the bed this low, and the ai.omts.lower_printer_bed skill moves it there
+# (a one-move job, never homing). Empty: the bed height is not checked.
+string_flag(
+    name = "printer_unload_bed_z_mm",
+    build_setting_default = "",
+)
+
 string_flag(
     name = "printer_username",
     build_setting_default = "",
@@ -243,6 +300,14 @@ _TEST_PARTS = {
     "test_cylinder_30x60": "//models/test_cylinders",
     "test_grid": "//models/test_grid",
 }
+
+# The known parts of the unload layout (configs/rebot/printer_unload.updates.pbtxt):
+# one on the printer's bed, the others parked.
+_UNLOAD_PARTS = [
+    "test_benchy",
+    "test_cuboid_40x40x40",
+    "test_cuboid_80x20x40",
+]
 
 _OMTS_SKILL_ASSETS = [
     ":hand_e_gripper_cmd_skill_asset",
@@ -359,7 +424,7 @@ alias(
 # and OMTS's pose estimator, tending a Prusa Core One model in front of it. Run
 # it with omts_app and configs/rebot/app_config.yaml
 # (research/REBOT_OMTS_APP.md). The camera, driver and train service instances
-# are omts_solution's.
+# are omts_solution's; --//:camera=realsense puts a D415 on the wrist instead.
 # flowstate_ros_bridge streams /tf and /joint_states to ROS 2 (RViz) over
 # Zenoh. Kept as its own solution so omts_solution and its cells are
 # unaffected.
@@ -389,19 +454,32 @@ intrinsic_solution(
         "//skills/perception:detect_aruco_markers_skill",
         "//skills/perception:register_pose_estimator_skill",
         ":flowstate_ros_bridge_asset",
-    ] + select(
-        {
-            ":rebot_real_realsense": [
-                "//models/realsense_d415:realsense_d415_hardware_device",
-                ":realsense_driver_asset",
-            ],
-            ":camera_orbbec_without_driver": [
-                "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
-                ":orbbec_gemini_driver_asset",
-            ],
-        },
-        no_match_error = _REBOT_REALSENSE_NEEDS,
-    ) + select({
+    ] + select({
+        # The wrist D415 and the depth skills that use it (they read the
+        # camera named in their parameters), and create_object for the unload
+        # flow (tools/printer/unload_printer), which needs this camera; the
+        # default deploy is unchanged.
+        ":camera_realsense": [
+            "@intrinsic-core//intrinsic/world/skills/create_object:create_object_skill",
+            "//models/realsense_d415:realsense_d415_hardware_device",
+            "//skills/perception:locate_door_handle_skill",
+            "//skills/perception:locate_known_part_skill",
+        ],
+        "//conditions:default": [
+            "@intrinsic-core//intrinsic_perception/intrinsic/perception/cameras/hardware_devices:orbbec_gemini_335le_hardware_device",
+            ":orbbec_gemini_driver_asset",
+        ],
+    }) + select({
+        # The real arm's D415 comes with its driver as a service; the
+        # simulated arm's with the printed mount that holds it.
+        ":rebot_real_realsense": [":realsense_driver_asset"],
+        ":camera_realsense": ["//models/realsense_d415_mount"],
+        "//conditions:default": [],
+    }) + select({
+        ":rebot_real_realsense_without_driver": [":rebot_camera_flags_invalid"],
+        ":camera_orbbec_with_driver": [":rebot_camera_flags_invalid"],
+        "//conditions:default": [],
+    }) + select({
         # The real arm's gripper is a part of the arm's ICON module, so the
         # cell takes only its geometry, and there is no simulator.
         ":rebot_hardware_real": [
@@ -436,10 +514,12 @@ intrinsic_solution(
         "//conditions:default": [],
     }) + select({
         ":cube40_without_test_parts": ["//models/test_cuboids:test_cuboid_40x40x40"],
+        ":unload_without_test_parts": [_TEST_PARTS[p] + ":" + p for p in _UNLOAD_PARTS],
         "//conditions:default": [],
     }) + select({
         ":with_printer_service": [
             "//services/prusalink:prusalink_service",
+            "//skills/printer:lower_printer_bed",
             "//skills/printer:read_printer_status",
             "//skills/printer:wait_for_printer_ready",
             "//skills/printer:read_job_model",
@@ -461,19 +541,22 @@ intrinsic_solution(
         ":rebot_ground",
         ":rebot_printed_part",
         ":train_service",
-    ] + select(
-        {
-            ":rebot_real_realsense": [
-                ":rebot_realsense_camera",
-                ":realsense_driver_instance",
-            ],
-            ":camera_orbbec_without_driver": [
-                ":orbbec_camera",
-                ":orbbec_gemini_driver",
-            ],
-        },
-        no_match_error = _REBOT_REALSENSE_NEEDS,
-    ) + select({
+    ] + select({
+        # Two wrist D415s, never both: the real arm's, at its measured mount,
+        # and the simulated arm's (research/HANDOFF.md 5i, open items).
+        ":rebot_real_realsense": [
+            ":rebot_realsense_camera",
+            ":realsense_driver_instance",
+        ],
+        ":camera_realsense": [
+            ":wrist_camera",
+            ":wrist_camera_mount",
+        ],
+        "//conditions:default": [
+            ":orbbec_camera",
+            ":orbbec_gemini_driver",
+        ],
+    }) + select({
         ":rebot_hardware_real": [
             ":rebot_gripper_object",
         ],
@@ -486,6 +569,7 @@ intrinsic_solution(
         "//conditions:default": [],
     }) + select({
         ":cube40_without_test_parts": [":test_cuboid_40x40x40"],
+        ":unload_without_test_parts": [":" + p for p in _UNLOAD_PARTS],
         "//conditions:default": [],
     }) + select({
         # One instance per registered printer, else the default one.
@@ -501,18 +585,16 @@ intrinsic_solution(
         "//configs:rebot/printer.updates.pbtxt",
         "//configs:rebot/printed_part.updates.pbtxt",
         "//configs:rebot/scene.updates.pbtxt",
-    ] + select(
-        {
-            # The D415 at the mount measured on the real arm, and the view
-            # computed for it.
-            ":rebot_real_realsense": [
-                "//configs:rebot/real_arm/realsense_mount.updates.pbtxt",
-                "//configs:rebot/real_arm/view.updates.pbtxt",
-            ],
-            ":camera_orbbec_without_driver": ["//configs:rebot/orbbec_gemini.updates.pbtxt"],
-        },
-        no_match_error = _REBOT_REALSENSE_NEEDS,
-    ) + select({
+    ] + select({
+        # The D415 at the mount measured on the real arm, and the view
+        # computed for it; the simulated arm's D415 at its studied mount.
+        ":rebot_real_realsense": [
+            "//configs:rebot/real_arm/realsense_mount.updates.pbtxt",
+            "//configs:rebot/real_arm/view.updates.pbtxt",
+        ],
+        ":camera_realsense": ["//configs:rebot/wrist_camera_d415.updates.pbtxt"],
+        "//conditions:default": ["//configs:rebot/orbbec_gemini.updates.pbtxt"],
+    }) + select({
         # The real arm's A, in the air in front of the printer (the part is
         # dropped there), and its home off the shoulder's stop.
         ":rebot_hardware_real": [
@@ -529,7 +611,8 @@ intrinsic_solution(
     }) + select({
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
         # The real cell's printer placement in the simulated cell, and the
-        # real arm's home turned left (REAL_ARM_DOOR.md).
+        # real arm's home turned left
+        # (research/REAL_ARM.md#4-door-open-and-close).
         "//models/printer:layout_real_cell": [
             "//configs:rebot/printer_real_cell.updates.pbtxt",
             "//configs:rebot/real_arm/named_configurations.updates.pbtxt",
@@ -546,6 +629,7 @@ intrinsic_solution(
         # Last on purpose: it overrides the printer and part poses of the
         # printer layout files above.
         "//models/printer:layout_cube40": ["//configs:rebot/cube40.updates.pbtxt"],
+        "//models/printer:layout_unload": ["//configs:rebot/printer_unload.updates.pbtxt"],
         "//conditions:default": [],
     }),
 )
@@ -593,14 +677,16 @@ intrinsic_asset_instance(
 )
 
 # omts_solution's pose estimator with a smaller FoundationPose batch, which the
-# 16 GB GPU needs (configs/rebot/nvidia_pose_estimator_config.textproto).
+# 16 GB GPU needs (configs/rebot/nvidia_pose_estimator_config.textproto). The
+# D415's sensor ids differ from the Orbbec's, so it takes the config that
+# perception_check_solution uses for it.
 intrinsic_asset_instance(
     name = "rebot_nvidia_pose_estimator_service",
     asset = "ai.intrinsic.nvidia_pose_estimator_service",
     instance_name = "nvidia_pose_estimator_service",
     # The D415's sensor ids differ from the Orbbec's.
     service_config = select({
-        ":rebot_real_realsense": "//configs:perception_check/nvidia_pose_estimator_config.textproto",
+        ":camera_realsense": "//configs:perception_check/nvidia_pose_estimator_config.textproto",
         "//conditions:default": "//configs:rebot/nvidia_pose_estimator_config.textproto",
     }),
 )
@@ -614,6 +700,22 @@ intrinsic_asset_instance(
     asset = "ai.omts.realsense_d415",
     instance_name = "realsense_camera",
     service_config = "//configs:perception_check/realsense_device_config.textproto",
+)
+
+# The simulated arm's wrist D415 (--//:camera=realsense) and the arm that
+# holds it. The device config is the real camera's (its serial); the
+# simulation ignores it.
+intrinsic_asset_instance(
+    name = "wrist_camera",
+    asset = "ai.omts.realsense_d415",
+    instance_name = "wrist_camera",
+    service_config = "//configs:perception_check/realsense_device_config.textproto",
+)
+
+intrinsic_asset_instance(
+    name = "wrist_camera_mount",
+    asset = "ai.omts.realsense_d415_mount",
+    instance_name = "wrist_camera_mount",
 )
 
 intrinsic_asset_instance(
@@ -703,7 +805,8 @@ intrinsic_asset_instance(
 
 # A camera and nothing else, in real mode: captures images from the real camera
 # --//:camera picks, with no arm and no simulation, to check pose estimation on
-# plain boxes (research/tools/register_box.py, estimate_box.py). The camera is
+# plain boxes, the 40 mm cube and the Benchy (research/tools/register_box.py,
+# estimate_box.py). The camera is
 # under the one instance name "perception_camera" whichever camera it is.
 # --//:realsense_driver also needs --//:camera=realsense (see the flags above).
 intrinsic_solution(

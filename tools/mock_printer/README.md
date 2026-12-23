@@ -47,6 +47,18 @@ the bed still at 60 °C, which cools to 24 °C over `--cool-seconds` (default 7)
 only with the keys, or with
 `curl --digest -u maker:mock-only -X POST localhost:18081/mock/state -d '{"state":"FINISHED","temp_bed":29}'`.
 
+## Like a real Core One
+
+Once a job is FINISHED (or STOPPED) it is no longer listed: `GET /api/v1/job`
+answers 204 and the status has no `job`, as a real Core One does
+(`--keep-finished-job` keeps listing it, as this mock did before). The status
+has the real printer's fields (`target_bed`, `axis_z`, `storage`, ...). When any
+job ends the bed is parked as Buddy firmware v6.8.1 does: 50 mm below the
+job's last Z (ASCII G-code; 0 for bgcode), at least at 167.9 mm (what a real
+print was parked at) and at most at 275. A job with only moves (no heating, no
+extrusion), such as the printer service's `omts_lower_bed.gcode`, takes one
+second, heats nothing, and ends parked below its last Z.
+
 ## What it imitates, and what it does not
 
 Follows Prusa's OpenAPI (`Prusa-Link-Web/spec/openapi.yaml`): Digest login;
@@ -56,10 +68,10 @@ Follows Prusa's OpenAPI (`Prusa-Link-Web/spec/openapi.yaml`): Digest login;
 file exists or a job is running; pause, resume, continue and stop; the file
 download from `file.refs.download`; errors as `{code, title, text}`.
 
-Unverified against a real printer: the download path form, the Digest realm
-(the mock uses `PrusaLink mock`, which is how the service recognizes it), a new
-upload while `FINISHED`, and the short 8.3 `file.name` (the mock reuses the
-long name).
+Unverified against a real printer: the download path form and the short 8.3
+`file.name` (the mock reuses the long name). The realm differs on purpose: the
+mock's `PrusaLink mock` is how the service recognizes it (a real Core One says
+`Printer API`). The print preview's dialogs (ATTENTION) are not imitated.
 
 Options: `--port`, `--host`, `--username`, `--password`, `--print-seconds`,
 `--cool-seconds`, `--gcode FILE` (a file the starting job offers for download).

@@ -41,6 +41,7 @@ py_library(
     srcs = ["execution_utils.py"],
     deps = [
         "//src/core:types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/executive/proto:run_metadata_py_pb2",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:execution",
     ],
 )

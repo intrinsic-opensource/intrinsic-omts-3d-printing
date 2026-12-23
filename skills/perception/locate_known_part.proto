@@ -1,0 +1,165 @@
+// Copyright 2026 Intrinsic Innovation LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+syntax = "proto3";
+
+package omts.perception;
+
+import "intrinsic/assets/proto/field_metadata.proto";
+import "intrinsic/assets/proto/id.proto";
+import "intrinsic/assets/proto/v1/resolved_dependency.proto";
+import "intrinsic/geometry/proto/v1/triangle_mesh.proto";
+import "intrinsic/math/proto/pose.proto";
+import "intrinsic/math/proto/quaternion.proto";
+import "intrinsic/math/proto/vector3.proto";
+import "intrinsic/world/proto/object_world_refs.proto";
+
+// Finds which one of the known parts stands on a plane (the printer's bed) and
+// its pose, from one depth image of a calibrated camera. Read-only: it never
+// moves a robot and never writes the world. The robot must stand still, and
+// the part should be at least 0.5 m from a D415 (nothing closer than 0.39 m is
+// measured at 1280 x 720).
+//
+// 0 (or unset) selects the default of every number below.
+message LocateKnownPartParams {
+  // Required. The camera to capture from (a camera instance, by name).
+  intrinsic_proto.assets.v1.ResolvedDependency camera = 1
+      [(intrinsic_proto.assets.field_metadata).dependency = {
+        requires: "grpc://intrinsic_proto.perception.v1.CameraService",
+        requires: "grpc://intrinsic_proto.perception.v1.CameraConfigService",
+        requires_object: {}
+      }];
+  // Sensor name of the camera's depth image. Default "depth".
+  string depth_sensor = 2;
+  // Required. The parts that may be there, with distinct names.
+  repeated KnownPart candidates = 3;
+  // Required. Where the part stands.
+  SupportPlane plane = 4;
+  // Optional. Where the part should be, to ignore everything further away.
+  PartPrior prior = 5;
+  // The best candidate needs at least this score (0 to 1). Default 0.85.
+  double min_score = 6;
+  // ... and must beat every other candidate by this much. Default 0.1.
+  double min_margin = 7;
+  // ... and at least this share of its visible surface must have been
+  // measured. Default 0.4.
+  double min_coverage = 8;
+  // Image rows from this one down are ignored: what the arm's own gripper
+  // covers. 0 ignores none. On the reBot with the wrist D415 the gripper
+  // covers rows 488 to 719 of the 1280x720 image: use 480.
+  int32 ignore_rows_from = 9;
+}
+
+// A part that may be on the plane. The returned pose is that of the geometry's
+// own origin, so it must be the scene object's (for the test parts, the
+// centre of the bounding box).
+message KnownPart {
+  // Required.
+  string name = 1;
+  // Optional. The part's installed scene-object asset, copied to the result
+  // of the part that was found (for create_object). Not read.
+  intrinsic_proto.assets.Id scene_object = 2;
+  // Required.
+  oneof geometry {
+    // A box of these full extents (m), centred on the origin.
+    intrinsic_proto.Vector3 box_size_m = 3;
+    // A mesh that comes with the skill: "test_benchy".
+    string bundled_mesh = 4;
+    // A closed mesh in metres, at most 4000 triangles.
+    intrinsic_proto.geometry.v1.TriangleMesh mesh = 5;
+  }
+  // The ways it can stand, as plane_R_object at yaw 0 (the yaw is searched).
+  // List only those that look different: two that look the same are ambiguous.
+  // Default: only as modelled, z up.
+  repeated intrinsic_proto.Quaternion rests = 6;
+  // Number of turns about the plane's normal, over 360 deg, that look the
+  // same; the yaw is given within them. Default: a box's own (4 if its
+  // footprint is square, else 2), 1 for a mesh.
+  int32 yaw_symmetry = 7;
+}
+
+message SupportPlane {
+  // The node the next field is relative to, such as the printer. Default: the
+  // root object.
+  intrinsic_proto.world.TransformNodeReference reference = 1;
+  // Required. The centre of the search region, on the plane, z up. It may be
+  // wrong by up to 8 mm and 2 deg: the plane itself is measured.
+  intrinsic_proto.Pose reference_t_plane = 2;
+  // Required. Half the size of the search region along the plane's x and y, m.
+  // Keep the bed's surroundings out of it.
+  double half_extent_x_m = 3;
+  double half_extent_y_m = 4;
+  // Only what is between these heights over the measured plane is looked at.
+  // Defaults 0.004 and 0.12.
+  double min_height_m = 5;
+  double max_height_m = 6;
+  // The part may stand up to this much above the plane the camera sees.
+  // Default 0.004: in the simulation parts rest on the bed's collision shape,
+  // 2 to 3 mm above the visible one.
+  double max_standoff_m = 7;
+}
+
+message PartPrior {
+  // Required. The expected pose; only x, y and (see below) yaw are used.
+  intrinsic_proto.Pose root_t_object = 1;
+  // Required. The found part's origin must be this close, horizontally, m.
+  double radius_m = 2;
+  // The found yaw must be this close, deg. Default: any yaw.
+  double yaw_tolerance_deg = 3;
+}
+
+// One candidate at its best pose.
+message PartFit {
+  string name = 1;
+  intrinsic_proto.Pose root_t_object = 2;
+  // Agreeing pixels over all pixels with evidence: those where the model is
+  // drawn and depth was measured, and those where the part was measured and the
+  // model is not drawn. 1 is perfect.
+  double score = 3;
+  // Share of the model's visible surface that was measured.
+  double coverage = 4;
+  // Share of the part's measured points that lie on the model.
+  double explained_fraction = 5;
+  // Of those points' distances to the model's surface.
+  double residual_rms_mm = 6;
+  // The part's lowest point over the measured plane.
+  double standoff_mm = 7;
+}
+
+message LocateKnownPartResult {
+  // The part that was found.
+  string name = 1;
+  // Its scene_object, as given in the parameters.
+  intrinsic_proto.assets.Id scene_object = 2;
+  // Its pose in the root frame.
+  intrinsic_proto.Pose root_t_object = 3;
+  double score = 4;
+  // score minus the next best candidate's (1 - 0 if there is only one).
+  double margin = 5;
+  // Depth points on the part.
+  int32 num_points = 6;
+  double residual_rms_mm = 7;
+  double explained_fraction = 8;
+  double coverage = 9;
+  // Every candidate, best first; the first is the part that was found.
+  repeated PartFit candidates = 10;
+  // Where the plane was measured: its height over the given plane at the
+  // given origin, and the angle between them. A large value means that the
+  // printer's pose in the world is off by that much.
+  double plane_offset_mm = 11;
+  double plane_tilt_deg = 12;
+  // Noise of the depth image, from the plane's points (one sigma).
+  double depth_noise_mm = 13;
+}
