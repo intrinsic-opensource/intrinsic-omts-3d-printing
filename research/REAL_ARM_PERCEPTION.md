@@ -558,6 +558,208 @@ sim cell keeps).
   confirmed. Until it is, leave the printer
   through `view` before going home.
 
+*The estimate's 5 to 9 mm error, traced to the camera's pose in root
+(2026-12-22 to 23).* The grasp of the estimated cube left 23.2 mm between
+one jaw and the cube and 5.3 on the other: about 9 mm off centre. No
+compensation: the cause was looked for instead. Nothing in the configs has
+changed yet.
+
+* **Ruled out:**
+  * Colour against depth: with the driver's TF bridged into RViz
+    (`realsense_camera/body` is the colour optical frame; the driver's
+    factory extrinsics put the depth frame, the left IR camera, 15.2 mm along
+    the image's x), the depth cloud and the colour image line up on the
+    cube.
+  * The estimator: its cube sits on the depth cloud.
+  * The mount's place: at the calibration view, the D415's front-bottom
+    corners (399.2 / 398.6 mm) and the fingertips (269.4 / 269.1) measured
+    from the table match the model.
+  * The depth's scale: a printed checkerboard (9 x 6 inner corners, 25 mm
+    squares, checked with a caliper) measures 24.97 mm through the depth.
+    The colour corners alone (PnP with the driver's intrinsics, no depth)
+    and the depth agree on where the board is to about 3 mm.
+  * The colour intrinsics: a free focal length in the fit below moves by
+    -0.5 +- 0.4 %.
+* **The symptom:** the depth falls short of the model's table by 5.7 mm at
+  0.49 m and 8.1 mm at 0.61 m (1.2 to 1.3 % of the range), and at the
+  calibration view the cube is estimated 6 mm high (29.0 mm against 23). From
+  that view, the colour corners alone put the board, flat on the mat, 8 mm
+  high and tilted 1.4 deg. An error that grows with range while the depth's
+  scale is right is an angle: about 1 to 2 deg in the camera's pose in root.
+* **The calibration** (`~/omts-tools/captures/grid_calib/`, `RESULTS.md`
+  there): the board flat on the table (z 0.1 mm); 9 views (the calibration
+  view plus 8 at 0.39 to 0.51 m, 16 to 45 deg off vertical, joints 4 to 6
+  varied, at least 10.9 cm from the printer). The fit uses only the colour
+  corners: pixel = K inv(FK(q + dq) tool_t_camera mount) board.
+
+  | Model | RMS | Result |
+  |---|---|---|
+  | As built | 8.33 px | |
+  | Mount + board | 2.83 px | mount turned (-1.29, 0.68, 0.27) deg, moved (-1.9, -13.6, 3.3) mm (camera axes) |
+  | Mount + board + zero offsets of joints 2 to 5 | 2.03 px | j2..j5 (-0.77, -0.94, -0.40, -0.66) deg; mount (-0.55, 0.73, 0.29) deg, (-2.8, -7.8, 0.0) mm |
+  | Mount + board + focal length | 2.83 px | focal -0.5 % +- 0.4 % |
+  | Joints + board tilt and height free | 1.51 px | the board 17.5 mm above the table: not physical |
+
+* **The depth, not used in the fit, agrees with the joint model:** the
+  board's height from depth goes from +1.7..+8.1 mm (as built) to
+  -3.6..+0.5 mm across the views. At the calibration view the model turns
+  the camera 1.8 deg and moves the lens about 7 mm. The old estimate there
+  moves from (-6.3, 395.7, 28.4) to (2.7, 394.4, 22.2) mm: the height within
+  1 mm of 23, and a 9 mm sideways shift, the size of the grasp's offset.
+* **Not pinned yet:**
+  * Joints 2 and 3 trade against each other (correlation 0.95; leaving one
+    view out moves joint2's zero between +0.1 and -1.9 deg).
+  * The mount's -7.8 mm shift trades against its rotation (0.95), and the
+    corner measurements do not support it.
+  * Joints 1 and 6 cannot be seen with one board on the table: joint1 turns
+    like the board's yaw, joint6 like the mount about the flange's axis.
+  * The nine views held about the same shoulder and elbow loads (1.5 to 4
+    and 3.8 to 6.2 N·m), so a zero offset and the gearbox giving under
+    gravity (6c's question) look the same here.
+  * Three views (v1, v3, v6) had 40 to 50 % valid depth on the black ink at
+    a steep angle. That does not affect the colour fit.
+* **Next:** a second series with a wider reach, height and load, to separate
+  joint2 from joint3, and a zero from compliance. Then apply the result (the
+  offsets in `b601_rs.local.cfg`, the mount in `realsense_mount.updates.pbtxt`)
+  and check it with a pick.
+
+*Two more board series, then an inclinometer on the links (2026-12-23,
+later).* Nothing in the configs has changed yet.
+
+* **Series 2 and 3** (`~/omts-tools/captures/grid_calib/`, `RESULTS.md`):
+  * Planned for information. w2's first pose was refused by ICON's planner:
+    the gripper would touch link2 in a tight fold, which my planner did not
+    check. Self-collision is now part of the planner.
+  * For series 3 the printer left the cell. The belief printer was moved to
+    (5, 5) m in the live world only (`init_world` and the configs
+    unchanged).
+  * 26 views in all, fitted on the inner corners only (the sheet flares at
+    the edges).
+  * Fit errors: as built 12.4 px; joint zeros 3.9; + flex on joints 2 and 3,
+    2.8; + link lengths 2.5. Lens distortion, the focal length and flex on
+    joints 4 to 6 leave a 2.5 px floor (about 1 mm at 0.45 m).
+  * Stable across models: joint5's zero, -0.94 to -1.14 deg, and a 0.6 deg
+    turn of the mount. The split between joint2 and joint3 zeros, flex and
+    lengths is not stable. The lengths model puts the lens 7 mm low at the
+    calibration view, which the caliper rules out.
+* **The inclinometer** (single axis; `~/omts-tools/captures/inclinometer/`,
+  `RESULTS.md`):
+  * Zeroed on the table, read lengthwise on link2's largest face, link3's
+    green face and the joint5 motor's top on link4. The model's reading on
+    each face comes from the visual meshes: each is level at rest within
+    0.03 deg.
+  * Calibration view (shoulder +3.5 N·m): joint2 +0.99 deg (actual minus
+    sensed), joint3 -0.20, joint4 -0.08.
+  * 15 cm further forward (shoulder -0.9 N·m): joint2 +0.54, joint3 +0.04,
+    joint4 +0.05.
+  * Joint2's error changes by 0.45 deg between the two poses: +0.63 deg +
+    0.10 deg/N·m x shoulder load. The camera fit gave the same shape, larger:
+    +1.15 + 0.17.
+  * Joints 3 and 4 stay within about 0.3 deg. Which green face was read is
+    still to be confirmed: the small top faces are tapered +-0.25 deg from
+    the large one.
+* **Open:**
+  * Does joint2's error follow the load or the angle? Joint2's angle changed
+    with the load (0.22 to 0.77 rad). Next: joint2 held at 0.767 with only
+    joints 3 and 4 moved.
+  * Joint5 (the gripper pointing down, a link5 face across its axis) and
+    joint6 (the gripper level, the D415's top across), on the inclinometer.
+  * Then the offsets in `b601_rs.local.cfg` (joint2, joint5) and the mount,
+    and a pick to check.
+
+*The error follows the load: the driver's flex correction, not the mount
+(2026-12-23, resumed).* Captures in `~/omts-tools/captures/inclinometer/`
+(`RESULTS.md`, `fold.py`, `incl_solve3.py`), `estimate_front/` and
+`estimate_front2/`.
+
+* **A third inclinometer pose settles joint2: the error follows the load.**
+  * The pose: joint2 held at 0.767 as in the 15 cm pose, joints 3 and 4
+    moved (the forearm folded back, the gripper level). The shoulder load
+    goes from -0.9 to +3.3 N·m.
+  * Readings 45.0, 60.5, 1.3 deg. The faces are the top at rest of each
+    link (the owner).
+  * The forearm's top is two 10 cm2 halves tilted +-0.26 deg lengthwise. A
+    gauge across both reads as level; on one half it moves joint3 by about
+    0.25 deg.
+  * Joint2: +1.02 deg here, against +0.54 at the same angle and the lower
+    load. At the calibration view, a different angle at a similar load, it
+    was +0.99. All three fit +0.64 deg + 0.108 deg/N·m x shoulder load,
+    within 0.03 deg.
+  * Joint3: -0.43 deg + 0.063 deg/N·m x elbow load (within 0.07 deg). The
+    camera fit F gave -0.47 + 0.06, by another method.
+  * Joint4: about -0.1 deg. Its load was 2.1 to 2.2 N·m in all three poses,
+    so its flex is untested. Today's 1.3 deg reading is near level, so it
+    has two solutions; only -0.22 agrees with the other poses.
+* **The joints are reported after the driver's flex correction, and the
+  correction is too large.**
+  * `b601_rs.local.cfg` has joint.1 and joint.2 `compliance_rad_per_nm`
+    0.0033 and 0.0021 (0.189 and 0.120 deg/N·m), fitted on 2026-12-17 to
+    fingertip heights.
+  * The loop reports encoder - compliance x torque, so a residual of
+    +0.108 and +0.063 deg/N·m (actual minus reported) means the correction
+    is too large. The joints flex about 0.08 (joint2) and 0.06 (joint3)
+    deg/N·m.
+  * Likely, the fingertip fit put on joints 2 and 3 the sag of the links,
+    the wrist and the gripper too.
+  * Not yet separated: linear flex or play on joint2. Only one pose had a
+    negative load. A pose at about +0.2 N·m (joint3 1.2, joint4 -0.43)
+    would tell them apart, but was not taken.
+* **The cube from `front` (joint1 0, folded; shoulder 1.2 N·m, elbow 7.3).**
+  * The cube was on the table, measured by the owner 52 cm forward (to the
+    near face, as before) and 4.5 cm right: centre (540, -45, 20) mm.
+  * The estimate, as built, put it at (536.5, -47.0, 20.9): off by
+    (-3.5, -2.0, +0.9) mm, 4.1 mm in all. If the 52 cm was to the centre,
+    x is +16.6 mm instead.
+  * The same estimate placed with the calibrated camera poses:
+
+    | Camera pose | Error (mm) | |error| |
+    |---|---|---|
+    | As built | (-3.5, -2.0, +0.9) | 4.1 |
+    | Inclinometer joint errors only | (-5.5, -2.0, -6.6) | 8.8 |
+    | Board fit F | (-4.1, -11.9, -4.6) | 13.4 |
+    | Board fit G | (-6.7, -11.5, -2.7) | 13.6 |
+    | Board fit B | (-8.3, -13.3, -10.8) | 19.0 |
+
+  * The error depends on the pose: 4 mm here, 5 to 9 mm at the stretched
+    calibration view. A fixed mount or zero error would be the same at
+    every pose.
+  * No board fit carries over: each moves the cube 12 mm sideways. The
+    board fits cannot tell joint1 from the board's turn, so the mount's
+    yaw took up some of it.
+  * An earlier estimate there, before the cube was measured, put the board
+    fits and the inclinometer's joints 3 to 9 mm below the as-built height.
+* **Planning near the printer (the same session):**
+  * The printer was put back and located from the look pose
+    (`open_door_bt --stop_after=locate`): (0.4413, 0.3507), yaw 89.52 deg,
+    15.2 mm closer to the base than `printer.updates.pbtxt`. The live
+    belief only.
+  * The turn to `front` (joint1 0), planned by ICON (ANY), nearly put the
+    gripper into the handle; the owner kept them apart.
+  * The handle is in the planner's world: the door link's boxes, no
+    exclusion rule.
+  * But ICON writes each finger as -width/2 (-0.025 m with the jaws open
+    50 mm), while the gripper model's finger joints run 0 (touching) to
+    +0.05 (apart).
+  * So the belief world has the open fingers crossed, inside +-25 mm of
+    the gripper's centre line. The real ones reach +-60 mm: 35 mm missing
+    on each side whenever the jaws are open.
+  * The D415's collision box is the bare camera (99 x 23 x 20 mm), without
+    the printed clamp and the USB cable.
+  * A planner `minimum_margin` of 5 cm cannot plan home: the margin also
+    applies between the arm's own links, which sit closer than that when
+    folded. "IK could not find a collision free configuration", link5
+    among the pairs. Nothing moved.
+* **Next:**
+  * Fix the finger sign (the gripper model's axes, or where ICON's fingers
+    are written to the world) and add the clamp and the cable to the
+    camera's box.
+  * A margin only between the arm and the printer: a collision rule per
+    pair, if the planner has one, or a larger printer collision model.
+  * Refit `compliance_rad_per_nm` for joints 2 and 3 from the inclinometer,
+    keep joint2's zero separate, redeploy, and check against the measured
+    cube at `front` and at the calibration view.
+  * Joint5 and joint6 on the inclinometer.
+
 ### 7f. The real cycle with perception
 
 `app_config_real.yaml`: `vision.infeed_mode: perception`, the cube's
@@ -590,7 +792,9 @@ failure in 7f is perception's. Run it before 7f, with the cube on its spot.
 
 ## Open
 
-* Hand-eye calibration, if the measured mount is not good enough (7e).
+* Hand-eye calibration: started on a checkerboard (7e, 2026-12-23). The
+  camera's error is in its pose in root (the arm's joints and the mount), not
+  in the depth or the intrinsics; a second series is to separate the joints.
 * 848 x 480 depth through the adapter: untested.
 * Switching between `perception_check_solution` and the reBot cell's D415
   build can deadlock the rollout: the old camera service holds the host ports

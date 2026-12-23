@@ -585,7 +585,10 @@ Split into sub-steps (2026-12-15), each with its own demo:
 
 ### Step 7: The cube found by the wrist D415 (in progress)
 
-Plan and log: `research/REAL_ARM_PERCEPTION.md`.
+Plan and log: `research/REAL_ARM_PERCEPTION.md`. The estimate's 5 to 9 mm
+error is the camera's pose in root, about 1.8 deg (joint zeros or flex in
+joints 2 to 5, and the mount), not the depth or the intrinsics; a
+checkerboard calibration is in progress (7e, 2026-12-23).
 
 ### Step 8: The real arm opens the printer door (planned 2026-12-18)
 
