@@ -165,7 +165,8 @@ alias(
 
 # The base link's collision. detailed: the boxes in 3d_printer.sdf, fitted to
 # the Core One's mesh. safe_box: the enclosure around a safe box drawn in RViz
-# (safe_box.json, ~/omts-tools/rviz_ghost/safe_box_editor.py), as the five
+# (safe_box.json, the source of truth; drawn with a local RViz editor, not in
+# this repository), as the five
 # boxes in safe_box_collision.xml (research/tools:safe_box_collision writes
 # it), front open; the front dial's boxes stay. Applied after :bed.
 string_flag(

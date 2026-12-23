@@ -37,13 +37,13 @@ not run yet). Adopting it is recorded in `HANDOFF.md` section 3.1 (2026-12-15).
 
 The cluster side is ready (2026-12-14):
 
-* **Realtime node.** gonzo-elitebook runs PREEMPT_RT with CPU 1 isolated
+* **Realtime node.** The realtime node runs PREEMPT_RT with CPU 1 isolated
   (`isolcpus=managed_irq,domain,1`, `rcu_nocbs=1`), TuneD's
   `intrinsic-realtime` profile, and the `intrinsic.ai/node-role=rtpc` label.
   ICON and the module take their realtime core from `rcu_nocbs` when their
   configs don't set one. `cyclictest` on CPU 1 at 1 kHz under load: 32 µs worst
   case over 5 minutes.
-* **Two nodes.** legion, the GPU node, joined over the wired link. It is
+* **Two nodes.** The GPU node joined over the wired link. It is
   tainted, so only pods that request a GPU land there. Real mode pins ICON and
   the module to the `rtpc` node.
 * **Not yet:** a USB-CAN adapter (no `can0`), or the library's udev rule that
@@ -94,8 +94,8 @@ arm with the E-stop.
 
 ### Step 0: Access to the library (done 2026-12-14)
 
-`actuator_chain` is cloned at `~/actuator_chain` (`main`, `561eb56`, the same
-as `origin/main` on 2026-12-14), next to `~/strang_prototype_icon` where strang
+`actuator_chain` is cloned in a sibling checkout (`main`, `561eb56`, the same
+as `origin/main` on 2026-12-14), next to a checkout of `strang_prototype_icon` where strang
 expects it. It has `config/b601_rs.cfg`, the grip profiles
 (`config/grip/`) and the external torque residual the real cell's config uses.
 `intrinsic-core` doesn't depend on `icon_shared_memory`, so the library's pin of

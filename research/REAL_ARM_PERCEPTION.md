@@ -9,12 +9,12 @@ step 6). Started 2026-12-16.
 
 * **Camera:** a RealSense D415 on the wrist (mounted), device serial
   `002422064312`, the one PR #16 was developed with (`941323023034` is its USB
-  descriptor's serial, not the device's), on gonzo-elitebook's USB 3
+  descriptor's serial, not the device's), on the realtime node's USB 3
   (5 Gbit/s; not through the USB 2 extender, which failed to enumerate it).
 * **Part:** the 40 mm cube, `ai.intrinsic.test_cuboid_40x40x40`, which PR #16
   validated with this estimator.
 * **Code:** PR #16 (`origin/feat/realsense-adapter`, the reviewed form of the
-  RealSense fork on legion) is merged into `feat/rebot-workstation` now, with
+  RealSense fork on the GPU node) is merged into `feat/rebot-workstation` now, with
   `origin/main` (outfeed line, printer door), rather than waiting for it to
   land.
 * **The real cycle stays pick at B, release at A**, no return and no press
@@ -50,10 +50,10 @@ step 6). Started 2026-12-16.
      unmeasured), if no far pose is reachable or the cube is too small in the
      image from there.
 * **Where the driver runs.** Legion is tainted for GPU pods only, so the
-  driver pod lands on gonzo-elitebook, where the camera is plugged in, and
+  driver pod lands on the realtime node, where the camera is plugged in, and
   reaches the Zenoh router at `localhost:17447` (only exposed there). To be
   confirmed at the first deploy.
-* **The bundle is built on legion** (podman; gonzo-elitebook has none) and
+* **The bundle is built on the GPU node** (podman; the realtime node has none) and
   copied to `~/.cache/omts/realsense_driver/` here. Legion's existing build
   (2026-12-10) has the old asset id and can't be reused.
 * **The camera's pose comes from the wrist mount.** The camera object is
@@ -90,17 +90,17 @@ wrist one.
 
 ### 7b. The camera through the cluster, no arm
 
-* Rebuild the bundle on legion from the merged branch
+* Rebuild the bundle on the GPU node from the merged branch
   (`services/realsense_driver/build_image.sh`, `build_bundle.sh`), copy it
   here.
 * The device config gets this camera's serial.
 * Deploy `perception_check_solution --//:camera=realsense
   --//:realsense_driver` (it replaces the reBot solution while up; arm off).
 
-*Demo:* the driver pod runs on gonzo-elitebook; `capture_camera` gets the four
+*Demo:* the driver pod runs on the realtime node; `capture_camera` gets the four
 images; `register_box` and `estimate_box` give repeatable poses for the cube
 held in front of the camera at 0.5 to 0.6 m (this also exercises the pose
-estimator on legion).
+estimator on the GPU node).
 
 ### 7c. The D415 in the real reBot build, no arm motion — done 2026-12-16
 
@@ -323,13 +323,13 @@ encoders; the chain now reports the real angle.*
   parallel to the shoulder axis moved ~1 mm with the load: some baseplate or
   housing flex too.
 * **Sag series** (caliper, fingertip to the table; arm home between poses;
-  `~/omts-tools/captures/sag_series.jsonl`, poses and torques logged with
-  `~/omts-tools/sag_pose.sh`): 12 poses, 2 jaw tilts, model always high by
+  a local file, not published, poses and torques logged with
+  a local file, not published): 12 poses, 2 jaw tilts, model always high by
   7.5-12.7 mm except at home (205.3 model, 204 measured). A first reading of
   45 mm at FD15 was a misread (58.7 on a repeat at the same command).
 * **The tool length is right:** flange (back of the flange plate, where it
   meets the joint6 motor) to fingertips 166 mm against the model's 166.2
-  (`~/omts-tools/figures/tool_length.png`). Fixed joint offsets do not explain
+  (a local file, not published). Fixed joint offsets do not explain
   the series either (and the levels read 0 at rest).
 * **Fit:** real angle = encoder - c x holding torque, with the gravity model's
   torque (the camera added, faded at rest as the loop does): c2 3.3, c3 2.1
@@ -366,7 +366,7 @@ encoders; the chain now reports the real angle.*
 * **From home the estimator chose the wrong object:** 813 mm out and tilted,
   a dark cube-like print inside the printer at the back of the image; the real
   cube sat at the image's bottom edge beside the finger
-  (`~/omts-tools/captures/cube_430`). A view pose looking down at the cube
+  (a local file, not published). A view pose looking down at the cube
   fixes both: `view_scan --target 0.43,0,0.0225 --straight --distance 0.40
   --elevation 60` gives 0 0.538 0.694 -0.680 0 0 (elbow ~7 N·m, 116 mm
   self-clearance); the printer is out of frame (`cube_430_view`). One estimate
@@ -444,7 +444,7 @@ on the bed.*
   the base link's boxes (all but the front dial's) with the enclosure around
   a box drawn in RViz: below, above, the two sides and behind, front open.
   The box (root, mm): x 383..717, y -130..+131, z 100..381
-  (`models/printer/safe_box.json`; `~/omts-tools/rviz_ghost/run_safe_box.sh`
+  (`models/printer/safe_box.json`; a local file, not published
   edits it, `bazel run //research/tools:safe_box_collision` writes
   `safe_box_collision.xml` from it). It combines with `bed=mockup`.
   * Next: measure the real gripper's width across the jaws against its
@@ -453,7 +453,7 @@ on the bed.*
   with `BeginCycle: rebot: Timeout after 500 ms`, the module log says
   "waiting for ICON"): delete `rs-icon-0`. Restart `rs-flowstate-ros-bridge-0`
   for RViz to show the new model. RViz draws these Z-up `.glb` meshes turned
-  90 deg when published as mesh markers; `~/omts-tools/rviz_ghost/` converts
+  90 deg when published as mesh markers; a local file, not published converts
   them to STL for ghost poses.
 
 *The printer where it stands, an overload trip, and a full cycle on the bed
@@ -474,7 +474,7 @@ sim cell keeps).
   After about 40 s above 11 N·m, 27 s of it at -14.5, joint2 faulted (0x12,
   its overload protection) and ICON disabled motion. The lift's "planning
   failed" came 0.7 s after the trip, so it was not a collision. Figure:
-  `~/omts-tools/figures/grasp_fail_1218.png`.
+  a local file, not published.
 * **Shoulder load against reach** (model, best tilt, cube 40 mm on the bed):
   about 0.33 N·m more per cm, 8 N·m at 500 mm, 10 at 555, 14 at 680. Keep
   grasps within about 500 mm of the base. The back half of the bed is out of
@@ -509,7 +509,7 @@ sim cell keeps).
   (0.5917, 0.2113), yaw 91.0 deg, front face 385 mm
   (`configs/rebot/real_arm/printer.updates.pbtxt`).
 * **A view posed by hand:** with the solution stopped, the arm was posed
-  with the motors off while `~/omts-tools/rviz_ghost/live_view.py` read the
+  with the motors off while a local file, not published read the
   encoders (`chain_cli probe`, about 0.4 s a read, torque off) twice a second
   and drew the arm and the camera's view in RViz. The held pose (yaw +4.5 deg
   off square, roll -2.1) was solved with `kin.py` to the nearest exactly
@@ -546,7 +546,7 @@ sim cell keeps).
   to the pre-grasp (the jaws held at 39.6 mm: the cube was in them), set it
   down, open, retract. All ran with no fault; the arm held the grasp pose
   for about 17 s and the set-down for about 10 s
-  (`~/omts-tools/captures/estimate_square_edge/`).
+  (a local file, not published).
 * **Home from the pre-grasp failed to plan:** `move_to_joint home` failed in
   4 ms of planning (the planner logs no reason), while `move_to_frame view`
   from the same pose seconds later planned and ran, and home from `view`

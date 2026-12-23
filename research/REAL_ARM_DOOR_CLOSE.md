@@ -119,7 +119,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     because the belief door is left at 30 deg. On the real cell the magnet
     would have shut it, but the belief does not know that.
   * So both configs release at 20 deg (the owner's choice): inside C0's
-    range, a 70 deg push. Logs: `~/omts-tools/door_sim/c2_*.log`.
+    range, a 70 deg push. Logs: a local file, not published.
 * **C3, real: approach at 90 deg.** `--stop_after approach` after an opening
   run: the jaws open around the bar at its 90 deg position, back off, home.
   *Demo:* the arm reaches the grasp and leaves the bar untouched (watch the
@@ -135,7 +135,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
   --allow_real --speed_scale 0.5`: exit 0 in 57 s, released at 20 deg, the
   magnet shut the door fully, the handle stayed on, the arm home, ICON still
   enabled. Peak |torque| (ICON status at 20 Hz,
-  `~/omts-tools/door_sim/real_close1_torques.csv`): j1 1.72, j2 10.96, j3
+  a local file, not published): j1 1.72, j2 10.96, j3
   8.95, j4 2.82, j5 1.13, j6 0.42 N·m; the jaw motor's load between -22.8
   (holding the bar, near its stall at about -25) and +30.9. The push barely
   loads joint1 and joint5, the joints the plan worried about; joint2 is as in
@@ -169,7 +169,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     (released at 20 deg); 3 min 36 s in all. The magnet shut the door, the
     handle stayed on, and the dropped cube was clear of the closing door.
     Peak |torque| over the sequence: j1 1.55, j2 12.58, j3 10.23, j4 3.04,
-    j5 1.14, j6 0.45 N·m (`~/omts-tools/door_sim/c6_173141_*`).
+    j5 1.14, j6 0.45 N·m (a local file, not published).
   * **Reruns with the jaw cycle only at the start: both fail.**
     * 17:38: the door opened (belief 90), then the release at 90 deg
       (`open_icon_jaws`) failed NOT_REACHED, "43.1 mm apart, not 50.0": the
@@ -187,7 +187,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
       +24..26 (the morning's cycles reached 39.7-40.4 at 6-12): check the
       jaws (free by hand? a power cycle cleared a dragging jaw motor before)
       before the next run.
-    * Logs: `~/omts-tools/door_sim/c6_173809_*`, `c6_174249_*`.
+    * Logs: a local file, not published, `c6_174249_*`.
   * **2026-12-22: every jaw move through `point_to_point_move`
     (`ai.omts.move_icon_jaws`).**
     * *The setpoint record is a race* (commit effba3f): on the real
@@ -203,7 +203,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
       the tracker must chase faults; 0.03 mm (after an unloaded jaw cycle)
       did not.
     * *Reproduced without C6* (10:33-10:37, arm at rest, the 40 mm cube
-      held between the pads; logs `~/omts-tools/door_sim/oldrepro_*` and
+      held between the pads; logs a local file, not published and
       `newrepro_*`): on the effba3f build, a point_to_point_move close onto
       the cube (setpoint 36.00, sensed 41.36-41.38) then
       `move_gripper_joints` open to 50:
@@ -226,8 +226,8 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
       cube, load 25-28, the grip); opened from the cube to 50: 50.05-50.07,
       -0.05 to -0.07 mm (just past). Where the claw parks after a move
       varies, so any move_gripper_joints after any jaw move risks the fault.
-      Log: `~/omts-tools/door_sim/cubegrip_101420_icon.csv` (50 Hz,
-      `~/omts-tools/door_sim/icon_log.py`: setpoint, sensed position,
+      Log: a local file, not published (50 Hz,
+      a local file, not published: setpoint, sensed position,
       velocity and torque per joint and finger, and `jaw_gap_mm`).
     * *The fix:* `ai.omts.move_icon_jaws` (`skills/gripper/move_icon_jaws.py`,
       `open_icon_jaws` renamed): ICON's point_to_point_move, which starts

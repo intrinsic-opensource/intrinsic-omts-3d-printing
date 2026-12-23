@@ -74,7 +74,7 @@ target 90, no fallbacks, the door's 10 mm close width).
 model's old door.
 
 **Measured (2026-12-18)**, against the drawing
-(`~/omts-tools/figures/door_measure.png`, model values from the Core One
+(a local file, not published, model values from the Core One
 mesh with design G's handle), in mm:
 
 | # | What | Model | Real |
@@ -100,7 +100,7 @@ The real pin is then 1.2 mm in front of the pane's outer face and 2.2 mm in
 from its hinge-side edge. B was measured again with the door open: 283 mm.
 The real door turns about its edge, almost exactly. The Core One door mesh
 draws a hinge block with a pin hole at (0.1784, 0.2087), 3.9 mm in from the
-edge and in the glass's plane (`~/omts-tools/figures/hinge_zoom.png`): B
+edge and in the glass's plane (a local file, not published): B
 281.4 and C 37.0 from it. The tape values were kept (decision, 2026-12-18),
 so the mesh's drawn hinge block turns about a point 5 mm in front of its
 hole; only the visual looks off. With the door at its 90 deg stop, the
@@ -182,9 +182,9 @@ hand afterwards: the tree only opens it.
 
 Deployed with `demo_open_door.sh` (layout real_cell, mockup bed, safe box,
 passive hinge, door closed); the deploy and the simulation reset pass. Logs:
-`~/omts-tools/door_sim/`.
+a local file, not published.
 
-- **No `gz` CLI here.** gonzo-elitebook has none, the Gazebo pod is distroless
+- **No `gz` CLI here.** The realtime node has none, the Gazebo pod is distroless
   (no shell, no gz), and the GPU node was unreachable. `open_door_bt` then
   refuses (exit 4: Gazebo's door angle unreadable), `sync_door` cannot run and
   the script cannot check Gazebo's door. Workaround used: `open_door_bt
@@ -284,7 +284,7 @@ passive hinge, door closed); the deploy and the simulation reset pass. Logs:
   are clear at every angle. This is the real gripper's geometry: the real arm
   would push its gripper's body into the stock handle near the end of a 90 deg
   swing. Figures (the earlier, finger-only read):
-  `~/omts-tools/figures/door_real_cell/` (`door_collision_90`, `singularity`,
+  a local file, not published (`door_collision_90`, `singularity`,
   `singularity_animation.html`). Scripts: scratchpad `swing_body.py`,
   `swing_shift.py`.
 - **Decided (2026-12-21): the gripper square to the door at 90 deg.** The
@@ -314,7 +314,7 @@ passive hinge, door closed); the deploy and the simulation reset pass. Logs:
   waypoints the offline IK misses, fewer with more attempts). Scripts:
   scratchpad `orient_sweep.py`, `origin_sweep.py`, `clamp_sweep.py`,
   `cap_check.py`, `offset_rel.py`, `offset_abs.py`, `end_check.py`; figure
-  `~/omts-tools/figures/door_real_cell/door_body_on_rail.png`.
+  a local file, not published.
 - **Square grasp: explored and discarded (2026-12-21).** The grasp is 17.7
   deg off square (RADIAL from the base axis). Exactly square is reachable
   and twice as far from the singularity at the grasp (sigma 0.059 against
@@ -342,7 +342,7 @@ The real solution (`--//:rebot_hardware=real --//:camera=realsense
 --//:realsense_driver`, mockup bed, safe box, door closed), `open_door_bt
 --config=configs/rebot/app_config_real.yaml --door_is_closed --allow_real`,
 speed scale 0.25. Logs and 20 Hz joint/torque traces (ICON's
-`torque_sensed`): `~/omts-tools/door_sim/real_*`. Before the deploy joint1
+`torque_sensed`): a local file, not published. Before the deploy joint1
 read -1.5455 at rest (rest pose -1.5708, inside the 0.15 envelope). Gazebo
 first, with `end_angle_to_radius_deg` -87: the whole tree passes, Gazebo's
 door at 89.66 deg.
@@ -482,7 +482,7 @@ and the pick are two runs one after the other, not yet one tree.
   cleanly), home at 95 s. The cube dropped onto the table in front of the
   printer. Loads: joint2 peaked at 11.4 N·m at the grasp (10.4-11 for about
   6-8 s), 4-9 while carrying; joint3 up to 9; the rest under 3. Torques in
-  `~/omts-tools/door_sim/real_pick8g_c_torque.csv`.
+  a local file, not published.
 - **Run 4, the pick again: passes.** 79 s, no faults (the cube already
   registered, so the start is shorter); joint2 peaked at 11.35 N·m, over 10
   for about 5 s; the jaws held 39.6 mm and opened cleanly at A.
