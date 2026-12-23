@@ -11,13 +11,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tests for tools/world/joint_fit.py (sync_joints_from_icon's helpers)."""
+"""Tests for skills/world/joint_fit.py (sync_joints_from_icon's helpers)."""
 
 import argparse
 
 from absl.testing import absltest
 
-from tools.world.joint_fit import fit_to_object, parse_part
+from skills.world.joint_fit import fit_to_object, parse_part
 
 
 class ParsePartTest(absltest.TestCase):

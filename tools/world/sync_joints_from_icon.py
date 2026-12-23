@@ -33,7 +33,7 @@ from intrinsic.icon.python import icon_api
 from intrinsic.solutions import deployments
 from intrinsic.util.grpc import connection
 
-from tools.world.joint_fit import fit_to_object, parse_part
+from skills.world.joint_fit import fit_to_object, parse_part
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

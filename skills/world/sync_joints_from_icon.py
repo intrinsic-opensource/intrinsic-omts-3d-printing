@@ -29,6 +29,7 @@ from intrinsic.skills.proto import footprint_pb2
 from intrinsic.skills.python import skill_interface
 from intrinsic.world.proto import object_world_refs_pb2
 
+from skills.world import joint_fit
 from skills.world import sync_joints_from_icon_pb2 as pb
 
 INVALID_INPUT = 2401
@@ -58,19 +59,13 @@ def _check(params: pb.SyncJointsFromIconParams) -> None:
 def fit_to_object(
   sensed: Sequence[float], num_joints: int, part: str, obj: str
 ) -> list[float]:
-  """The sensed values for a world object with `num_joints` joints: a one-joint
-  part on a two-finger object (both fingers at the same value) is repeated;
-  any other mismatch is an error."""
-  values = [float(v) for v in sensed]
-  if len(values) == num_joints:
-    return values
-  if len(values) == 1:
-    return values * num_joints
-  raise skill_interface.SkillError(
-    MISMATCH,
-    f"ICON part '{part}' reports {len(values)} joints, world object '{obj}' "
-    f"has {num_joints}",
-  )
+  """`joint_fit.fit_to_object` (the tool's own), its mismatch a SkillError."""
+  try:
+    return joint_fit.fit_to_object(sensed, num_joints)
+  except ValueError as e:
+    raise skill_interface.SkillError(
+      MISMATCH, f"ICON part '{part}', world object '{obj}': {e}"
+    ) from e
 
 
 class SyncJointsFromIcon(skill_interface.Skill):

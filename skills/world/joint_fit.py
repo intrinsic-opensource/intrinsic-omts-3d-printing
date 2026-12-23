@@ -11,7 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Pure helpers of sync_joints_from_icon: no ICON or solution needed."""
+"""Pure helpers of sync_joints_from_icon, the skill and the tool: no ICON or
+solution needed."""
 
 import argparse
 from collections.abc import Sequence

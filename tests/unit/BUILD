@@ -152,7 +152,7 @@ py_test(
     name = "test_joint_fit",
     srcs = ["test_joint_fit.py"],
     deps = [
-        "//tools/world:joint_fit",
+        "//skills/world:joint_fit",
         "@com_google_absl_py//absl/testing:absltest",
     ],
 )

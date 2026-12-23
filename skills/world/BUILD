@@ -20,9 +20,15 @@ py_proto_library(
 )
 
 py_library(
+    name = "joint_fit",
+    srcs = ["joint_fit.py"],
+)
+
+py_library(
     name = "sync_joints_from_icon",
     srcs = ["sync_joints_from_icon.py"],
     deps = [
+        ":joint_fit",
         ":sync_joints_from_icon_py_pb2",
         "@intrinsic-core//intrinsic_control/intrinsic/icon/equipment:resolved_dependency_utils_py",
         "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
