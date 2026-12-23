@@ -2,9 +2,8 @@
 
 Plan (2026-12-22) for one behavior tree that opens the printer's door, picks
 the part from the bed, lets it go at A, closes the door and goes home. It
-builds on the stored pick in `REAL_ARM_CLUSTER_PICK.md` (step 6, and the
-known-pose sim config), and on the door trees in `REAL_ARM_DOOR.md` and
-`REAL_ARM_DOOR_CLOSE.md`. Today these run as three separate trees from three
+builds on the stored pick in [`REAL_ARM_CLUSTER_PICK.md`](REAL_ARM_CLUSTER_PICK.md) (step 6, and the
+known-pose sim config), and on the door trees in [`REAL_ARM.md` section 4](REAL_ARM.md#4-door-open-and-close). Today these run as three separate trees from three
 host tools: `tools/printer:open_door_bt`, `omts_app` and
 `tools/printer:close_door_bt`. The goal is one tree that `omts_app` builds and
 stores as a process (`--save_process`), which the cluster then runs with no
@@ -78,7 +77,11 @@ differ from the stored pick's setup.
     -- --address=<cluster>
   ```
 
-* **The door closed at the start.** Apply, with `--reset_sim`:
+* **The door closed at the start, before every run.** Apply, with
+  `--reset_sim`, before each run of the stored process, not only after a
+  deploy: after a run Gazebo's door reopens to about 46-49° (section 4) while
+  the belief says shut, and the next run's opening tree locates the printer
+  from the marker on that door. Apply:
   * `printer_real_cell`;
   * `real_arm/named_configurations`;
   * `real_arm/a_frames`;
@@ -128,7 +131,7 @@ nothing plans during a swing.
    *Demo:* SUCCEEDED with no host process attached, and the same checks
    as in step 3. A second run with the part out of reach must end FAILED,
    with the door open and the arm backed out.
-   Then record the results in `REAL_ARM_CLUSTER_PICK.md`, including a
+   Then record the results in [`REAL_ARM_CLUSTER_PICK.md`](REAL_ARM_CLUSTER_PICK.md), including a
    correction: its step 6 note says the stored pick has no `PythonScript`
    node, but it has the gripper's dwells, as `execute_code`, and they ran
    on the cluster.
@@ -174,7 +177,7 @@ reset that sets the door open, the closing tree leaves the door at 20.4°.
 
 The difference is the handle's turning bar (`crank_pivot`). With the passive
 hinge it spins freely in Gazebo, and the belief world does not track it
-(`REAL_ARM_DOOR_CLOSE.md`, "The bar's turn at 90 deg"). After the combined
+([`REAL_ARM.md`, closing](REAL_ARM.md#closing-close_door_bt), "The bar's turn at 90 deg"). After the combined
 runs the bar was turned 153° and 171° from the closed-door reset's angle. A
 reset puts the bar back at the configured angle, so the closing tree alone
 grips a bar where the model says it is. After an opening pull the bar is
@@ -231,5 +234,6 @@ Run on the cluster as the stored `ai.omts.rebot_cycle`: SUCCEEDED in about
 * **A belief door during the swings** without `sync_door`, if anything ever
   needs to plan mid-swing.
 * **The reopening after the closing release** (section 4): Gazebo's door
-  ends near 46° while the belief says shut. It only matters if something
-  reads Gazebo's door, such as a camera check of the door in sim.
+  ends near 46° while the belief says shut. The next run's opening locates
+  the printer from the door's marker, so every run needs the closed door
+  applied with `--reset_sim` first (section 2).

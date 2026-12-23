@@ -1,6 +1,6 @@
 # The real arm's perception pick as one behavior tree on the cluster
 
-Plan (2026-12-21) to replace step 7e's hand-run pick (`REAL_ARM_PERCEPTION.md`)
+Plan (2026-12-21) to replace step 7e's hand-run pick ([`REAL_ARM.md` section 5](REAL_ARM.md#5-perception))
 with a pick that runs on the cluster. In 7e the D415 estimated the 40 mm cube,
 a grasp was planned, and the reBot picked, lifted and set the cube down. Each
 step was a host tool, started by hand, while an agent watched the arm, the
@@ -215,7 +215,7 @@ pose), the grasp check fails and the arm backs out.
   branch moves every jaw, open and close, with `ai.omts.move_icon_jaws`:
   ICON's point-to-point move from ICON's own setpoint, because
   `move_gripper_joints` started from the sensed width and faulted ICON
-  (`REAL_ARM_DOOR_CLOSE.md`, C6). The open checks the sensed width after it;
+  ([`REAL_ARM.md`, closing](REAL_ARM.md#closing-close_door_bt), C6). The open checks the sensed width after it;
   the close (`may_stop_short`) doesn't. It ran on the arm. This step's wait
   in the old open skill went with it.
 * **Hold check:** `ai.omts.check_icon_jaws` is a new skill, installed with

@@ -22,7 +22,11 @@ OMTS strictly separates deployment packaging from application orchestration:
   over gRPC (`deployments.connect(address=...)`), validates a cell YAML
   configuration (`configs/<cell>/app_config.yaml`), instantiates stateless
   hardware adapters, builds a single master `bt.BehaviorTree`, and executes it
-  via `solution.executive.run(tree)`.
+  via `solution.executive.run(tree)`, or with `--save_process` stores it on
+  the cluster as a process asset that runs with no host attached. With
+  `robot.sync_joints` the tree first writes ICON's sensed joints to the belief
+  world; with `cycle.with_door` it opens the printer's door before the cycles
+  and closes it after them (`research/CLUSTER_DOOR_CYCLE.md`).
 
 ```mermaid
 flowchart LR

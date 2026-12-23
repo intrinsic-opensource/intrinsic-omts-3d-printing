@@ -22,6 +22,8 @@ E-stop.
 | 7. The cube found by the D415 | done 2026-12-18 | estimated from `view`, picked from the mockup bed, set down |
 | 8. Door opening | done 2026-12-21 (8d skipped) | the door to its 90° stop at speed 0.25 and 0.5, then the pick |
 | 9. Door closing | done 2026-12-21 (C3, C4 skipped) | pushed back to 20°, shut by the magnet; open, pick, close in sequence, 3 min 36 s |
+| 10. The pick as one tree on the cluster | in simulation 2026-12-22; not yet on the real arm | `omts_app --save_process` stores the known-pose pick; the cluster runs it with no host process ([`REAL_ARM_CLUSTER_PICK.md`](REAL_ARM_CLUSTER_PICK.md)) |
+| 11. Door, pick and close as one tree | in simulation 2026-12-22; not yet on the real arm | `cycle.with_door`: open, pick, release at A, close, home, in one stored process ([`CLUSTER_DOOR_CYCLE.md`](CLUSTER_DOOR_CYCLE.md)) |
 
 ## 2. Deploy and run
 
@@ -361,9 +363,35 @@ firmer, or measure the push against the handle's 10-15 N peel estimate.
 | Close by the same grasp in reverse; release at 20° | owner's call; the magnet works from 20-40°, 0° and 30° fail in sim | 2026-12-21 |
 | Every jaw move through `move_icon_jaws` | belief finger writes are overwritten within 0.2 s | 2026-12-22 |
 
+### The pick and the door cycle on the cluster (steps 10, 11)
+
+Steps 10 and 11 replace the host tools with one tree that `omts_app` builds
+and stores (`--save_process`). What they add, all by config and all verified in
+simulation only:
+
+* `robot.sync_joints`: the tree's first node, `ai.omts.sync_joints_from_icon`,
+  writes ICON's sensed joints to the belief world (a known start after an
+  E-stop or a hand move; the same code as `tools/world:sync_joints_from_icon`).
+* `gripper.hold_min_width_m` / `hold_max_width_m`: after the close,
+  `ai.omts.check_icon_jaws` checks the jaws stopped on the part.
+* `vision.target_limits`: `plan_cuboid_grasp` refuses a part outside the arm's
+  workspace, reach or upright (status 2104); `vision.estimate_timeout_s` turns
+  a hung estimate into the perception retry.
+* `grasp.preplan` plans the whole pick before the arm leaves the view;
+  `grasp.back_out_on_failure` backs out to the view when it fails partway.
+* `cycle.with_door` opens the door before the cycles and closes it after them,
+  with the `door` section's trees; `door.rest_after_open_deg` and
+  `rest_after_close_deg` set where the hinge leaves the belief door. It refuses
+  a cycle stopped at `pick` or `unload` (the part still in the gripper).
+
+Each stored run in simulation needs the closed door applied with `--reset_sim`
+first ([`CLUSTER_DOOR_CYCLE.md`](CLUSTER_DOOR_CYCLE.md#2-the-simulation-setup)).
+
 ## 8. Open items
 
-* Open, pick and close as one tree.
+* Steps 10 and 11 on the real arm. A stored process keeps the part pose read
+  when the tree was built (`known_pose`); on the real arm the pose comes from
+  the D415 at run time.
 * The closing sequence on the arm without jaw cycles since the jaw fix (the
   fix was checked at rest with the cube in the jaws: three cycles, no fault).
 * When the jaws stall short, the jaw skill should back off to the sensed width.

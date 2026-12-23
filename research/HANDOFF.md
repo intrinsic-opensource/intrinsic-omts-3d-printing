@@ -13,7 +13,7 @@ This file records what has been decided and what to do next.
 | Repo | `https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing`, branch `added-rebot-solution` |
 | Research commit | `87a4fb8` "Printer unloading viability research", on top of upstream `main` at `48be90d` (#151). Upstream has since been merged in through #156. |
 | Cluster-native plan | `research/CLUSTER_NATIVE_HANDOFF.md`: where the cell deviates from Intrinsic Core's services-and-skills design, and the steps to close it. C1 (the cell registers its own pose estimator with a skill) is done. |
-| Real arm | [`research/REAL_ARM.md`](REAL_ARM.md): the real reBot B601-RS through the actuator_chain ICON hardware module (`--//:rebot_hardware=real`): status, deploy and run, calibration, the wrist D415 and the real pick, opening and closing the printer door, faults, decisions and a run log (section 5g points there) |
+| Real arm | [`research/REAL_ARM.md`](REAL_ARM.md): the real reBot B601-RS through the actuator_chain ICON hardware module (`--//:rebot_hardware=real`): status, deploy and run, calibration, the wrist D415 and the real pick, opening and closing the printer door, the pick and the door cycle as stored processes on the cluster ([`REAL_ARM_CLUSTER_PICK.md`](REAL_ARM_CLUSTER_PICK.md), [`CLUSTER_DOOR_CYCLE.md`](CLUSTER_DOOR_CYCLE.md)), faults, decisions and a run log (section 5g points there) |
 | Printer design notes | `research/PRINTER_UNLOADING.md` (trimmed 2026-10-22; the full feasibility study, including the SO-101 evaluation, is at commit `d2501bb`) |
 | Arm comparison (decided) | Summarized in section 6.3; the full comparison (`ARM_SELECTION_REQUEST.md`) is in git history at `6f15cc8` |
 | SO-101 URDF | `research/so101_new_calib.urdf`, from the earlier SO-101 evaluation; superseded by the reBot decision |
@@ -2260,7 +2260,12 @@ jaws by width, gripper type `icon_jaws`): the module image builds in OMTS, and O
 model, which was mirrored against the real arm (every joint axis had the
 opposite sign), now follows the real arm's conventions and moves through its
 named poses in simulation. Plan, steps and
-open questions: [`REAL_ARM.md`](REAL_ARM.md).
+open questions: [`REAL_ARM.md`](REAL_ARM.md). Steps 10 and 11 (2026-12-22,
+simulation only): the real arm's pick, and then the door, pick and close, as
+one tree that `omts_app --save_process` stores and the cluster runs, with the
+joint sync, the jaws' hold check, target limits, a preplanned pick with a
+back-out, and `cycle.with_door`
+([`REAL_ARM.md`](REAL_ARM.md#the-pick-and-the-door-cycle-on-the-cluster-steps-10-11)).
 
 ---
 
