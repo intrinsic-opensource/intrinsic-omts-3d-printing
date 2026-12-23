@@ -737,12 +737,20 @@ later).* Nothing in the configs has changed yet.
     gripper into the handle; the owner kept them apart.
   * The handle is in the planner's world: the door link's boxes, no
     exclusion rule.
-  * But ICON writes each finger as -width/2 (-0.025 m with the jaws open
-    50 mm), while the gripper model's finger joints run 0 (touching) to
-    +0.05 (apart).
-  * So the belief world has the open fingers crossed, inside +-25 mm of
-    the gripper's centre line. The real ones reach +-60 mm: 35 mm missing
-    on each side whenever the jaws are open.
+  * The open fingers are where they should be. ICON writes each finger as
+    -width/2 (-0.025 m with the jaws open 50 mm), and the real build's
+    gripper model (`models/rebot_b601_rs_gripper`'s `_real_sdf` genrule)
+    has both finger axes reversed, limits -0.0532 to 0, so -0.025 is open.
+    (First read here, wrongly, from the default SDF, whose joints run 0 to
+    +0.05: the open fingers crossed in the belief world. Corrected the
+    same day.)
+  * So the near-miss is not explained. In the model the camera came within
+    2.7 to 3.4 cm of the handle's lower arm at the end of the turn and the
+    gripper 3.6 cm of the door pane (joint1 alone; the planner's path was
+    not logged). The owner saw the gripper, not the camera, come close.
+    Candidates: the located printer pose, which carries the camera's own
+    error (about 1 cm); the real gripper's shape against its collision
+    model; the planner's path closer than the straight turn.
   * The D415's collision box is the bare camera (99 x 23 x 20 mm), without
     the printed clamp and the USB cable.
   * A planner `minimum_margin` of 5 cm cannot plan home: the margin also
@@ -750,9 +758,7 @@ later).* Nothing in the configs has changed yet.
     folded. "IK could not find a collision free configuration", link5
     among the pairs. Nothing moved.
 * **Next:**
-  * Fix the finger sign (the gripper model's axes, or where ICON's fingers
-    are written to the world) and add the clamp and the cable to the
-    camera's box.
+  * Add the clamp and the cable to the camera's box.
   * A margin only between the arm and the printer: a collision rule per
     pair, if the planner has one, or a larger printer collision model.
   * Refit `compliance_rad_per_nm` for joints 2 and 3 from the inclinometer,

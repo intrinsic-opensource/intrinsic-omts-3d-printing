@@ -331,9 +331,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
         against the setpoint would tell);
       * freeing a stuck part before lifting it;
       * the reach margins: the swing's waypoints against the printer's yaw,
-        the pre-grasp against the cube's place on the bed;
-      * the fingers crossed in the belief world whenever the jaws are open
-        (REAL_ARM_PERCEPTION.md 7e).
+        the pre-grasp against the cube's place on the bed.
 
 ## Risks
 
