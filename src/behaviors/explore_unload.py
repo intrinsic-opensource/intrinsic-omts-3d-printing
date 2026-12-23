@@ -74,9 +74,6 @@ PART_OBJECT = "unload_part"
 # The held part's way out of the printer, written for each pick.
 LIFT_FRAME = "unload_lift"
 RETRACT_FRAME = "unload_retract"
-# Root frame the closing arc points the tool away from when the door is near
-# 90 deg (unload.close_low_*), written at the measured printer.
-CLOSE_LOW_ORIGIN_FRAME = "door_close_low_origin"
 CRANK_JOINT = "crank_pivot"
 
 # Blackboard keys. Every try of a tree writes the same key, so the caller reads
@@ -267,8 +264,7 @@ def view_frames(
   """`view`, at the measured printer, and the outfeed's transit frame.
 
   The transit frame is `view` turned about the robot's base so that the tool
-  faces the outfeed. With `unload.close_low_origin_position`, also the closing
-  arc's low origin (`CLOSE_LOW_ORIGIN_FRAME`), at the measured printer.
+  faces the outfeed.
   """
   unload = unload_config(config)
   view = poses.compose(
@@ -279,11 +275,6 @@ def view_frames(
   if config.outfeed.transit_frame:
     frames[config.outfeed.transit_frame] = poses.compose(
       poses.yaw_pose(0.0, 0.0, 0.0, unload.outfeed_yaw_degrees), view
-    )
-  if unload.close_low_origin_position is not None:
-    frames[CLOSE_LOW_ORIGIN_FRAME] = poses.compose(
-      root_t_printer,
-      (unload.close_low_origin_position, (0.0, 0.0, 0.0, 1.0)),
     )
   return frames
 
@@ -300,8 +291,6 @@ def written_frames(config: AppConfig) -> list[str]:
   for spot in config.outfeed.spots:
     names += [spot.place_frame, spot.preplace_frame, spot.approach_frame]
   names += [LIFT_FRAME, RETRACT_FRAME]
-  if unload_config(config).close_low_origin_position is not None:
-    names.append(CLOSE_LOW_ORIGIN_FRAME)
   return names
 
 

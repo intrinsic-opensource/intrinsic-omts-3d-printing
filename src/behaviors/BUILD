@@ -101,6 +101,7 @@ py_library(
     deps = [
         ":motions",
         "//src/core:config",
+        "//src/core:door",
         "//src/hardware:gripper",
         "//src/hardware:robot",
         "//src/utils:math_utils",

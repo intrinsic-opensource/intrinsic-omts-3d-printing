@@ -359,41 +359,45 @@ def mat_to_rpy(m: Mat) -> Vec:
 
 # Closing arcs step at most this far between waypoints (open_door's guide).
 CLOSE_MAX_STEP_DEG = 2.5
+# A layout lets go this close to the configured release angle, or it is only
+# tried after those that do.
+RELEASE_MATCH_DEG = 0.25
 
 
-def closing_angles(start_deg: float, release_deg: float, n: int) -> list[float]:
-  """The door angles of a closing arc's n waypoints (the last is the release)."""
-  total = start_deg - release_deg
-  return [start_deg - total * (i + 1) / n for i in range(n)]
+def reverse_release(
+  start_deg: float, release_deg: float, n: int
+) -> tuple[int, float]:
+  """Where a closing that reverses the opening's arc lets go.
 
-
-def closing_layouts(
-  start_deg: float,
-  release_deg: float,
-  avoid_deg: float | None = None,
-  clear_deg: float = 1.0,
-  count: int = 3,
-) -> list[int]:
-  """Waypoint counts for a closing arc, in the order to try them.
-
-  Every layout steps at most CLOSE_MAX_STEP_DEG. Without an angle to avoid, or
-  when the arc does not pass it, the fewest waypoints come first. Otherwise
-  the layouts whose waypoints all stay `clear_deg` from `avoid_deg` come first
-  (fewest waypoints first), then the clearest of the rest; `count` in all.
+  The arc is the opening's, from the closed door to `start_deg` in `n`
+  waypoints: waypoint i is at start_deg * (i + 1) / n. The closing passes them
+  backwards and lets go at the waypoint nearest `release_deg`, never the one at
+  `start_deg` (the grasp) and never the closed door. Returns its index and
+  angle.
   """
-  total = start_deg - release_deg
-  fewest = max(1, math.ceil(total / CLOSE_MAX_STEP_DEG - 1e-9))
+  if n < 2 or not start_deg > 0.0:  # False for NaN
+    raise ValueError(f"need n >= 2 and start_deg > 0, got {n}, {start_deg}")
+  step = start_deg / n
+  k = min(max(round(release_deg / step), 1), n - 1)
+  return k - 1, k * step
+
+
+def reverse_layouts(
+  start_deg: float, release_deg: float, count: int = 3
+) -> list[int]:
+  """Waypoint counts for a closing along the opening's arc, in the order to
+  try them.
+
+  Every layout steps at most CLOSE_MAX_STEP_DEG. The layouts that let go
+  within RELEASE_MATCH_DEG of `release_deg` come first, fewest waypoints first;
+  then the closest of the rest; `count` in all.
+  """
+  fewest = max(2, math.ceil(start_deg / CLOSE_MAX_STEP_DEG - 1e-9))
   candidates = range(fewest, 3 * fewest + 1)
-  if avoid_deg is None or not release_deg < avoid_deg < start_deg:
-    return list(candidates[:count])
 
-  def clearance(n: int) -> float:
-    return min(
-      abs(a - avoid_deg) for a in closing_angles(start_deg, release_deg, n)
-    )
+  def miss(n: int) -> float:
+    return abs(reverse_release(start_deg, release_deg, n)[1] - release_deg)
 
-  clear = [n for n in candidates if clearance(n) >= clear_deg]
-  rest = sorted(
-    (n for n in candidates if n not in clear), key=lambda n: -clearance(n)
-  )
-  return (clear + rest)[:count]
+  near = [n for n in candidates if miss(n) <= RELEASE_MATCH_DEG]
+  rest = sorted((n for n in candidates if n not in near), key=miss)
+  return (near + rest)[:count]

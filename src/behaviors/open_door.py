@@ -196,6 +196,7 @@ from src.behaviors.motions import (
   create_move_to_frame_task,
   create_relative_retract_task,
 )
+from src.core import door
 from src.core.config import DoorConfig, DoorMarkerConfig
 from src.hardware.gripper import GripperInterface
 from src.hardware.robot import Robot
@@ -478,15 +479,42 @@ def build_generate_arc_frames_task(
   door's current angle, under `CLOSE_FRAME_PREFIX`.
   """
   if closing_deg is None:
-    total, count = -door_cfg.target_deg, door_cfg.num_waypoints
-    prefix = door_cfg.frame_prefix
-  else:
-    total, count = closing_deg, closing_waypoints(closing_deg)
-    prefix = CLOSE_FRAME_PREFIX
+    return _arc_frames_task(
+      solution,
+      door_cfg,
+      -door_cfg.target_deg,
+      door_cfg.num_waypoints,
+      door_cfg.frame_prefix,
+    )
+  return _arc_frames_task(
+    solution,
+    door_cfg,
+    closing_deg,
+    closing_waypoints(closing_deg),
+    CLOSE_FRAME_PREFIX,
+  )
+
+
+def _arc_frames_task(
+  solution: Any,
+  door_cfg: DoorConfig,
+  total_deg: float,
+  count: int,
+  prefix: str,
+  *,
+  cap_turn: bool = True,
+  name: str | None = None,
+) -> bt.Node:
+  """generate_arc_frames from the belief door's current angle, turning by
+  `total_deg` (negative opens) in `count` waypoints under `prefix`.
+
+  `cap_turn`: end the grip's turn on the bar at
+  `door.end_angle_to_radius_deg`, as the opening does.
+  """
   arc_skill = solution.skills.ai.omts.generate_arc_frames
   orientation_cls = arc_skill.omts.motion.ToolOrientation
   orientation_args: dict[str, Any] = {}
-  if door_cfg.end_angle_to_radius_deg is not None:
+  if cap_turn and door_cfg.end_angle_to_radius_deg is not None:
     orientation_args["end_angle_to_radius_deg"] = (
       door_cfg.end_angle_to_radius_deg
     )
@@ -503,7 +531,7 @@ def build_generate_arc_frames_task(
     radial_origin_frame=create_transform_node_ref(
       door_cfg.radial_origin_object_name, door_cfg.radial_origin_frame_name
     ),
-    total_angle_deg=total,
+    total_angle_deg=total_deg,
     num_waypoints=count,
     orientation=orientation,
     grip_depth_m=door_cfg.grip_depth_m,
@@ -512,8 +540,10 @@ def build_generate_arc_frames_task(
   )
   return bt.Task(
     action=action,
-    name=(
-      f"Door: generate the arc frames ({abs(total):g} deg, {count} waypoints)"
+    name=name
+    or (
+      f"Door: generate the arc frames ({abs(total_deg):g} deg, {count}"
+      " waypoints)"
     ),
   )
 
@@ -894,14 +924,21 @@ def close_swing_frames(door_cfg: DoorConfig) -> list[str]:
   `check_close_release` keeps the release angle on a waypoint, below the
   target; the rounding only absorbs its tolerance.
   """
-  prefix = door_cfg.frame_prefix
   n = door_cfg.num_waypoints
   # Waypoint i is at target * (i + 1) / n; the release is at index r.
   r = round(door_cfg.close_release_deg * n / door_cfg.target_deg) - 1
+  return reversed_arc_frames(door_cfg.frame_prefix, n, r)
+
+
+def reversed_arc_frames(prefix: str, n: int, release_index: int) -> list[str]:
+  """An arc of `n` waypoints passed backwards: from the waypoint before the
+  last (the grasp, at the arc's end) down to waypoint `release_index`, or to
+  <prefix>_grasp (the arc's start) when it is below 0."""
   frames = [
-    waypoint_frame_name(prefix, i) for i in range(n - 2, max(r, 0) - 1, -1)
+    waypoint_frame_name(prefix, i)
+    for i in range(n - 2, max(release_index, 0) - 1, -1)
   ]
-  if r < 0:
+  if release_index < 0:
     frames.append(grasp_frame_name(prefix))
   return frames
 
@@ -1072,8 +1109,14 @@ def build_close_door_tree(
 
 
 def closing_prefix(waypoints: int) -> str:
-  """The frame prefix of a closing arc of `waypoints` waypoints."""
+  """The frame prefix of the guide's arc of `waypoints` waypoints: the
+  opening's arc, from the closed door to the measured angle."""
   return f"{CLOSE_FRAME_PREFIX}_n{waypoints}"
+
+
+def held_prefix(waypoints: int) -> str:
+  """The frame prefix of the held corrective step's arc."""
+  return f"{CLOSE_FRAME_PREFIX}_held_n{waypoints}"
 
 
 def _check_closing(start_deg: float, release_deg: float) -> None:
@@ -1084,37 +1127,14 @@ def _check_closing(start_deg: float, release_deg: float) -> None:
     )
 
 
-def _closing_arc_task(
-  solution: Any, door_cfg: DoorConfig, closing_deg: float, waypoints: int
-) -> bt.Node:
-  """build_generate_arc_frames_task for one closing layout."""
-  arc_skill = solution.skills.ai.omts.generate_arc_frames
-  orientation_cls = arc_skill.omts.motion.ToolOrientation
-  printer = door_cfg.printer_object_name
-  action = arc_skill(
-    pivot_frame=create_transform_node_ref(printer, door_cfg.hinge_frame_name),
-    grip_frame=create_transform_node_ref(printer, door_cfg.grip_frame_name),
-    radial_origin_frame=create_transform_node_ref(
-      door_cfg.radial_origin_object_name, door_cfg.radial_origin_frame_name
-    ),
-    total_angle_deg=closing_deg,
-    num_waypoints=waypoints,
-    orientation=orientation_cls(
-      mode=getattr(orientation_cls.Mode, door_cfg.orientation_mode),
-      azimuth_deg=door_cfg.azimuth_deg,
-      pitch_deg=door_cfg.pitch_deg,
-    ),
-    grip_depth_m=door_cfg.grip_depth_m,
-    approach_offset_m=door_cfg.approach_offset_m,
-    frame_prefix=closing_prefix(waypoints),
-  )
-  return bt.Task(
-    action=action,
-    name=(
-      f"Door: generate the closing arc ({closing_deg:g} deg,"
-      f" {waypoints} waypoints)"
-    ),
-  )
+def reverse_swing_frames(
+  start_deg: float, release_deg: float, waypoints: int
+) -> list[str]:
+  """The guide's swing: the opening arc's waypoints in reverse, from the one
+  before the grasp (the last, at `start_deg`) down to the release waypoint
+  (`door.reverse_release`)."""
+  release, _ = door.reverse_release(start_deg, release_deg, waypoints)
+  return reversed_arc_frames(closing_prefix(waypoints), waypoints, release)
 
 
 def _closing_swing(
@@ -1122,14 +1142,13 @@ def _closing_swing(
   door_cfg: DoorConfig,
   contact: Sequence[tuple[str, str]],
   label: str,
-  waypoints: int,
+  frames: Sequence[str],
 ) -> bt.Node:
-  prefix = closing_prefix(waypoints)
   return robot.build_move_blended_cartesian_task(
-    [(ROOT_OBJECT, waypoint_frame_name(prefix, i)) for i in range(waypoints)],
+    [(ROOT_OBJECT, frame) for frame in frames],
     motion_type="JOINT",
     excluded_collision_pairs=contact,
-    name=f"Door: guide from {label} ({waypoints} waypoints, JOINT)",
+    name=f"Door: guide from {label} ({len(frames)} waypoints, JOINT)",
     joint_tightness_rad=door_cfg.joint_tightness_rad,
   )
 
@@ -1138,24 +1157,30 @@ def _guide_moves(
   robot: Robot,
   door_cfg: DoorConfig,
   contact: Sequence[tuple[str, str]],
-  label: str,
+  start_deg: float,
+  release_deg: float,
   waypoints: int,
-) -> tuple[bt.Node, bt.Node]:
-  """The guide's two motions, as it runs them and as they are planned.
+) -> tuple[bt.Node, bt.Node, str]:
+  """The guide's two motions, as it runs them and as they are planned, and
+  their label.
 
-  The grasp (LINEAR, from the pre-grasp) and the arc (blended JOINT, from the
-  grasp). One builder for both trees: the plan is of exactly the calls that
+  The grasp (LINEAR, from the arc's retreat to its last waypoint, the bar at
+  `start_deg`) and the swing (blended JOINT, the opening's waypoints in
+  reverse). One builder for both trees: the plan is of exactly the calls that
   run.
   """
+  _, let_go = door.reverse_release(start_deg, release_deg, waypoints)
+  label = f"{start_deg:.1f} to {let_go:.1f} deg"
   grasp = create_move_to_frame_task(
     robot,
-    grasp_frame_name(closing_prefix(waypoints)),
+    waypoint_frame_name(closing_prefix(waypoints), waypoints - 1),
     ROOT_OBJECT,
     motion_type="LINEAR",
     excluded_collision_pairs=contact,
     task_name="Door: move to the handle (LINEAR)",
   )
-  return grasp, _closing_swing(robot, door_cfg, contact, label, waypoints)
+  frames = reverse_swing_frames(start_deg, release_deg, waypoints)
+  return grasp, _closing_swing(robot, door_cfg, contact, label, frames), label
 
 
 def build_approach_handle_tree(
@@ -1168,26 +1193,79 @@ def build_approach_handle_tree(
   release_deg: float,
   layouts: Sequence[int],
 ) -> bt.Node:
-  """Opens the gripper, writes the closing arcs, goes to the pre-grasp.
+  """Opens the gripper, writes the guide's arcs, goes to the pre-grasp.
 
-  Touches nothing: the pre-grasp is `approach_offset_m` off the bar and the
-  move to it has no collision exclusion. The belief door must stand at
-  `start_deg`, the measured angle: the arcs are generated from the handle's
-  belief pose. One arc per layout (its number of waypoints), each under its
-  own prefix; they share the pre-grasp and the grasp.
+  Each arc is the opening's own (same origin, same capped grip turn), from
+  the closed door to `start_deg`, the measured angle, in one layout's number
+  of waypoints, under its own prefix: the frames are generated with the belief
+  door closed, which is then put back at `start_deg` (also when generating
+  fails). The guide passes the arc backwards, so it plans where the opening
+  did. The pre-grasp is the arc's retreat, where the opening's back-off ended:
+  `approach_offset_m` off the bar; the move to it has no collision exclusion,
+  so it touches nothing.
   """
   _check_closing(start_deg, release_deg)
   if not layouts:
     raise ValueError("at least one closing layout is needed")
-  closing = start_deg - release_deg
+  arcs = bt.Fallback(
+    name="Door: the opening's arcs, the arm still",
+    children=[
+      bt.Sequence(
+        name="Door: write the arcs from the closed door",
+        children=[
+          build_set_belief_door_task(
+            solution,
+            door_cfg,
+            0.0,
+            name="Door: belief door closed, for the frames",
+          ),
+          *(
+            _arc_frames_task(
+              solution,
+              door_cfg,
+              -start_deg,
+              n,
+              closing_prefix(n),
+              name=(
+                f"Door: generate the opening's arc ({start_deg:.1f} deg,"
+                f" {n} waypoints)"
+              ),
+            )
+            for n in layouts
+          ),
+          build_set_belief_door_task(
+            solution,
+            door_cfg,
+            start_deg,
+            name=f"Door: belief door back at {start_deg:.1f} deg",
+          ),
+        ],
+      ),
+      bt.Sequence(
+        name="Door: no arcs; belief door put back",
+        children=[
+          build_set_belief_door_task(
+            solution,
+            door_cfg,
+            start_deg,
+            name=f"Door: belief door back at {start_deg:.1f} deg (failed)",
+          ),
+          bt.Fail(
+            failure_message="The closing arcs could not be generated",
+            name="Door: no closing arcs",
+          ),
+        ],
+      ),
+    ],
+  )
   return bt.Sequence(
     name=f"Approach the handle at {start_deg:.1f} deg",
     children=[
       gripper.build_open_task(name="Door: open the gripper"),
-      *(_closing_arc_task(solution, door_cfg, closing, n) for n in layouts),
+      arcs,
       create_move_to_frame_task(
         robot,
-        pregrasp_frame_name(closing_prefix(layouts[0])),
+        retreat_frame_name(closing_prefix(layouts[0])),
         ROOT_OBJECT,
         motion_type="ANY",
         task_name="Door: move to the handle's pre-grasp (ANY)",
@@ -1205,20 +1283,21 @@ def build_plan_guide_tree(
   waypoints: int,
   tool_object_name: str = "gripper",
 ) -> bt.Node:
-  """Plans (moves nothing) the guide's grasp and arc of one layout.
+  """Plans (moves nothing) the guide's grasp and swing of one layout.
 
   Exactly the two move_robot calls `build_guide_door_tree` runs, with the
-  same parameters, planned in order: the arc from where the grasp ends. The
-  plan sees the gripper as it is at the pre-grasp (open); the arc runs with
+  same parameters, planned in order: the swing from where the grasp ends. The
+  plan sees the gripper as it is at the pre-grasp (open); the swing runs with
   it closed on the bar.
   """
   _check_closing(start_deg, release_deg)
   contact = _contact_pairs(door_cfg, tool_object_name)
-  label = f"{start_deg:.1f} to {release_deg:.1f} deg"
-  grasp, arc = _guide_moves(robot, door_cfg, contact, label, waypoints)
+  grasp, swing, label = _guide_moves(
+    robot, door_cfg, contact, start_deg, release_deg, waypoints
+  )
   return robot.build_preplan_task(
-    [grasp, arc],
-    name=f"Door: plan the grasp and the arc from {label} ({waypoints} wp)",
+    [grasp, swing],
+    name=f"Door: plan the grasp and the swing from {label} ({waypoints} wp)",
   )
 
 
@@ -1234,17 +1313,18 @@ def build_guide_door_tree(
   tool_object_name: str = "gripper",
   held: bool = False,
 ) -> bt.Node:
-  """Takes the handle and guides the door to `release_deg`, still held.
+  """Takes the handle and guides the door to its release, still held.
 
   Not held: the arm is at the pre-grasp of `build_approach_handle_tree`, and
   `build_plan_guide_tree` planned this layout's two motions there; nothing was
-  touched before. This tree grasps (LINEAR), closes and swings in one JOINT
-  motion, with no shorter alternative: a door left half way is worse than one
-  left open. It ends, also when it fails after the grasp, with the gripper closed
-  on the bar: `build_release_door_tree` must follow.
+  touched before. This tree grasps (LINEAR), closes and swings back along the
+  opening's arc in one JOINT motion to the waypoint nearest `release_deg`
+  (`door.reverse_release`), with no shorter alternative: a door left half way
+  is worse than one left open. It ends, also when it fails after the grasp,
+  with the gripper closed on the bar: `build_release_door_tree` must follow.
 
   Held (the one corrective step): the bar is in the gripper at `start_deg`;
-  the arc is generated from there and continued.
+  an arc is generated from there to `release_deg` and followed.
 
   Args:
       solution: Connected SBL solution (its skills and resources).
@@ -1253,7 +1333,7 @@ def build_guide_door_tree(
       gripper: Gripper adapter.
       door_cfg: The door section of the cell configuration.
       start_deg: The measured door angle.
-      release_deg: The door angle to stop at, above 0.
+      release_deg: The door angle to let go at, above 0.
       waypoints: The layout that was planned (not held); held: None, the
         fewest waypoints of at most CLOSE_MAX_STEP_DEG.
       tool_object_name: World object of the gripper.
@@ -1264,29 +1344,60 @@ def build_guide_door_tree(
         is given when not held.
   """
   _check_closing(start_deg, release_deg)
-  closing = start_deg - release_deg
   contact = _contact_pairs(door_cfg, tool_object_name)
-  label = f"{start_deg:.1f} to {release_deg:.1f} deg"
   if held:
+    closing = start_deg - release_deg
     n = waypoints or closing_waypoints(closing)
+    label = f"{start_deg:.1f} to {release_deg:.1f} deg"
+    prefix = held_prefix(n)
     return bt.Sequence(
       name=f"Guide the held door from {label}",
       children=[
-        _closing_arc_task(solution, door_cfg, closing, n),
-        _closing_swing(robot, door_cfg, contact, label, n),
+        _arc_frames_task(
+          solution,
+          door_cfg,
+          closing,
+          n,
+          prefix,
+          cap_turn=False,
+          name=(
+            f"Door: generate the closing arc ({closing:g} deg, {n} waypoints)"
+          ),
+        ),
+        _closing_swing(
+          robot,
+          door_cfg,
+          contact,
+          label,
+          [waypoint_frame_name(prefix, i) for i in range(n)],
+        ),
       ],
     )
   if waypoints is None:
     raise ValueError("a planned layout (waypoints) is needed to grasp")
-  grasp, arc = _guide_moves(robot, door_cfg, contact, label, waypoints)
+  grasp, swing, label = _guide_moves(
+    robot, door_cfg, contact, start_deg, release_deg, waypoints
+  )
   return bt.Sequence(
     name=f"Guide the door from {label}",
     children=[
       grasp,
       gripper.build_close_task(name="Door: close on the handle"),
-      arc,
+      swing,
     ],
   )
+
+
+def _park_tasks(robot: Robot, park_joints: Sequence[float]) -> list[bt.Node]:
+  """The park: the straight joint move, else one the planner routes around
+  the open door (both fully collision checked)."""
+  target = joint_space_pb2.JointVec(joints=list(park_joints))
+  return [
+    robot.build_move_joint_task(target, name="Park the arm"),
+    robot.build_move_joint_task(
+      target, name="Park the arm (planned around)", motion_type="ANY"
+    ),
+  ]
 
 
 def build_leave_handle_tree(
@@ -1329,10 +1440,7 @@ def build_leave_handle_tree(
       bt.Fallback(
         name="Park, else stay at the handle look",
         children=[
-          robot.build_move_joint_task(
-            joint_space_pb2.JointVec(joints=list(park_joints)),
-            name="Park the arm",
-          ),
+          *_park_tasks(robot, park_joints),
           bt.Sequence(name="No park planned: stay at the look", children=[]),
         ],
       ),
@@ -1416,10 +1524,7 @@ def build_release_door_tree(
     bt.Fallback(
       name="Park, else stay backed off",
       children=[
-        robot.build_move_joint_task(
-          joint_space_pb2.JointVec(joints=list(park_joints)),
-          name="Park the arm",
-        ),
+        *_park_tasks(robot, park_joints),
         bt.Sequence(name="No park planned: stay backed off", children=[]),
       ],
     )

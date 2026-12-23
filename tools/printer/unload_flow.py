@@ -1013,23 +1013,16 @@ class Flow:
   def _guide(self, phase: Phase, start_deg: float) -> None:
     """Plans a closing arc at the pre-grasp, then grasps, guides, corrects."""
     release = self._cfg.close_release_deg
-    avoid = self._cfg.closing_avoid_deg(start_deg)
-    if self._cfg.closing_uses_low_origin(start_deg):
-      self._say(
-        f"guide_door: door below {self._cfg.close_low_below_deg:g} deg: the"
-        " tool points away from the low origin, not the robot's base"
-      )
-    layouts = door.closing_layouts(
-      start_deg, release, avoid, self._cfg.close_avoid_clear_deg
+    layouts = door.reverse_layouts(start_deg, release)
+    lets_go = ", ".join(
+      f"{n} (lets go at {door.reverse_release(start_deg, release, n)[1]:.2f}"
+      " deg)"
+      for n in layouts
     )
-    if avoid is not None:
-      clear = ", ".join(
-        f"{n} ({_clearance(start_deg, release, n, avoid)} deg clear)"
-        for n in layouts
-      )
-      self._say(
-        f"guide_door: arc layouts, waypoints (clear of {avoid:g} deg): {clear}"
-      )
+    self._say(
+      f"guide_door: back along the opening's arc, layouts in waypoints:"
+      f" {lets_go}"
+    )
     self._operation(
       phase, lambda: self._cell.approach_handle(start_deg, layouts)
     )
@@ -1071,7 +1064,10 @@ class Flow:
     )
     reading = self._steady_door(phase)
     if not reading.measured:
-      reading = self._assume_door(release, "where the closing arc ends")
+      reading = self._assume_door(
+        door.reverse_release(start_deg, release, chosen)[1],
+        "where the closing arc lets go",
+      )
     if reading.door_deg > RELEASE_MAX_DEG:
       self._say(
         f"guide_door: at {reading.door_deg:.1f} deg, above"
@@ -1384,11 +1380,6 @@ def _near(joints: tuple[float, ...], target: tuple[float, ...]) -> bool:
   return len(joints) == len(target) and all(
     abs(a - b) <= ARM_START_TOL_RAD for a, b in zip(joints, target, strict=True)
   )
-
-
-def _clearance(start: float, release: float, n: int, avoid: float) -> str:
-  gap = min(abs(a - avoid) for a in door.closing_angles(start, release, n))
-  return f"{gap:.2f}"
 
 
 def _first_line(error: BaseException) -> str:

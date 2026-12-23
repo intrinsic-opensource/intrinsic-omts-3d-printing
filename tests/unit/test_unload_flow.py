@@ -234,8 +234,10 @@ class FlowTest(parameterized.TestCase):
       "where the part was left",
     ):
       self.assertIn(skipped, text)
-    # The camera's handle angle, the release angle, then shut by the hinge.
-    at = cell.door_writes.index(6.0)
+    # The camera's handle angle, the waypoint the guide lets go at (the one
+    # nearest 6 deg on the opening's arc), then shut by the hinge.
+    n = door.reverse_layouts(89.0, 6.0)[0]
+    at = cell.door_writes.index(door.reverse_release(89.0, 6.0, n)[1])
     self.assertIn(89.0, cell.door_writes[:at])
     self.assertEqual(cell.door_writes[-1], 0.0)
     self.assertIn("closed, door at 0.0 deg (assumed", text)
@@ -537,13 +539,13 @@ class FlowTest(parameterized.TestCase):
 
   def test_closing_tries_layouts_until_one_plans(self):
     cell = FakeCell()
-    cfg = unload_config(close_avoid_deg=85.2)
-    first, second, *_ = door.closing_layouts(89.0, 6.0, 85.2, 1.0)
+    cfg = unload_config()
+    first, second, *_ = door.reverse_layouts(89.0, 6.0)
     cell.unplannable = {first}
     lines: list[str] = []
     code = flow.run(cell, cfg, flow.Options(), say=lines.append)
     self.assertEqual(code, flow.EXIT_DONE, lines)
-    self.assertEqual(cell.layouts, [door.closing_layouts(89.0, 6.0, 85.2)])
+    self.assertEqual(cell.layouts, [door.reverse_layouts(89.0, 6.0)])
     self.assertEqual(cell.planned, [first, second])
     self.assertEqual(cell.guided_with, [second])
 

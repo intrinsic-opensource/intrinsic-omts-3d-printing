@@ -202,13 +202,7 @@ class UnloadTreesTest(absltest.TestCase):
       for u in updates
       if u.HasField("update_transform")
     }
-    self.assertEqual(
-      set(frames), {"view", "outfeed_transit", "door_close_low_origin"}
-    )
-    # The closing arc's low origin: root (-0.19, 0.095) at the nominal printer.
-    low = frames["door_close_low_origin"].a_t_b.position
-    self.assertAlmostEqual(low.x, -0.19, places=3)
-    self.assertAlmostEqual(low.y, 0.095, places=3)
+    self.assertEqual(set(frames), {"view", "outfeed_transit"})
     view = frames["view"].a_t_b.position
     # bed_view_A's root_t_tool in geometry.json.
     self.assertAlmostEqual(view.x, 0.33876, places=4)
@@ -396,11 +390,11 @@ class UnloadTreesTest(absltest.TestCase):
       self.assertEqual(call["ignore_rows_from"], 480)
       self.assertEqual(call["return_value_key"], explore_unload.HANDLE_RESULT)
 
-  def test_closing_approach_writes_every_layout_and_touches_nothing(self):
-    for start in (80.0, 85.0, 90.0):
+  def test_closing_approach_writes_the_opening_arcs_and_touches_nothing(self):
+    for start in (80.0, 85.0, 89.3, 90.0):
       with self.subTest(start=start):
         solution, robot, gripper = _fake_solution(), _robot(), _gripper()
-        layouts = door.closing_layouts(start, 6.0, 85.2, 1.0)
+        layouts = door.reverse_layouts(start, 6.0)
         root = open_door.build_approach_handle_tree(
           solution,
           robot,
@@ -414,11 +408,31 @@ class UnloadTreesTest(absltest.TestCase):
         arcs = solution.calls["ai.omts.generate_arc_frames"]
         self.assertEqual([a["num_waypoints"] for a in arcs], layouts)
         for arc, n in zip(arcs, layouts, strict=True):
-          total = start - 6.0
-          self.assertAlmostEqual(arc["total_angle_deg"], total)  # closing: +
-          self.assertLessEqual(total / n, 2.5)
+          # The opening's arc, from the closed door to the measured angle,
+          # with the opening's capped grip turn.
+          self.assertAlmostEqual(arc["total_angle_deg"], -start)
+          self.assertLessEqual(start / n, 2.5)
           self.assertEqual(arc["frame_prefix"], f"door_close_n{n}")
+        orientation = solution.skills.ai.omts.generate_arc_frames.omts.motion
+        for call in orientation.ToolOrientation.call_args_list:
+          self.assertEqual(
+            call.kwargs["end_angle_to_radius_deg"],
+            self.config.door.end_angle_to_radius_deg,
+          )
+        # Belief door closed for the frames, then back at the measured angle;
+        # the fallback puts it back too.
+        doors = [
+          u["update"].update_object_joint.joint_position
+          for u in solution.calls["ai.intrinsic.update_world"]
+        ]
+        self.assertAlmostEqual(doors[0], door.theta_to_q(0.0))
+        self.assertAlmostEqual(doors[1], door.theta_to_q(start))
+        self.assertAlmostEqual(doors[2], door.theta_to_q(start))
         (pregrasp,) = robot.build_move_cartesian_task.call_args_list
+        self.assertEqual(
+          pregrasp.kwargs["target_frame_name"],
+          f"door_close_n{layouts[0]}_retreat",
+        )
         self.assertIsNone(pregrasp.kwargs["excluded_collision_pairs"])
         gripper.build_close_task.assert_not_called()
         robot.build_move_blended_cartesian_task.assert_not_called()
@@ -449,8 +463,14 @@ class UnloadTreesTest(absltest.TestCase):
       )
     (grasp,) = planner.build_move_cartesian_task.call_args_list
     self.assertEqual(grasp.kwargs["motion_type"], "LINEAR")
+    (grasp_call,) = planner.build_move_cartesian_task.call_args_list
+    self.assertEqual(
+      grasp_call.kwargs["target_frame_name"], "door_close_n41_wp_40"
+    )
     (arc,) = planner.build_move_blended_cartesian_task.call_args_list
-    self.assertLen(arc.args[0], 41)
+    index, _ = door.reverse_release(89.0, 6.0, 41)
+    # Waypoints 39 down to the release, the grasp at 40 excluded.
+    self.assertLen(arc.args[0], 40 - index)
     self.assertEqual(arc.kwargs["motion_type"], "JOINT")
     (plan,) = planner.build_preplan_task.call_args_list
     self.assertEqual(
@@ -472,8 +492,13 @@ class UnloadTreesTest(absltest.TestCase):
     self._no_branch(root)
     self.assertEmpty(solution.calls["ai.omts.generate_arc_frames"])
     (swing,) = robot.build_move_blended_cartesian_task.call_args_list
-    self.assertLen(swing.args[0], 41)
-    self.assertEqual(swing.args[0][0], ("root", "door_close_n41_wp_00"))
+    index, let_go = door.reverse_release(89.0, 6.0, 41)
+    self.assertAlmostEqual(let_go, 89.0 * (index + 1) / 41)
+    self.assertLen(swing.args[0], 40 - index)
+    self.assertEqual(swing.args[0][0], ("root", "door_close_n41_wp_39"))
+    self.assertEqual(
+      swing.args[0][-1], ("root", f"door_close_n41_wp_{index:02d}")
+    )
     self.assertEqual(swing.kwargs["excluded_collision_pairs"], _CONTACT)
     self.assertEqual(
       [c.name for c in root.children],
@@ -551,6 +576,9 @@ class UnloadTreesTest(absltest.TestCase):
     self.assertLen(root.children, 2)
     self.gripper.build_open_task.assert_not_called()
     self.gripper.build_close_task.assert_not_called()
+    (arc,) = self.solution.calls["ai.omts.generate_arc_frames"]
+    self.assertEqual(arc["frame_prefix"], "door_close_held_n4")
+    self.assertAlmostEqual(arc["total_angle_deg"], 8.0)
 
   def test_release_opens_backs_off_and_parks(self):
     root = open_door.build_release_door_tree(
@@ -574,10 +602,14 @@ class UnloadTreesTest(absltest.TestCase):
     )
     (back,) = self.robot.build_move_relative_cartesian_task.call_args_list
     self.assertEqual(back.kwargs["excluded_collision_pairs"], _CONTACT)
-    (park,) = self.robot.build_move_joint_task.call_args_list
-    self.assertEqual(
-      list(park.args[0].joints), list(self.config.unload.start_joints)
-    )
+    # The straight park, else one planned around the open door.
+    straight, planned = self.robot.build_move_joint_task.call_args_list
+    for park in (straight, planned):
+      self.assertEqual(
+        list(park.args[0].joints), list(self.config.unload.start_joints)
+      )
+    self.assertNotIn("motion_type", straight.kwargs)
+    self.assertEqual(planned.kwargs["motion_type"], "ANY")
     without = open_door.build_release_door_tree(
       self.solution,
       self.robot,

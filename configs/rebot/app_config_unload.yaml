@@ -199,31 +199,12 @@ unload:
   # the opening left it) and the bar from the door model
   # (tools/printer/unload_flow.py, research/HANDOFF.md 5i).
   handle_look_joints: []
-  # geometry.json closing.release_command_deg (final).
+  # geometry.json closing.release_command_deg (final). The arm guides the door
+  # back along the opening's own arc (same origin, same capped grip turn: it
+  # planned there), from where the opening left it, and lets go at the
+  # waypoint nearest this angle (about 2 deg apart); the self-closing hinge
+  # shuts the rest from about 15 deg (tools/printer/unload_flow.py).
   close_release_deg: 6.0
-  # The closing arc's waypoints keep 1 deg (as far as steps of at most 2.5 deg
-  # allow) away from 85.2 deg: the shoulder singularity on the arc at d 0.75,
-  # where the planner finds no IK (Gazebo runs of 2026-12-17: waypoints at
-  # 85.16, 85.24 and 85.30 deg failed, 84.7 and 85.61 passed). Up to three
-  # layouts are planned at the pre-grasp; the first that plans is used.
-  close_avoid_deg: 85.2
-  close_avoid_clear_deg: 1.0
-  # The real hinges hold the door at 90 deg once released, so closing must
-  # start from there. Near 90 the bar is ~0.22 m from the robot's base and the
-  # radial tool puts the wrist on joint 1's axis: the straight approach has no
-  # IK (Gazebo, 2026-12-18: 90 and 92.5 deg, exit 20). Below 93.5 deg the
-  # closing tool points away from this origin instead, in the printer's frame
-  # (root (-0.19, 0.095) at the nominal printer). Offline (88-94 deg): straight
-  # approach continuous, held swing clear by >= 19.7 mm, release at 6 deg
-  # clear by 19.4 mm; its shoulder singularity is at 52.05 deg. It is
-  # sensitive: 2 cm off and the swing jumps branches near 50 deg (the plan
-  # then fails, before the grasp). Gazebo (2026-12-18): low origin closes from
-  # 90, 92.5 and 92.9 deg but not 94 (joint margin 0.01); the radial origin
-  # closes from 94 and up. The door now stops at 90, so every closing uses
-  # the low origin: the switch sits just past the stop.
-  close_low_below_deg: 90.5
-  close_low_origin_position: [0.1014, 0.94, 0.0]
-  close_low_avoid_deg: 52.05
   # geometry.json outfeed (final): one per outfeed spot, on the ground to the
   # robot's right, at y -0.50.
   outfeed_positions:

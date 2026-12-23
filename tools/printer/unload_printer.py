@@ -95,7 +95,6 @@ from src.behaviors.outfeed import build_release_to_outfeed_subtree
 from src.core import door, poses
 from src.core.config import (
   AppConfig,
-  DoorConfig,
   UnloadPartConfig,
   load_app_config,
 )
@@ -461,20 +460,6 @@ class ClusterCell:
       theta_deg=result.theta_deg, bar=(p.x, p.y, p.z), score=result.score
     )
 
-  def _closing_door(self, start_deg: float) -> DoorConfig:
-    """The door config of a closing arc from `start_deg`.
-
-    Near 90 deg the tool points away from the low origin frame
-    (unload.close_low_*), not from the radial origin.
-    """
-    if not self._unload.closing_uses_low_origin(start_deg):
-      return self._door_cfg
-    return dataclasses.replace(
-      self._door_cfg,
-      radial_origin_object_name=explore_unload.ROOT_OBJECT,
-      radial_origin_frame_name=explore_unload.CLOSE_LOW_ORIGIN_FRAME,
-    )
-
   def approach_handle(self, start_deg: float, layouts: list[int]) -> None:
     self._run(
       "Unload: approach the handle",
@@ -482,7 +467,7 @@ class ClusterCell:
         self._solution,
         self._robot(),
         self._gripper,
-        self._closing_door(start_deg),
+        self._door_cfg,
         start_deg=start_deg,
         release_deg=self._unload.close_release_deg,
         layouts=layouts,
@@ -494,7 +479,7 @@ class ClusterCell:
       f"Unload: plan the closing arc ({waypoints} waypoints)",
       open_door.build_plan_guide_tree(
         self._robot(),
-        self._closing_door(start_deg),
+        self._door_cfg,
         start_deg=start_deg,
         release_deg=self._unload.close_release_deg,
         waypoints=waypoints,
@@ -511,7 +496,7 @@ class ClusterCell:
         self._solution,
         self._robot(),
         self._gripper,
-        self._closing_door(start_deg),
+        self._door_cfg,
         start_deg=start_deg,
         release_deg=self._unload.close_release_deg,
         waypoints=waypoints,

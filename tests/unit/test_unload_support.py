@@ -68,27 +68,30 @@ class DoorFromBarTest(absltest.TestCase):
 
 
 class ClosingLayoutsTest(absltest.TestCase):
-  def test_layouts_keep_the_step_and_clear_the_singularity(self):
-    for start in (90.0, 95.0, 100.0, 105.0, 110.0, 114.2, 115.0, 120.0, 122.0):
-      layouts = door.closing_layouts(start, 6.0, 85.2, 1.0)
+  def test_the_release_is_a_waypoint_of_the_opening_arc(self):
+    for start in (75.0, 80.0, 85.0, 89.3, 90.0):
+      layouts = door.reverse_layouts(start, 6.0)
       self.assertLen(layouts, 3)
       self.assertLen(set(layouts), 3)
-      clear = [
-        min(abs(a - 85.2) for a in door.closing_angles(start, 6.0, n))
-        for n in layouts
-      ]
       for n in layouts:
-        angles = door.closing_angles(start, 6.0, n)
-        self.assertAlmostEqual(angles[-1], 6.0)
-        self.assertLessEqual((start - 6.0) / n, 2.5 + 1e-9)
-      # The first clears 1 deg, or is the clearest one can get with steps of
-      # at most 2.5 deg (about 0.9 deg near 90).
-      self.assertGreaterEqual(clear[0], min(1.0, max(clear)), start)
-      self.assertGreaterEqual(clear[0], 0.9, start)
+        index, angle = door.reverse_release(start, 6.0, n)
+        self.assertLessEqual(start / n, door.CLOSE_MAX_STEP_DEG + 1e-9)
+        # Waypoint i of the opening's arc is at start * (i + 1) / n.
+        self.assertAlmostEqual(angle, start * (index + 1) / n)
+        self.assertLessEqual(abs(angle - 6.0), door.RELEASE_MATCH_DEG, start)
 
-  def test_without_an_angle_to_avoid_the_fewest_waypoints_come_first(self):
-    self.assertEqual(door.closing_layouts(114.0, 6.0), [44, 45, 46])
-    self.assertEqual(door.closing_layouts(50.0, 6.0, 85.2), [18, 19, 20])
+  def test_layouts_at_the_stop(self):
+    self.assertEqual(door.reverse_layouts(90.0, 6.0), [44, 45, 46])
+    self.assertEqual(door.reverse_release(90.0, 6.0, 45), (2, 6.0))
+    self.assertEqual(door.reverse_layouts(89.3, 6.0), [43, 44, 45])
+
+  def test_the_release_is_never_the_grasp_nor_the_closed_door(self):
+    self.assertEqual(door.reverse_release(90.0, 0.0, 45), (0, 2.0))
+    self.assertEqual(door.reverse_release(90.0, 90.0, 45), (43, 88.0))
+    with self.assertRaises(ValueError):
+      door.reverse_release(90.0, 6.0, 1)
+    with self.assertRaises(ValueError):
+      door.reverse_release(math.nan, 6.0, 45)
 
 
 class PosesTest(absltest.TestCase):
@@ -168,6 +171,9 @@ class UnloadConfigTest(absltest.TestCase):
     for change in (
       lambda r: r["unload"].pop("scan_joints"),
       lambda r: r["unload"].update(typo=1),
+      # Retired with the side-origin closing (the opening's arc reversed).
+      lambda r: r["unload"].update(close_low_below_deg=90.5),
+      lambda r: r["unload"].update(close_avoid_deg=85.2),
       lambda r: r["unload"].update(close_release_deg=2.0),
       lambda r: r["unload"].update(close_release_deg=12.0),
       lambda r: r["unload"].update(scan_joints=[[0.0] * 5]),
@@ -182,31 +188,10 @@ class UnloadConfigTest(absltest.TestCase):
       lambda r: r["unload"].update(ignore_rows_from=-1),
       lambda r: r["unload"].update(ignore_rows_from=480.5),
       lambda r: r["unload"].update(bed_view_fallback_joints=[[0.0] * 5]),
-      lambda r: r["unload"].pop("close_low_origin_position"),
-      lambda r: r["unload"].update(close_low_below_deg=0.0),
-      lambda r: r["unload"].update(close_low_origin_position=[0.1, 0.9]),
-      lambda r: r["unload"].update(close_low_avoid_deg=180.0),
       lambda r: r["door"].update(radial_origin_frame_name=""),
     ):
       with self.assertRaises((KeyError, ValueError)):
         self._load(change)
-
-  def test_closing_near_90_uses_the_low_origin(self):
-    unload = load_app_config(_CONFIG).unload
-    # Every door up to the 90 deg stop closes from the low origin.
-    self.assertTrue(unload.closing_uses_low_origin(80.0))
-    self.assertTrue(unload.closing_uses_low_origin(90.0))
-    self.assertFalse(unload.closing_uses_low_origin(90.5))
-    self.assertEqual(unload.closing_avoid_deg(90.0), 52.05)
-    self.assertEqual(unload.closing_avoid_deg(91.0), 85.2)
-    off = self._load(
-      lambda r: [
-        r["unload"].pop(k)
-        for k in ("close_low_below_deg", "close_low_origin_position")
-      ]
-    ).unload
-    self.assertFalse(off.closing_uses_low_origin(90.0))
-    self.assertEqual(off.closing_avoid_deg(90.0), 85.2)
 
   def test_other_cells_have_no_unload_section(self):
     for path in (

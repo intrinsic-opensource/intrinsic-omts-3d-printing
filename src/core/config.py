@@ -1034,20 +1034,6 @@ class UnloadConfig:
       min_margin: ... and lead over the next candidate.
       min_coverage: ... and measured share of its visible surface.
       settle_seconds: Dwell before an image is taken.
-      close_avoid_deg: A door angle where the closing arc must not put a
-        waypoint: the arm's shoulder singularity on the arc, where the planner
-        finds no IK (measured near 85.2 deg at d 0.75). None: no such angle.
-      close_avoid_clear_deg: How far from it the waypoints should stay; when
-        no layout of at most 2.5 deg steps can, the clearest are tried.
-      close_low_below_deg: Below this measured door angle the closing arc
-        points the tool away from `close_low_origin_position` instead of the
-        radial origin: near 90 deg the bar is so close to the robot's base
-        that the radial tool puts the wrist on joint 1's axis, and the straight
-        approach to the bar has no IK. None: always the radial origin.
-      close_low_origin_position: That origin, in the measured printer's frame,
-        metres (only its horizontal position matters).
-      close_low_avoid_deg: `close_avoid_deg` for those arcs (their shoulder
-        singularity is elsewhere). None: none.
   """
 
   start_joints: tuple[float, ...]
@@ -1073,24 +1059,6 @@ class UnloadConfig:
   min_margin: float = 0.1
   min_coverage: float = 0.4
   settle_seconds: float = 1.0
-  close_avoid_deg: float | None = None
-  close_avoid_clear_deg: float = 1.0
-  close_low_below_deg: float | None = None
-  close_low_origin_position: tuple[float, float, float] | None = None
-  close_low_avoid_deg: float | None = None
-
-  def closing_uses_low_origin(self, start_deg: float) -> bool:
-    """Whether a closing arc from `start_deg` uses the low origin."""
-    return (
-      self.close_low_below_deg is not None
-      and start_deg < self.close_low_below_deg
-    )
-
-  def closing_avoid_deg(self, start_deg: float) -> float | None:
-    """The singular door angle a closing arc from `start_deg` must avoid."""
-    if self.closing_uses_low_origin(start_deg):
-      return self.close_low_avoid_deg
-    return self.close_avoid_deg
 
   def __post_init__(self) -> None:
     for key, length in (
@@ -1130,41 +1098,6 @@ class UnloadConfig:
       value = getattr(self, key)
       if not _is_number(value) or not math.isfinite(value):
         raise ValueError(f"unload.{key} must be a number, got {value!r}.")
-    if self.close_avoid_deg is not None and not (
-      _is_number(self.close_avoid_deg) and 0.0 < self.close_avoid_deg < 180.0
-    ):
-      raise ValueError(
-        f"unload.close_avoid_deg must be in (0, 180), got"
-        f" {self.close_avoid_deg!r}."
-      )
-    if not (
-      _is_number(self.close_avoid_clear_deg)
-      and 0.0 <= self.close_avoid_clear_deg <= 2.0
-    ):
-      raise ValueError(
-        f"unload.close_avoid_clear_deg must be in [0, 2], got"
-        f" {self.close_avoid_clear_deg!r}."
-      )
-    low = (self.close_low_below_deg, self.close_low_origin_position)
-    if (low[0] is None) != (low[1] is None):
-      raise ValueError(
-        "unload.close_low_below_deg and unload.close_low_origin_position go"
-        " together: set both or neither."
-      )
-    if low[0] is not None:
-      if not (_is_number(low[0]) and 0.0 < low[0] < 180.0):
-        raise ValueError(
-          f"unload.close_low_below_deg must be in (0, 180), got {low[0]!r}."
-        )
-      self._check_numbers("close_low_origin_position", low[1], 3)
-    if self.close_low_avoid_deg is not None and not (
-      _is_number(self.close_low_avoid_deg)
-      and 0.0 < self.close_low_avoid_deg < 180.0
-    ):
-      raise ValueError(
-        f"unload.close_low_avoid_deg must be in (0, 180), got"
-        f" {self.close_low_avoid_deg!r}."
-      )
     norm = math.sqrt(sum(v * v for v in self.printer_t_view_quaternion))
     if abs(norm - 1.0) > 1e-3:
       raise ValueError(

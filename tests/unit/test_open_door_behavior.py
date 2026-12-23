@@ -362,13 +362,13 @@ class OpenDoorTreeTest(absltest.TestCase):
     cfg = dataclasses.replace(
       self.door_cfg,
       radial_origin_object_name="root",
-      radial_origin_frame_name="door_close_low_origin",
+      radial_origin_frame_name="side_origin",
     )
     self._build(cfg)
     kwargs = self.solution.skills.ai.omts.generate_arc_frames.call_args.kwargs
     self.assertEqual(
       kwargs["radial_origin_frame"],
-      create_transform_node_ref("root", "door_close_low_origin"),
+      create_transform_node_ref("root", "side_origin"),
     )
 
   def test_arc_frames_come_from_generate_arc_frames(self):
