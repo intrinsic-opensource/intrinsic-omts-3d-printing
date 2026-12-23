@@ -6,7 +6,7 @@
 # (configs/rebot/real_arm/License.md).
 
 # ICON for the reBot cell on the real arm (--//:rebot_hardware=real,
-# research/REAL_ARM_HANDOFF.md step 3): the actuator_chain hardware module
+# research/REAL_ARM.md#2-deploy-and-run): the actuator_chain hardware module
 # "rebot" (configs/rebot/real_arm/) drives the clock at 200 Hz, its chain
 # period. After strang_prototype_icon's b601_real_solo cell
 # (bench/b601_real_solo/icon_config.textproto at 95cb741), without its leader

@@ -10,8 +10,9 @@ closed. To use another arm, scan and calibrate it (see "Another arm" below)
 and replace these files.
 
 They are the real-mode config of the reBot cell's arm device
-(`--//:rebot_hardware=real`, `research/REAL_ARM_HANDOFF.md` step 3). Simulation
-does not read them.
+(`--//:rebot_hardware=real`,
+[`research/REAL_ARM.md`](../../../research/REAL_ARM.md#2-deploy-and-run)).
+Simulation does not read them.
 
 | File | What it is | From |
 | --- | --- | --- |

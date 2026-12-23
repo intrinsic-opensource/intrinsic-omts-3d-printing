@@ -1,5 +1,5 @@
 # omts_app config for the reBot cell on the real arm (step 6 of
-# research/REAL_ARM_HANDOFF.md): the solution built with
+# research/REAL_ARM.md#1-status): the solution built with
 # --//:rebot_hardware=real. The same cycle and frames as app_config.yaml (the
 # sim cell), with these differences:
 # - the jaws are ICON's `gripper` part, moved by width (`icon_jaws`);
@@ -7,13 +7,15 @@
 # - the part is found by the wrist D415 from `view`, the arm holding view
 #   until the grasp frames are set (`vision`, `infeed_mode: perception`);
 # - the door section is for the real D415, the jaws and the real door
-#   (research/REAL_ARM_DOOR.md), run with //tools/printer:open_door_bt;
+#   (research/REAL_ARM.md#4-door-open-and-close), run with
+#   //tools/printer:open_door_bt;
 # - the cycle is pick on the bed and release at A, in the air in front of the
 #   printer (configs/rebot/real_arm/a_frames.updates.pbtxt), the part
 #   dropping to the table; then home (`cycle.home_joint_configuration`). No
 #   return to the bed (`cycle.stop_after: "load"`) and no press at A
-#   (`cycle.place_press_meters: 0`). Decided 2026-12-15 (REAL_ARM_HANDOFF.md):
-#   the press moved the held part's belief pose and the return read it back.
+#   (`cycle.place_press_meters: 0`). Decided 2026-12-15
+#   (research/REAL_ARM.md#7-decisions): the press moved the held part's belief
+#   pose and the return read it back.
 
 cell_name: "rebot"
 
@@ -28,11 +30,13 @@ robot:
   # place poses.
   force_sensing: false
   # The real arm's velocity feedback keeps ICON's is_settled check from passing
-  # inside move_robot's 2 s after a move (REAL_ARM_HANDOFF.md, step 6a).
+  # inside move_robot's 2 s after a move
+  # (research/REAL_ARM.md#6-faults-and-recovery).
   ignore_is_settled: true
   # Every move at a quarter of the arm's application velocity and
-  # acceleration limits, for the first door pulls (REAL_ARM_DOOR.md decision
-  # 3); open_door_bt --speed_scale overrides it per run.
+  # acceleration limits, for the first door pulls
+  # (research/REAL_ARM.md#7-decisions); open_door_bt --speed_scale overrides it
+  # per run.
   speed_scale: 0.25
 
 gripper:
@@ -53,7 +57,8 @@ vision:
   perception_service_name: "nvidia_pose_estimator_service"
   # The 40 mm printed cube, as the test cube's model (--//:test_parts), with its
   # own estimator: SAM 3 finds it on the bed with the prompt "black cube" at
-  # 0.98, where "object on a table" found nothing (REAL_ARM_PERCEPTION.md).
+  # 0.98, where "object on a table" found nothing
+  # (research/REAL_ARM.md#5-perception).
   pose_estimator_id: "ai.omts.test_cuboid_40x40x40_cube_estimator"
   scene_object_id: "ai.intrinsic.test_cuboid_40x40x40"
   sensor_ids: [1, 2]
@@ -139,27 +144,29 @@ cycle:
   post_grasp_lift_meters: 0.10
 
 # Opening the real printer's door by its handle (design G, the 74 mm marker id 1
-# on its plate; research/REAL_ARM_DOOR.md), with //tools/printer:open_door_bt;
-# omts_app does not use this section. The same as app_config.yaml's door section
-# (the sim rehearsal in the real_cell layout) except for the camera, the jaws'
-# width on the bar, no shorter swings and the home it ends at.
+# on its plate; research/REAL_ARM.md#4-door-open-and-close), with
+# //tools/printer:open_door_bt; omts_app does not use this section. The same as
+# app_config.yaml's door section (the sim rehearsal in the real_cell layout)
+# except for the camera, the jaws' width on the bar, no shorter swings and the
+# home it ends at.
 door:
   printer_object_name: "printer"
   hinge_frame_name: "door_hinge_axis"
   grip_frame_name: "handle_grip"
   radial_origin_object_name: "root"
   # q = 1.5708 closed (the hinge's upper limit), 0 open 90 deg: the door's
-  # stop, where the real hinge holds it (measured 2026-12-18, REAL_ARM_DOOR.md
-  # 8a).
+  # stop, where the real hinge holds it (measured 2026-12-18,
+  # research/REAL_ARM.md#3-the-cell-and-calibration).
   hinge_joint_name: "door_hinge"
   hinge_closed_q: 1.5708
   # Solved offline for the real cell (the printer at its tape pose,
   # real_arm/printer.updates.pbtxt) and both cameras at the same joints
-  # (2026-12-18, REAL_ARM_DOOR.md 8b): the D415 0.30 m from the marker at
-  # 25 deg incidence (15..38 deg with the printer 3 cm and 3 deg off, the whole
-  # marker at least 190 px a side and 43 px inside the image at every such
-  # offset), the arm 17 cm from the printer's and door's boxes, joints 0.18
-  # rad from their limits. Unchecked on the arm; 8b moves to them first.
+  # (2026-12-18, research/REAL_ARM.md#4-door-open-and-close): the D415 0.30 m
+  # from the marker at 25 deg incidence (15..38 deg with the printer 3 cm and 3
+  # deg off, the whole marker at least 190 px a side and 43 px inside the image
+  # at every such offset), the arm 17 cm from the printer's and door's boxes,
+  # joints 0.18 rad from their limits. Unchecked on the arm; 8b moves to them
+  # first.
   look_joints: [0.6554, 0.1284, 1.5244, -1.1573, 0.9682, -0.3725]
   # F1: joint1 near home, the D415 0.21 m from the marker at 33 deg; F2: the
   # camera below the marker looking up, 0.30 m at 24 deg. Each sees the whole
@@ -202,7 +209,7 @@ door:
   # from the door at 460 mm, 2.96 deg). The gripper turns with the door from
   # about 63 deg on. Offline: every 5 deg reachable, the body at least 29 mm
   # clear, and with the printer 3 cm or 3 deg off it still ends square
-  # (REAL_ARM_DOOR.md, Gazebo pass).
+  # (research/REAL_ARM.md#4-door-open-and-close).
   end_angle_to_radius_deg: -87.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
@@ -213,13 +220,14 @@ door:
   # The jaws open 50 mm at the door (gripper.open_width_m, 70 mm, is the
   # part's): 17 mm a side around the bar, and at 90 deg about 19 mm short of
   # the stock handle's rail, which the jaws open towards (from about 88 mm
-  # they reach it; REAL_ARM_DOOR.md, Gazebo pass).
+  # they reach it; research/REAL_ARM.md#4-door-open-and-close).
   open_width_m: 0.050
   # The real arm's home, turned left (real_arm/named_configurations).
   home_joint_configuration: "home"
   # The closing tree (tools/printer:close_door_bt) pushes the door back from
   # its 90 deg stop to here and lets go: the magnet shuts it from anywhere in
-  # 20-40 deg (measured by hand, REAL_ARM_DOOR_CLOSE.md C0). In sim (C2) 0
-  # fails the retreat (wrist singularity) and 30 blocks home (the belief door
-  # stays at the release angle). On a waypoint (2.5 deg apart): door_arc_wp_07.
+  # 20-40 deg (measured by hand, research/REAL_ARM.md#4-door-open-and-close). In
+  # sim (C2) 0 fails the retreat (wrist singularity) and 30 blocks home (the
+  # belief door stays at the release angle). On a waypoint (2.5 deg apart):
+  # door_arc_wp_07.
   close_release_deg: 20.0

@@ -49,7 +49,7 @@ config_setting(
 
 # Which arm rebot_solution drives: "sim" (default) is the simulated reBot in
 # Gazebo; "real" is the real B601-RS through the actuator_chain ICON hardware
-# module on the realtime node (research/REAL_ARM_HANDOFF.md step 3). Real mode
+# module on the realtime node (research/REAL_ARM.md#2-deploy-and-run). Real mode
 # deploys in the "real" operation mode, without Gazebo or the simulated gripper
 # service, with ICON at the chain's 200 Hz (configs/rebot/real_icon_config.textproto)
 # and the module configured for one specific arm (configs/rebot/real_arm/).
@@ -139,7 +139,7 @@ config_setting(
 _REALSENSE_DRIVER_NEEDS_CAMERA = "--//:realsense_driver needs --//:camera=realsense: the driver serves a RealSense, which the default --//:camera=orbbec does not use. Use both flags, or neither."
 
 # rebot_solution's wrist camera on the real arm: the real D415 with its driver
-# as a service (research/REAL_ARM_PERCEPTION.md, step 7c), with
+# as a service (research/REAL_ARM.md#2-deploy-and-run), with
 #   --//:rebot_hardware=real --//:camera=realsense --//:realsense_driver \
 #   --repo_env=REALSENSE_DRIVER_BUNDLE=<bundle .tar>
 # It specializes :camera_realsense, so in rebot_solution's selects it wins over
@@ -605,7 +605,8 @@ intrinsic_solution(
     }) + select({
         "//models/printer:layout_door_test": ["//configs:rebot/printer_door_test.updates.pbtxt"],
         # The real cell's printer placement in the simulated cell, and the
-        # real arm's home turned left (REAL_ARM_DOOR.md).
+        # real arm's home turned left
+        # (research/REAL_ARM.md#4-door-open-and-close).
         "//models/printer:layout_real_cell": [
             "//configs:rebot/printer_real_cell.updates.pbtxt",
             "//configs:rebot/real_arm/named_configurations.updates.pbtxt",

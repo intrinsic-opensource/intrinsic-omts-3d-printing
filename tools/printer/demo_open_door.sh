@@ -25,7 +25,7 @@
 # (the arm never presses the closed door and never lifts the bar), let go and
 # go home. sync_door streams Gazebo's door angle into the
 # belief world meanwhile. This is the rehearsal of the real arm's door opening
-# (research/REAL_ARM_DOOR.md).
+# (research/REAL_ARM.md#4-door-open-and-close).
 #
 #   tools/printer/demo_open_door.sh [target_deg]     (default 90, in (0, 90])
 #

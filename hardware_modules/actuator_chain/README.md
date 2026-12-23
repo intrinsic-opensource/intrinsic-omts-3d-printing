@@ -6,7 +6,7 @@ RobStride motors on one CAN bus) through the `actuator_chain` library
 `../actuator_chain`). One image serves any chain; the chain itself comes from
 the instance's config.
 
-Plan and status: [`research/REAL_ARM_HANDOFF.md`](../../research/REAL_ARM_HANDOFF.md).
+Plan and status: [`research/REAL_ARM.md`](../../research/REAL_ARM.md).
 
 ## Origin
 

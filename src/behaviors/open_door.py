@@ -45,7 +45,7 @@ The tree, in order (skill ids in brackets):
      frame backed off along the tool's Z every `APPROACH_STEP_M`), and close
      on the handle. Not a LINEAR move: on the reBot the grasp can be at a
      singularity (the wrist right above the base, joint5's axis on joint1's;
-     research/REAL_ARM_DOOR.md, "Gazebo pass"), where a pose fixes joint1 and
+     research/REAL_ARM.md#4-door-open-and-close), where a pose fixes joint1 and
      joint5 only to within a radian and a Cartesian-linear plan fails.
   6. Swing the door: blended JOINT moves through the first M waypoints, the
      full arc first, then the shorter fallbacks, longest first. The swings are
@@ -90,20 +90,21 @@ below goes from the measured angle down to `unload.close_release_deg` (6 deg,
 for the simulation's self-closing hinge). Neither presses the closed door into
 its seat or touches the door again once it has let go of it. A push loads the
 pane's edge and the stock handle's flange: on the real door the owner accepted
-(2026-12-21) that the handle may come off (research/REAL_ARM_DOOR_CLOSE.md).
-No tree ever lifts the bar upward (the printed rail is held down only by its
-weight and friction and would slide up off the strip). The trees keep to
-that: the arc is an opening one (`total_angle_deg = -target_deg`, the bar
-moving out, away from the printer; tests/unit/test_door_model.py) about the
-vertical hinge axis, so the grip point keeps its height, and the closing trees
-run level arcs the other way; with `door.pitch_deg` 0 the grasp and every
-back-off are level, the grasp approaches with the gripper open and stops with
-the bar between the fingers, and every back-off goes along the tool's -Z, away
-from the bar (from the grasp through the approach's points, JOINT; elsewhere a
-relative LINEAR move). Without a closing tree the door is closed by hand or,
-in simulation, with `control_door --action=close` (a belief-world write) or a
-simulation reset. The simulation cannot show a push's or a lift's damage, so
-keep the rule when changing the trees.
+(2026-12-21) that the handle may come off
+(research/REAL_ARM.md#4-door-open-and-close). No tree ever lifts the bar upward
+(the printed rail is held down only by its weight and friction and would slide
+up off the strip). The trees keep to that: the arc is an opening one
+(`total_angle_deg = -target_deg`, the bar moving out, away from the printer;
+tests/unit/test_door_model.py) about the vertical hinge axis, so the grip point
+keeps its height, and the closing trees run level arcs the other way; with
+`door.pitch_deg` 0 the grasp and every back-off are level, the grasp approaches
+with the gripper open and stops with the bar between the fingers, and every
+back-off goes along the tool's -Z, away from the bar (from the grasp through the
+approach's points, JOINT; elsewhere a relative LINEAR move). Without a closing
+tree the door is closed by hand or, in simulation, with `control_door
+--action=close` (a belief-world write) or a simulation reset. The simulation
+cannot show a push's or a lift's damage, so keep the rule when changing the
+trees.
 
 Guided closing (`build_guide_door_tree`, then `build_release_door_tree`; only
 `tools/printer/unload_printer` runs them, in simulation, with the

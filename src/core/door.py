@@ -27,15 +27,16 @@ import math
 Vec = tuple[float, float, float]
 Mat = tuple[Vec, Vec, Vec]
 
-# The real door, measured by hand (2026-12-18; research/REAL_ARM_DOOR.md
-# 8a): its hinge pin is 283 mm across the door from the marker's centre and
-# 32 mm behind the marker's face, and the marker's centre is 476 mm above the
-# printer's bottom. The Core One mesh had the pin 276.95 and 40.7 mm from it
-# (the marker 479.69 mm up). The pane and the handle keep their place in the
-# printer and the pin moves: DOOR_SHIFT is added to every door-frame x and y
-# below (the pane, the handle and the marker, as drawn on the mesh's hinge),
-# and the hinge moves by minus it. The 3.7 mm in z lowers the whole door
-# (the handle sits on the stock strip's top end, so it moves with the pane).
+# The real door, measured by hand (2026-12-18;
+# research/REAL_ARM.md#3-the-cell-and-calibration): its hinge pin is 283 mm
+# across the door from the marker's centre and 32 mm behind the marker's face,
+# and the marker's centre is 476 mm above the printer's bottom. The Core One
+# mesh had the pin 276.95 and 40.7 mm from it (the marker 479.69 mm up). The
+# pane and the handle keep their place in the printer and the pin moves:
+# DOOR_SHIFT is added to every door-frame x and y below (the pane, the handle
+# and the marker, as drawn on the mesh's hinge), and the hinge moves by minus
+# it. The 3.7 mm in z lowers the whole door (the handle sits on the stock
+# strip's top end, so it moves with the pane).
 DOOR_SHIFT: tuple[float, float] = (-0.00605, -0.0087)
 # door_link's origin (the hinge axis, +Z) in the printer's base_link frame.
 HINGE_IN_PRINTER: Vec = (
@@ -71,16 +72,17 @@ THETA_MAX_DEG = 90.0
 # slide up off the strip). To close the door it may guide the held bar, level,
 # along the door's own arc only, and lets go BEFORE the closed position; after
 # that release it never touches the door again. Pull to open, push only to
-# close, and only along the closing arc (research/REAL_ARM_DOOR_CLOSE.md).
-# Two trees close it: the closing tree (src/behaviors/open_door.py
-# build_close_door_tree, tools/printer/close_door_bt, run on the real arm)
-# lets go at door.close_release_deg (20 deg) and the magnet shuts the rest;
-# the simulated unload flow (tools/printer/unload_printer) lets go at
-# unload.close_release_deg (about 6 deg) and the self-closing hinge shuts the
-# rest. The simulation cannot show a press's or a lift's damage (both cost
-# nothing there); opening and closing swings stay level. The marker
-# plate is a fragile 1 mm flag: nothing may brush or lean on it (the open
-# gripper passes 17.7 mm from it at the grasp).
+# close, and only along the closing arc
+# (research/REAL_ARM.md#4-door-open-and-close). Two trees close it: the closing
+# tree (src/behaviors/open_door.py build_close_door_tree,
+# tools/printer/close_door_bt, run on the real arm) lets go at
+# door.close_release_deg (20 deg) and the magnet shuts the rest; the simulated
+# unload flow (tools/printer/unload_printer) lets go at unload.close_release_deg
+# (about 6 deg) and the self-closing hinge shuts the rest. The simulation cannot
+# show a press's or a lift's damage (both cost nothing there); opening and
+# closing swings stay level. The marker plate is a fragile 1 mm flag: nothing
+# may brush or lean on it (the open gripper passes 17.7 mm from it at the
+# grasp).
 PANE_EDGE_X = -0.354 + DOOR_SHIFT[0]  # the pane's free edge, door frame
 # E was drawn on the real pane's outer face, y 0.005 (as the door mesh); the
 # simulation's pane collision has its outer face at OUTER_FACE_Y (0.0075).

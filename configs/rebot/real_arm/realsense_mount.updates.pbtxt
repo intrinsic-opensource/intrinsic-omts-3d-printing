@@ -1,8 +1,8 @@
 # proto-file: intrinsic/world/public/proto/object_world_updates.proto
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 # Mounts the real D415 (serial 002422064312) on the reBot's wrist, measured on
-# the real arm on 2026-12-16 (research/REAL_ARM_PERCEPTION.md, step 7c). The
-# object's origin is the D415 model's colour optical frame
+# the real arm on 2026-12-16 (research/REAL_ARM.md#3-the-cell-and-calibration).
+# The object's origin is the D415 model's colour optical frame
 # (models/realsense_d415: z out of the lens, x to image right, y to image down).
 #
 # MEASURED, with the arm at home (joint2 = 0.05 rad), from the fingertip
@@ -29,7 +29,7 @@
 # z (-0.5, 0, 0.866), x (0, 1, 0). The tape's 30 deg was from the table, which
 # with the old joint zeros the model put 2.9 deg off the tool (27.1 deg here
 # before); with the zeros set at rest (b601_rs.local.cfg, 2026-12-16) the
-# STL's own angle applies (research/REAL_ARM_PERCEPTION.md, "Joint zeros").
+# STL's own angle applies (research/REAL_ARM.md#3-the-cell-and-calibration).
 # DATASHEET (D400 Series 337029-017, 2026-12-17): the lens is not on the front
 # face but 1.1 mm behind the front glass (the depth origin's Z', Table 4-16;
 # the color lens sits 0.05 mm from that plane), and 35.2 mm from the housing's

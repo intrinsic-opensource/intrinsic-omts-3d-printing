@@ -280,9 +280,9 @@ bazel run -c opt //:rebot_solution -- --address=localhost:17080
 
 `--//:rebot_hardware=real` builds the cell for the real B601-RS on CAN: the
 actuator_chain hardware module on the realtime node, ICON at 200 Hz, no Gazebo
-(`research/REAL_ARM_HANDOFF.md`, step 3). It needs the library checked out at
-`../actuator_chain` and `--config=rebot_real` (`.bazelrc`: it builds the module
-from that checkout instead of the in-repo stub and sets
+([`research/REAL_ARM.md`](REAL_ARM.md#2-deploy-and-run)). It needs the library
+checked out at `../actuator_chain` and `--config=rebot_real` (`.bazelrc`: it
+builds the module from that checkout instead of the in-repo stub and sets
 `--//:rebot_hardware=real`; run it from the repository's root), and its module
 config is one specific arm's (`configs/rebot/real_arm/README.md`). Have someone
 at the arm with the E-stop.
@@ -296,16 +296,17 @@ bazel run -c opt --config=rebot_real \
 
 The printer flags are the real runs' cell: the mockup bed, the collision
 around the printer's safe box (with the detailed collision every grasp was
-refused, `research/REAL_ARM_PERCEPTION.md`) and the door closed.
+refused, [`research/REAL_ARM.md`](REAL_ARM.md#the-printer)) and the door
+closed.
 
 Without the USB-CAN adapter the arm's module reports "CAN interface 'can0': No
 such device" and ICON stays down. Deploy the plain solution to go back to
 simulation.
 
-With the wrist D415 instead of the Orbbec (`research/REAL_ARM_PERCEPTION.md`,
-step 7c), its driver as a service (the bundle built as
-`services/realsense_driver/README.md` says), the test parts for the 40 mm
-cube's scene object, and the pose estimator's models:
+With the wrist D415 instead of the Orbbec
+([`research/REAL_ARM.md`](REAL_ARM.md#the-d415)), its driver as a service (the
+bundle built as `services/realsense_driver/README.md` says), the test parts for
+the 40 mm cube's scene object, and the pose estimator's models:
 
 ```bash
 bazel run -c opt --config=rebot_real \
@@ -329,8 +330,8 @@ its driver, or the Orbbec with the driver, fails analysis.
 ### Run on the real arm
 
 With someone at the E-stop, from the repository's root, after the deploy
-above (each step's details: `research/REAL_ARM_HANDOFF.md` and the
-`REAL_ARM_DOOR*.md` docs):
+above (details, faults and recovery:
+[`research/REAL_ARM.md`](REAL_ARM.md#2-deploy-and-run)):
 
 ```bash
 # Open the door (it is closed), pick and set down the cube, close the door.

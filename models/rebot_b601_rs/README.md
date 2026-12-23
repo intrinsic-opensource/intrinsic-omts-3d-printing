@@ -12,8 +12,8 @@ Gazebo stub image, made visible by
 `//bazel/patches:gazebo_hwm_stub_visibility.patch`. On the real arm
 (`--//:rebot_hardware=real`, `--config=rebot_real`) the device runs the
 actuator_chain hardware module's image (`hardware_modules/actuator_chain/`,
-`research/REAL_ARM_HANDOFF.md`) with the arm's own config
-(`configs/rebot/real_arm/`).
+[`research/REAL_ARM.md`](../../research/REAL_ARM.md#2-deploy-and-run)) with the
+arm's own config (`configs/rebot/real_arm/`).
 
 ## Files
 
@@ -35,7 +35,7 @@ RS URDF, `src/rebotarm_bringup/description/RS/urdf/ReBot_Arm_RS.urdf` at commit
 `rebotarm_bringup/package.xml`; the repository has no LICENSE file). It is the
 URDF the real arm's actuator_chain driver and strang_prototype_icon's
 `models/b601_rs` follow, so joint angles here are the real arm's
-(`research/REAL_ARM_HANDOFF.md`, step 2).
+([`research/REAL_ARM.md`](../../research/REAL_ARM.md#3-the-cell-and-calibration)).
 
 Until 2026-12-15 the arm came from
 [reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim)'s
@@ -121,11 +121,13 @@ closed and 0.05 m is open, so the config sets `is_default_closed`.
 * **The system limits are the driver's envelope, not tested in this cell.**
   They come from the actuator_chain config, which has run on the real arm in
   strang_prototype_icon; the first power-up here (2026-12-15,
-  `research/REAL_ARM_HANDOFF.md`, step 4) ran within them.
+  [`research/REAL_ARM.md`](../../research/REAL_ARM.md#appendix-run-log)) ran
+  within them.
 * **The gripper's command path differs per mode.** In simulation the gripper
   is a Gazebo device; on the real arm the actuator_chain module drives the
   claw motor as ICON's `gripper` part and `ai.omts.move_icon_jaws` moves it
-  (`IconJawsGripper`, `research/REAL_ARM_DOOR_CLOSE.md`).
+  (`IconJawsGripper`,
+  [`research/REAL_ARM.md`](../../research/REAL_ARM.md#6-faults-and-recovery)).
 * **Collision meshes are coarse simplifications** (8 mm vertex clustering),
   not conservative hulls. Revisit before relying on motion planning near
   obstacles. The fingers use boxes instead (see Regenerating).

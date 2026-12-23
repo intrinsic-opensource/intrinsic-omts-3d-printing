@@ -626,7 +626,7 @@ class DoorConfig:
       open_width_m: The width between the fingers at the door: before the
         approach and at every release of the handle. At 90 deg the jaws open
         along the door, towards the rail on the stock handle, so a full
-        opening reaches it (research/REAL_ARM_DOOR.md, Gazebo pass).
+        opening reaches it (research/REAL_ARM.md#4-door-open-and-close).
         `icon_jaws`: the jaws open to it, instead of `gripper.open_width_m`
         (the part's). `pinch` (the sim): the gripper still opens to its
         limit, in Gazebo too, and the tree then sets the belief fingers to

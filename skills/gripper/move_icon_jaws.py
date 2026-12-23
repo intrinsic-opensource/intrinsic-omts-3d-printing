@@ -23,7 +23,7 @@ world's finger joints, which ICON keeps at the sensed width, and the reBot's
 claw almost never sits at its setpoint: holding a part the setpoint is 5-6 mm
 inside it (the 40 mm cube, 2026-12-22), and after a move the soft position loop
 parks the claw up to about 0.6 mm off it against the linkage's friction. Both
-faulted ICON (research/REAL_ARM_DOOR_CLOSE.md, C6).
+faulted ICON (research/REAL_ARM.md#6-faults-and-recovery).
 
 So every jaw move goes through this skill instead: ICON's
 `intrinsic.point_to_point_move`, which starts from that setpoint, then a check

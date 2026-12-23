@@ -41,7 +41,7 @@ it by hand before the next unload. Design and results: `research/HANDOFF.md`
 ## Door
 
 In simulation, and on the real arm with `--allow_real` (the real runs:
-`research/REAL_ARM_DOOR.md`, `research/REAL_ARM_DOOR_CLOSE.md`,
+[`research/REAL_ARM.md`](../../research/REAL_ARM.md#4-door-open-and-close),
 `research/REBOT_OMTS_APP.md` "Run on the real arm"). `open_door_bt` plans from
 the closed door; `close_door_bt` (`//tools/printer:close_door_bt`) closes it
 from its 90 deg stop, the opening's arc in reverse, and lets go at
@@ -95,8 +95,9 @@ arm's base axis (`research/HANDOFF.md` 5f.8). The demo deploys the real cell's l
 `collision=safe_box`, as the real build): the printer anchored to
 `rebot_ground` beside the arm where the real one stands, and the real arm's
 `home` turned left. Since the door was measured (2026-12-18) the target is the
-door's 90 deg stop, with a 60 deg fallback (`research/REAL_ARM_DOOR.md`); the
-door-test layout (d 0.80) has no look poses any more.
+door's 90 deg stop, with a 60 deg fallback
+([`research/REAL_ARM.md`](../../research/REAL_ARM.md#4-door-open-and-close));
+the door-test layout (d 0.80) has no look poses any more.
 
 ### The behavior is built from skills
 
@@ -224,14 +225,15 @@ with glare on the marker it is not found. Averaging 5 frames gains only 0.2 to
 0.6 mm. Sub-pixel corner refinement is already on.
 
 **Look poses.** Solved offline for the real cell's layout (2026-12-18,
-`research/REAL_ARM_DOOR.md` 8b), for the sim's Orbbec and the real arm's D415
-at the same joints: from the primary pose the Orbbec is 0.27 m from the marker
-at 25 deg incidence (the detector needs 10..60), 13 to 39 deg with the printer
-3 cm and 3 deg off, the whole marker in the image at every such offset, the arm
-17 cm from the printer's and door's boxes. The two fallbacks see the whole
-marker at the nominal pose. The door-test layout's poses (d 0.80) were below
-joint2's limit once the arm model's joint2 turned positive, and were dropped.
-What Gazebo showed with the earlier poses: `research/HANDOFF.md` 5f.13.
+[`research/REAL_ARM.md`](../../research/REAL_ARM.md#opening-open_door_bt)), for
+the sim's Orbbec and the real arm's D415 at the same joints: from the primary
+pose the Orbbec is 0.27 m from the marker at 25 deg incidence (the detector
+needs 10..60), 13 to 39 deg with the printer 3 cm and 3 deg off, the whole
+marker in the image at every such offset, the arm 17 cm from the printer's and
+door's boxes. The two fallbacks see the whole marker at the nominal pose. The
+door-test layout's poses (d 0.80) were below joint2's limit once the arm model's
+joint2 turned positive, and were dropped. What Gazebo showed with the earlier
+poses: `research/HANDOFF.md` 5f.13.
 
 ### Door: step by step
 

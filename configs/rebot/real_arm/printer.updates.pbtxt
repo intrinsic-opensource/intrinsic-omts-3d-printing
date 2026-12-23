@@ -8,10 +8,10 @@
 # the front face 250 mm ahead of the base's centre, the centre of the front
 # face 350 mm to the robot's left, facing the robot's right as before: origin
 # (0.250 + 0.2065, 0.350) = (0.4565, 0.35), yaw +90 deg. Chosen offline
-# (research/REAL_ARM_PERCEPTION.md) so that the door (open to its 90 deg stop)
-# clears the robot's base by 12 cm, a view within the joint limits sees the
-# whole bed under the front crossbar (view.updates.pbtxt), and a grasp at the
-# bed's front edge holds the shoulder at about 10.7 N·m.
+# (research/REAL_ARM.md#3-the-cell-and-calibration) so that the door (open to
+# its 90 deg stop) clears the robot's base by 12 cm, a view within the joint
+# limits sees the whole bed under the front crossbar (view.updates.pbtxt), and a
+# grasp at the bed's front edge holds the shoulder at about 10.7 N·m.
 #
 # Fifth placement (2026-12-18, by tape): front face 225 mm ahead, its centre
 # 280 mm to the left: origin (0.4315, 0.28). No view within the joint limits saw
@@ -47,10 +47,11 @@
 # Moved closer after the first placement (front face 490 mm, origin 0.6965):
 # a grasp near the bed's centre there held the shoulder at about -14.5 N.m and
 # tripped joint2's overload protection after about 40 s above 11 N.m
-# (research/REAL_ARM_PERCEPTION.md). The camera check of that placement (D415
-# at the rest pose, encoders synced; capture kept locally, not published): the
-# table level at z 0 to 0.5 deg; the bed's front edge, the front panel and the
-# table's edge all about 105 mm further than the shared pose, matching the tape.
+# (research/REAL_ARM.md#3-the-cell-and-calibration). The camera check of that
+# placement (D415 at the rest pose, encoders synced; capture kept locally, not
+# published): the table level at z 0 to 0.5 deg; the bed's front edge, the front
+# panel and the table's edge all about 105 mm further than the shared pose,
+# matching the tape.
 updates {
   update_transform {
     node_a { by_name { object { object_name: "root" } } }

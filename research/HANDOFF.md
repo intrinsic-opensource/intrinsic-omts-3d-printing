@@ -13,7 +13,7 @@ This file records what has been decided and what to do next.
 | Repo | `https://github.com/intrinsic-opensource/intrinsic-omts-3d-printing`, branch `added-rebot-solution` |
 | Research commit | `87a4fb8` "Printer unloading viability research", on top of upstream `main` at `48be90d` (#151). Upstream has since been merged in through #156. |
 | Cluster-native plan | `research/CLUSTER_NATIVE_HANDOFF.md`: where the cell deviates from Intrinsic Core's services-and-skills design, and the steps to close it. C1 (the cell registers its own pose estimator with a skill) is done. |
-| Real arm | `research/REAL_ARM_HANDOFF.md`: the real reBot B601-RS through the actuator_chain ICON hardware module (`--//:rebot_hardware=real`), steps and status (section 5g points there); `research/REAL_ARM_PERCEPTION.md`: the wrist D415 and the real pick; `research/REAL_ARM_DOOR.md` and `research/REAL_ARM_DOOR_CLOSE.md`: the real arm opening and closing the printer door |
+| Real arm | [`research/REAL_ARM.md`](REAL_ARM.md): the real reBot B601-RS through the actuator_chain ICON hardware module (`--//:rebot_hardware=real`): status, deploy and run, calibration, the wrist D415 and the real pick, opening and closing the printer door, faults, decisions and a run log (section 5g points there) |
 | Printer design notes | `research/PRINTER_UNLOADING.md` (trimmed 2026-10-22; the full feasibility study, including the SO-101 evaluation, is at commit `d2501bb`) |
 | Arm comparison (decided) | Summarized in section 6.3; the full comparison (`ARM_SELECTION_REQUEST.md`) is in git history at `6f15cc8` |
 | SO-101 URDF | `research/so101_new_calib.urdf`, from the earlier SO-101 evaluation; superseded by the reBot decision |
@@ -78,9 +78,9 @@ pip; it was installed per-user with `get-pip.py --user`, then
 | Decision | Consequence |
 | --- | --- |
 | **Arm: Seeed reBot Arm** | Replaces the SO-101 plan (study section 7, at commit `d2501bb`). The B601-RS is the working assumption until the variant is confirmed. |
-| ~~**ICON support for the reBot is expected from Intrinsic Core**~~ Superseded 2026-12-15 | Was: hardware only, likely for the B601-RS; this project would not write or validate a driver. Neither the pinned Core nor Core's `main` has one (2026-12-14). Now: the real arm runs on `strang_prototype_icon`'s actuator_chain ICON hardware module (`hardware_modules/actuator_chain`, built in OMTS since step 1 of `REAL_ARM_HANDOFF.md`), behind a build flag. The simulation model stays ours, and is to be corrected to the real arm's conventions (section 5g). |
+| ~~**ICON support for the reBot is expected from Intrinsic Core**~~ Superseded 2026-12-15 | Was: hardware only, likely for the B601-RS; this project would not write or validate a driver. Neither the pinned Core nor Core's `main` has one (2026-12-14). Now: the real arm runs on `strang_prototype_icon`'s actuator_chain ICON hardware module (`hardware_modules/actuator_chain`, built in OMTS since step 1 of [`REAL_ARM.md`](REAL_ARM.md#1-status)), behind a build flag. The simulation model stays ours, and is to be corrected to the real arm's conventions (section 5g). |
 | **Target compute: NVIDIA Jetson (Orin or Thor)** | ARM64 support is expected. Seeed sells reBot kits bundled with Jetson Orin or Thor. |
-| ~~**Simulation first**~~ Superseded 2026-12-15 | Was: hardware waits for ICON support for the arm. Milestone 1 ran in Gazebo (`--operation_mode=sim`); the real arm now runs through the actuator_chain module (`research/REAL_ARM_HANDOFF.md`), and new behavior is still rehearsed in simulation first. |
+| ~~**Simulation first**~~ Superseded 2026-12-15 | Was: hardware waits for ICON support for the arm. Milestone 1 ran in Gazebo (`--operation_mode=sim`); the real arm now runs through the actuator_chain module ([`research/REAL_ARM.md`](REAL_ARM.md)), and new behavior is still rehearsed in simulation first. |
 | **No target printer yet** | The target printer stays undecided; the project is currently tested with the Prusa Core One+ (Gen 2). Milestone 1 started in an empty cell; a stand-in printer joined in step 2a, and a Prusa Core One model replaced it in step 3c-2 as the cell's printer for now. |
 | **Spiral workflow** | Start simple and add complexity in small steps, with something to demo at every step (section 5, and `CLAUDE.md`). |
 
@@ -2201,7 +2201,7 @@ printed or fitted; the door geometry is the original Core One STEP.
   never pushes it towards the printer, never lifts it and never brushes the
   plate. Closing pushes the bar only along an arc about the hinge and lets go
   short of closed, never pressing the door shut: the real arm's
-  `build_close_door_tree` (`research/REAL_ARM_DOOR_CLOSE.md`) runs the
+  `build_close_door_tree` ([`research/REAL_ARM.md`](REAL_ARM.md#closing-close_door_bt)) runs the
   opening's arc in reverse and releases at `door.close_release_deg` (20 deg)
   for the magnet to finish; the simulated unload (5i) guides it back by the
   held bar and lets go at about 6 deg (`unload.close_release_deg`) for the
@@ -2260,7 +2260,7 @@ jaws by width, gripper type `icon_jaws`): the module image builds in OMTS, and O
 model, which was mirrored against the real arm (every joint axis had the
 opposite sign), now follows the real arm's conventions and moves through its
 named poses in simulation. Plan, steps and
-open questions: [`REAL_ARM_HANDOFF.md`](REAL_ARM_HANDOFF.md).
+open questions: [`REAL_ARM.md`](REAL_ARM.md).
 
 ---
 
@@ -2487,7 +2487,7 @@ bleed, the gripper blocking the view), the real hinge's torque, and everything
 on hardware.
 
 **Merged with the real-arm door work (2026-12-23).** `feat/rebot-real-door`
-(5g, `research/REAL_ARM_DOOR.md`, `research/REAL_ARM_DOOR_CLOSE.md`) came in
+(5g, [`research/REAL_ARM.md`](REAL_ARM.md#4-door-open-and-close)) came in
 with the measured door and the real arm's conventions; this flow keeps
 running in its own build variant. What changed for it, and what is open:
 

@@ -17,8 +17,9 @@
 The tree is src/behaviors/open_door.py's `build_close_door_tree`: the opening
 tree's grasp, at the door's open stop (`door.target_deg`), and its arc run
 backwards down to `door.close_release_deg`, then release, back off and home.
-It pushes the handle's bar towards the pane (research/REAL_ARM_DOOR_CLOSE.md:
-on the real door the owner accepted that the handle may come off).
+It pushes the handle's bar towards the pane
+(research/REAL_ARM.md#4-door-open-and-close: on the real door the owner accepted
+that the handle may come off).
 
 Make sure the door is open at its stop when it starts: the tree plans from
 there. Before a run it checks:
