@@ -95,13 +95,10 @@ config_setting(
 # hinge=self_closing: passive, and the hinge shuts the door by itself from
 # about 15 deg (printer_self_closing_sdf below); further open it stays where it
 # is left. The 15 deg is the user's statement about the real hinges; the torque
-# is an ASSUMPTION, not measured on a printer. It also gives the door the
-# model's former range, open to 180 deg (door_hinge's lower limit -1.5708 in
-# place of the real door's 90 deg stop at 0; src/core/door.py Q_LOWER_WIDE), for
-# the simulated unload flow (tools/printer/unload_printer), which opens the
-# door to 115 deg: SIMULATION ONLY, the real door stops at 90 deg. Like
-# hinge=passive it changes the shared printer asset, so it changes the omts
-# cell (//:omts_solution) too. All three apply on top of bed and collision.
+# is an ASSUMPTION, not measured on a printer. The door keeps the measured
+# 0..90 deg range (the real door's stop), which the simulated unload flow
+# (tools/printer/unload_printer) opens to. Like hinge=passive it changes the
+# shared printer asset, so it changes the omts cell (//:omts_solution) too. All three apply on top of bed and collision.
 string_flag(
     name = "hinge",
     build_setting_default = "held",
@@ -238,16 +235,14 @@ genrule(
         "self_closing_hinge.sdf.frag",
     ],
     outs = ["3d_printer_self_closing.sdf"],
-    # The door's range widened to 180 deg (see the hinge flag), then the
-    # fragment inserted before </model>; the test fails the build if the
-    # lower limit was not found.
+    # The fragment inserted before </model>; the test fails the build if it
+    # was not.
     cmd = " ".join([
-        "sed -e 's#<lower>0.0</lower>#<lower>-1.5708</lower>#'",
-        "-e '\\#</model>#{' -e 's#</model>##'",
+        "sed -e '\\#</model>#{' -e 's#</model>##'",
         "-e 'r $(location self_closing_hinge.sdf.frag)'",
         "-e 'a </model>' -e '}'",
         "$(location 3d_printer_passive.sdf) > $@",
-        "&& test $$(grep -c '<lower>-1.5708</lower>' $@) -eq 1",
+        "&& test $$(grep -c 'gz::sim::systems::ApplyJointForce' $@) -ge 1",
     ]),
 )
 

@@ -69,8 +69,8 @@ class HandleError(Exception):
 class Search:
   """Degrees and metres."""
 
-  min_theta: float = 85.0
-  max_theta: float = 180.0
+  min_theta: float = 75.0
+  max_theta: float = door.THETA_MAX_DEG
   min_score: float = 0.8
   min_coverage: float = 0.4
   max_arc_error: float = 0.015

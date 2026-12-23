@@ -99,12 +99,9 @@ door:
   grip_frame_name: "handle_grip"
   radial_origin_object_name: "root"
   hinge_joint_name: "door_hinge"
-  # The self-closing hinge variant's range (--//models/printer:hinge=
-  # self_closing, simulation only): closed at pi/2, open to 180 deg at
-  # -pi/2, past the real door's 90 deg stop (src/core/door.py Q_LOWER_WIDE;
-  # research/HANDOFF.md 5i, open items).
+  # The measured hinge (src/core/door.py): closed at pi/2, open to the door's
+  # 90 deg stop at 0.
   hinge_closed_q: 1.5708
-  hinge_open_q: -1.5708
   # Not used by unload_printer: the scan measured the printer, so the door
   # tree neither looks for the marker nor moves here; it plans the pre-grasp
   # from where the scan left the arm.
@@ -117,15 +114,28 @@ door:
     - id: 1
       position: [-0.10295, 0.2457, 0.476]
       quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
-  # geometry.json door: 115 deg, fallback 100.
-  target_deg: 115.0
-  fallback_deg: [100.0]
-  num_waypoints: 46
+  # To the door's 90 deg stop in one swing, as on the real arm
+  # (app_config_real.yaml): the hinge goes no further, so there is no shorter
+  # fallback worth opening to.
+  target_deg: 90.0
+  fallback_deg: []
+  num_waypoints: 36
   grip_depth_m: 0.015
   approach_offset_m: 0.06
   handle_entity_name: "crank_handle"
   orientation_mode: "RADIAL"
   pitch_deg: 0.0
+  # At the 90 deg stop the bar is beside the robot's base: RADIAL alone ends
+  # with the tool pointing away from the base and its 60 mm back-off puts the
+  # wrist centre on joint 1's axis (0 mm at 90 deg), where the planner finds
+  # no IK (Gazebo 2026-12-23: the door reached 89.2 deg, then the back-off
+  # failed, exit 14). Here the grip's turn on the bar ends 140 deg clockwise
+  # of the hinge-to-bar line, from about 75 deg on: the tool ends pointing
+  # 37 deg (root) instead of 69, and the back-off keeps the wrist 112 mm off
+  # the axis. Offline (analytic IK, real limits, 2.5 deg steps): continuous,
+  # joint steps up to 0.47 rad, joint-limit margin 0.07 rad (joint 4). A
+  # narrow choice: -135 and -145 jump branches or keep 0.02 rad.
+  end_angle_to_radius_deg: -140.0
   joint_tightness_rad: 0.05
   frame_prefix: "door_arc"
 
@@ -179,12 +189,16 @@ unload:
   # located from `view` (bed view A).
   bed_view_fallback_joints:
     - [0.85558, 0.92857, 1.01739, -0.37883, 1.01111, 0.24769]
-  # geometry.json handle_looks (final): look_door_100_180. Its second,
-  # look_door_90_100, has joint 4 at -1.570, outside the real arm's -1.4, and
-  # no in-limit pose sees the handle from the same place: dropped, so a door
-  # between 90 and 100 deg is not looked for (research/HANDOFF.md 5i).
-  handle_look_joints:
-    - [-1.01293, 0.63697, 2.30139, -1.37565, -0.02377, 0.00705]
+  # None. At the 90 deg stop the bar is beside the robot's base (root
+  # (0.076, 0.197) at d 0.75), and no wrist-camera pose within the real arm's
+  # joint limits sees it from beyond the D415's 0.45 m depth minimum with the
+  # bar above the gripper rows (unload.ignore_rows_from): offline, the best
+  # in-limit views hold joints 2 and 4 at their bounds and still put the bar
+  # at rows 580-620, the old look_door_100_180 at row ~636 and 0.40 m. The
+  # door is then taken from the world reading (Gazebo; on the real arm, where
+  # the opening left it) and the bar from the door model
+  # (tools/printer/unload_flow.py, research/HANDOFF.md 5i).
+  handle_look_joints: []
   # geometry.json closing.release_command_deg (final).
   close_release_deg: 6.0
   # The closing arc's waypoints keep 1 deg (as far as steps of at most 2.5 deg
@@ -205,8 +219,9 @@ unload:
   # sensitive: 2 cm off and the swing jumps branches near 50 deg (the plan
   # then fails, before the grasp). Gazebo (2026-12-18): low origin closes from
   # 90, 92.5 and 92.9 deg but not 94 (joint margin 0.01); the radial origin
-  # closes from 94 and up, hence the switch at 93.5.
-  close_low_below_deg: 93.5
+  # closes from 94 and up. The door now stops at 90, so every closing uses
+  # the low origin: the switch sits just past the stop.
+  close_low_below_deg: 90.5
   close_low_origin_position: [0.1014, 0.94, 0.0]
   close_low_avoid_deg: 52.05
   # geometry.json outfeed (final): one per outfeed spot, on the ground to the

@@ -41,8 +41,9 @@ It runs one operation per step and checks the result before the next one
   pick           grasp it, lift it 20 mm straight up, take it 200 mm level
                  out of the printer (along the printer's +y)
   place          set it down at the outfeed spot
-  find_handle    look for the open door's handle; above 122 deg the arm
-                 cannot close it: stop before touching it (exit 23)
+  find_handle    look for the open door's handle; past the door's 90 deg
+                 stop the arm cannot close it: stop before touching it
+                 (exit 23)
   guide_door     plan the grasp and the closing arc at the pre-grasp (nothing
                  touched before a plan; the door re-measured just before the
                  grasp), then guide the door from its measured angle to a few
@@ -169,7 +170,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     default=None,
     help="Test aid, simulation only: just before the handle search, set the"
     " door to this angle (belief, then Gazebo reset from the belief world),"
-    " as a real door may drift after opening. In (0, 180]; refused (exit 2)"
+    " as a real door may drift after opening. In (0, 90]; refused (exit 2)"
     " with --skip_close or a --stop_after before find_handle.",
   )
   parser.add_argument(
@@ -528,15 +529,8 @@ class ClusterCell:
         self._door_cfg,
         measured_deg=measured_deg,
         park_joints=self._unload.start_joints,
-        # Back the way find_handle came: the looks up to the one that covers
-        # this angle (geometry: 100..180, then 90..100), in reverse.
-        via_joints=list(
-          reversed(
-            self._unload.handle_look_joints[
-              : 1 if measured_deg >= 100.0 else None
-            ]
-          )
-        ),
+        # Back the way find_handle came: its looks, in reverse.
+        via_joints=list(reversed(self._unload.handle_look_joints)),
       ),
     )
 
@@ -556,7 +550,7 @@ class ClusterCell:
     names = list(printer.joint_entity_names)
     q = [float(v) for v in printer.joint_positions]
     q[names.index(self._config.door.hinge_joint_name)] = door.theta_to_q(
-      theta_deg, q_lower=self._config.door.hinge_open_q
+      theta_deg
     )
     q[names.index(sync_door.CRANK_JOINT_NAME)] = door.HANDLE_BAR_REST_Q_RAD
     self._world.update_joint_positions(printer, q)
@@ -647,7 +641,7 @@ class ClusterCell:
     names = list(printer.joint_entity_names)
     positions = [float(v) for v in printer.joint_positions]
     positions[names.index(door_cfg.hinge_joint_name)] = door.theta_to_q(
-      reading.door_deg, q_lower=door_cfg.hinge_open_q
+      min(max(reading.door_deg, 0.0), door.THETA_MAX_DEG)
     )
     positions[names.index(sync_door.CRANK_JOINT_NAME)] = reading.crank_q
     self._world.update_joint_positions(printer, positions)
@@ -657,7 +651,7 @@ class ClusterCell:
   def world(self) -> flow.WorldReading | None:
     if self._assume_world:
       return self._assumed_world()
-    state = sync_door.gazebo_state(q_lower=self._config.door.hinge_open_q)
+    state = sync_door.gazebo_state()
     if state is None:
       return None
     return reading_from_state(
@@ -742,8 +736,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"[!] Setup failed, nothing ran: {type(e).__name__}: {e}")
     return flow.EXIT_SETUP_FAILED
   drift = args.test_door_drift_deg
-  if drift is not None and not 0.0 < drift <= 180.0:  # False for NaN
-    print(f"[!] --test_door_drift_deg must be in (0, 180], got {drift}")
+  if drift is not None and not 0.0 < drift <= door.THETA_MAX_DEG:  # NaN too
+    print(f"[!] --test_door_drift_deg must be in (0, 90], got {drift}")
     return flow.EXIT_BAD_ARGS
   if drift is not None and args.real_arm:
     print("[!] --test_door_drift_deg is a simulation aid, not for --real_arm")

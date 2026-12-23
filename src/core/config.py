@@ -575,12 +575,7 @@ class DoorConfig:
       hinge_joint_name: The printer's door joint.
       hinge_closed_q: The door joint's position with the door closed, rad.
         Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`,
-        which must not go below `hinge_open_q`.
-      hinge_open_q: The door joint's position at the hinge's open limit, rad,
-        below `hinge_closed_q`: 0, the real door's 90 deg stop
-        (models/printer, src/core/door.py), unless the printer's hinge
-        variant widens it (`--//models/printer:hinge=self_closing`,
-        simulation only: -1.5708, 180 deg).
+        so it must be at least `radians(target_deg)`.
       look_joints: Arm joint positions from which the wrist camera sees the
         door's marker(s), rad.
       look_joints_fallbacks: More look poses (rad, each as long as
@@ -682,7 +677,6 @@ class DoorConfig:
   home_joint_configuration: str | None = None
   close_release_deg: float = 0.0
   radial_origin_frame_name: str | None = None
-  hinge_open_q: float = 0.0
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -720,20 +714,14 @@ class DoorConfig:
         f"door.target_deg / door.num_waypoints must be at most "
         f"{DOOR_MAX_STEP_DEG} deg, got {step:g} deg."
       )
-    if self.hinge_open_q >= self.hinge_closed_q:
-      raise ValueError(
-        f"door.hinge_open_q ({self.hinge_open_q}) must be below "
-        f"door.hinge_closed_q ({self.hinge_closed_q})."
-      )
     if (
-      self.hinge_closed_q - math.radians(self.target_deg)
-      < self.hinge_open_q - _HINGE_Q_TOLERANCE_RAD
+      self.hinge_closed_q
+      < math.radians(self.target_deg) - _HINGE_Q_TOLERANCE_RAD
     ):
       raise ValueError(
-        f"door.hinge_closed_q - radians(door.target_deg) "
-        f"({self.hinge_closed_q - math.radians(self.target_deg):.5f}) must "
-        f"be at least door.hinge_open_q ({self.hinge_open_q}): the opened "
-        "door joint would go past the hinge's open limit."
+        f"door.hinge_closed_q ({self.hinge_closed_q}) must be at least "
+        f"radians(door.target_deg) ({math.radians(self.target_deg):.5f}): "
+        "the opened door joint would go below 0."
       )
     if self.grip_depth_m < 0.0:
       raise ValueError(
@@ -825,7 +813,6 @@ class DoorConfig:
         raise ValueError(f"door.{name} must not contain '/'.")
     for name in (
       "hinge_closed_q",
-      "hinge_open_q",
       "marker_size_m",
       "target_deg",
       "grip_depth_m",
@@ -1026,7 +1013,10 @@ class UnloadConfig:
       bed_centre: Centre of the bed's surface in the printer frame, metres.
       bed_half_extents: Half the searched bed area along the printer's x and y.
       parts: The known parts.
-      handle_look_joints: Look poses for the open door's handle, rad.
+      handle_look_joints: Look poses for the open door's handle, rad. May be
+        empty: the door is then taken from the world reading (Gazebo, or
+        where the opening left it on a real arm) and the bar from the door
+        model (tools/printer/unload_flow.py).
       close_release_deg: The door angle the closing arc ends at, where the arm
         lets go, degrees.
       outfeed_positions: (x, y) of each of `outfeed.spots`, on the ground.
@@ -1120,7 +1110,8 @@ class UnloadConfig:
     ):
       rows = getattr(self, key)
       if not isinstance(rows, tuple) or (
-        not rows and key != "bed_view_fallback_joints"
+        not rows
+        and key not in ("bed_view_fallback_joints", "handle_look_joints")
       ):
         raise ValueError(f"unload.{key} must be a non-empty list.")
       for index, row in enumerate(rows):

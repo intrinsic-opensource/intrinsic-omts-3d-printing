@@ -339,12 +339,10 @@ def swing_alternatives(door_cfg: DoorConfig) -> list[SwingAlternative]:
 def hinge_position(door_cfg: DoorConfig, angle_deg: float) -> float:
   """The door joint's position (rad) with the door open by `angle_deg`.
 
-  DoorConfig keeps `hinge_closed_q - radians(target_deg)` at or above
-  `hinge_open_q`; the clamp only absorbs its rounding tolerance.
+  DoorConfig keeps `radians(target_deg)` within `hinge_closed_q`; the clamp
+  only absorbs its rounding tolerance.
   """
-  return max(
-    door_cfg.hinge_open_q, door_cfg.hinge_closed_q - math.radians(angle_deg)
-  )
+  return max(0.0, door_cfg.hinge_closed_q - math.radians(angle_deg))
 
 
 def _contact_pairs(

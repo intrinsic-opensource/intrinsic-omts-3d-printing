@@ -375,23 +375,29 @@ class UnloadTreesTest(absltest.TestCase):
     self.assertIn(explore_unload.RETRACT_FRAME, written)
 
   def test_find_handle_looks_in_turn_and_moves_stop(self):
+    # The committed cell has no look (none sees the bar at the 90 deg stop);
+    # a cell that has some tries them in turn.
+    looks = ((0.1,) * 6, (0.2,) * 6)
+    config = dataclasses.replace(
+      self.config,
+      unload=dataclasses.replace(self.config.unload, handle_look_joints=looks),
+    )
     root = self._no_branch(
-      explore_unload.build_find_handle_tree(
-        self.solution, self.robot, self.config
-      )
+      explore_unload.build_find_handle_tree(self.solution, self.robot, config)
     )
     self.assertTrue(root.sequence.children[0].HasField("sequence"))
     calls = self.solution.calls["ai.omts.locate_door_handle"]
-    self.assertLen(calls, len(self.config.unload.handle_look_joints))
+    self.assertLen(calls, len(looks))
     for call in calls:
       self.assertEqual(
-        (call["min_theta_deg"], call["max_theta_deg"]), (85.0, 180.0)
+        (call["min_theta_deg"], call["max_theta_deg"]),
+        (75.0, door.THETA_MAX_DEG),
       )
       self.assertEqual(call["ignore_rows_from"], 480)
       self.assertEqual(call["return_value_key"], explore_unload.HANDLE_RESULT)
 
   def test_closing_approach_writes_every_layout_and_touches_nothing(self):
-    for start in (90.0, 115.0, 122.0, 180.0):
+    for start in (80.0, 85.0, 90.0):
       with self.subTest(start=start):
         solution, robot, gripper = _fake_solution(), _robot(), _gripper()
         layouts = door.closing_layouts(start, 6.0, 85.2, 1.0)
@@ -420,14 +426,14 @@ class UnloadTreesTest(absltest.TestCase):
   def test_closing_plan_is_of_the_guides_two_moves(self):
     planner, runner = _robot(), _robot()
     open_door.build_plan_guide_tree(
-      planner, self.config.door, start_deg=100.0, release_deg=6.0, waypoints=41
+      planner, self.config.door, start_deg=89.0, release_deg=6.0, waypoints=41
     )
     open_door.build_guide_door_tree(
       _fake_solution(),
       runner,
       _gripper(),
       self.config.door,
-      start_deg=100.0,
+      start_deg=89.0,
       release_deg=6.0,
       waypoints=41,
     )
@@ -459,7 +465,7 @@ class UnloadTreesTest(absltest.TestCase):
       robot,
       gripper,
       self.config.door,
-      start_deg=100.0,
+      start_deg=89.0,
       release_deg=6.0,
       waypoints=41,
     )
@@ -485,7 +491,7 @@ class UnloadTreesTest(absltest.TestCase):
         robot,
         gripper,
         self.config.door,
-        start_deg=100.0,
+        start_deg=89.0,
         release_deg=6.0,
       )
 
@@ -494,7 +500,7 @@ class UnloadTreesTest(absltest.TestCase):
       self.solution,
       self.robot,
       self.config.door,
-      measured_deg=100.0,
+      measured_deg=89.0,
       park_joints=self.config.unload.start_joints,
     )
     self.assertEqual(
@@ -508,16 +514,13 @@ class UnloadTreesTest(absltest.TestCase):
       self.solution,
       self.robot,
       self.config.door,
-      measured_deg=95.0,
+      measured_deg=85.0,
       park_joints=self.config.unload.start_joints,
-      via_joints=list(reversed(self.config.unload.handle_look_joints)),
+      via_joints=[(0.2,) * 6, (0.1,) * 6],
     )
     self.assertEqual(
       [c.name for c in via.children][1:],
-      [
-        f"Back by handle look {i}"
-        for i in range(1, len(self.config.unload.handle_look_joints) + 1)
-      ]
+      [f"Back by handle look {i}" for i in (1, 2)]
       + ["Park, else stay at the handle look"],
     )
     self.gripper.build_open_task.assert_not_called()
@@ -602,8 +605,8 @@ class UnloadTreesTest(absltest.TestCase):
     selectors = [n for n in _walk(root) if n.HasField("selector")]
     self.assertLen(selectors, 1)
     (selector,) = selectors
-    # 115 and its fallback 100, then the give-up, always true.
-    self.assertLen(selector.selector.branches, 3)
+    # 90 (the door's stop, no fallback), then the give-up, always true.
+    self.assertLen(selector.selector.branches, 2)
     self.assertEqual(
       selector.selector.branches[-1].condition.blackboard.cel_expression,
       "true",

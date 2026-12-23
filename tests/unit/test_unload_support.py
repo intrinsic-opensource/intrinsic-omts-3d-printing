@@ -45,7 +45,7 @@ _STATE = run_metadata_pb2.RunMetadata
 
 class DoorFromBarTest(absltest.TestCase):
   def test_round_trip(self):
-    for theta in (0.0, 6.0, 45.0, 90.0, 115.0, 136.0, 180.0):
+    for theta in (0.0, 6.0, 45.0, 85.0, 90.0):
       got = door.theta_from_bar(door.knob_in_printer(theta))
       self.assertAlmostEqual(got, theta, places=6)
 
@@ -62,6 +62,9 @@ class DoorFromBarTest(absltest.TestCase):
     # A point on the circle where the door cannot be.
     with self.assertRaisesRegex(ValueError, "range"):
       door.theta_from_bar(door.point_in_printer(door.KNOB_POS, 250.0))
+    # Past the door's 90 deg stop.
+    with self.assertRaisesRegex(ValueError, "range"):
+      door.theta_from_bar(door.knob_in_printer(115.0))
 
 
 class ClosingLayoutsTest(absltest.TestCase):
@@ -148,14 +151,16 @@ class UnloadConfigTest(absltest.TestCase):
     self.assertEmpty(unload_printer.placeholders(config))
     self.assertEqual(unload.nominal_printer_position, (0.75, -0.0064, 0.0))
     self.assertLen(unload.scan_joints, 4)
-    self.assertLen(unload.handle_look_joints, 1)
+    # No handle look: none sees the bar at the 90 deg stop (the config).
+    self.assertEmpty(unload.handle_look_joints)
     self.assertLen(unload.bed_view_fallback_joints, 1)
     self.assertEqual(unload.close_release_deg, 6.0)
     self.assertEqual((unload.lift_m, unload.retract_m), (0.02, 0.2))
     self.assertEqual(unload.ignore_rows_from, 480)
     self.assertEqual(config.cycle.lift_after_grasp_m, 0.0)
-    self.assertEqual(config.door.target_deg, 115.0)
-    self.assertEqual(config.door.fallback_deg, (100.0,))
+    self.assertEqual(config.door.target_deg, 90.0)
+    self.assertEqual(config.door.target_deg, door.THETA_MAX_DEG)
+    self.assertEqual(config.door.fallback_deg, ())
     self.assertFalse(config.door.detect)
     self.assertLen(config.unload.outfeed_positions, len(config.outfeed.spots))
 
@@ -188,11 +193,12 @@ class UnloadConfigTest(absltest.TestCase):
 
   def test_closing_near_90_uses_the_low_origin(self):
     unload = load_app_config(_CONFIG).unload
+    # Every door up to the 90 deg stop closes from the low origin.
+    self.assertTrue(unload.closing_uses_low_origin(80.0))
     self.assertTrue(unload.closing_uses_low_origin(90.0))
-    self.assertTrue(unload.closing_uses_low_origin(93.4))
-    self.assertFalse(unload.closing_uses_low_origin(93.5))
+    self.assertFalse(unload.closing_uses_low_origin(90.5))
     self.assertEqual(unload.closing_avoid_deg(90.0), 52.05)
-    self.assertEqual(unload.closing_avoid_deg(115.0), 85.2)
+    self.assertEqual(unload.closing_avoid_deg(91.0), 85.2)
     off = self._load(
       lambda r: [
         r["unload"].pop(k)

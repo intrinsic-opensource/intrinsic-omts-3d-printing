@@ -2,13 +2,15 @@
 # proto-message: intrinsic_proto.world.ObjectWorldUpdates
 
 # Unload layout (--//models/printer:layout=unload): the printer at d = 0.75 m,
-# in line with the arm, where offline checks find both the door's swing to 130
-# deg and the bed grasp in reach (the door needs d >= 0.70, the bed grasp has no
-# IK from 0.78). One known part is on the bed and the others are parked. Applied
-# after printer.updates, printed_part.updates, test_parts.updates and the door
-# files, whose printer and part poses it overrides. Deploy it with the door
-# closed and the passive hinge (--//models/printer:door=closed
-# --//models/printer:hinge=passive).
+# in line with the arm, where the bed grasp is in reach (no IK from 0.78) and
+# the door opens to its 90 deg stop (Gazebo, 2026-12-23: the bar then stands
+# beside the robot's base, root (0.076, 0.197)). It was chosen for a 130 deg
+# swing on the former 180 deg hinge; with the real arm's limits, closing from
+# the stop is open (research/HANDOFF.md 5i). One known part is on the bed and
+# the others are parked. Applied after printer.updates, printed_part.updates,
+# test_parts.updates and the door files, whose printer and part poses it
+# overrides. Deploy it with the door closed and the self-closing hinge
+# (--//models/printer:door=closed --//models/printer:hinge=self_closing).
 #
 # NOTE: like printer_door_test.updates.pbtxt, this moves only the printer and
 # the parts. `view` and `outfeed_transit` (scene.updates.pbtxt) keep their poses

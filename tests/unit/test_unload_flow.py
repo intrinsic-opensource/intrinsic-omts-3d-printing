@@ -17,6 +17,7 @@
 
 import dataclasses
 import math
+from unittest import mock
 
 from absl.testing import absltest, parameterized
 
@@ -58,6 +59,42 @@ class FlowTest(parameterized.TestCase):
     self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
     self.assertEqual(cell.calls, _HAPPY)
     self.assertTrue(any("closed" in line for line in lines))
+
+  def test_without_a_handle_look_the_door_comes_from_the_world(self):
+    # No pose sees the bar at the 90 deg stop: the cell's config has no look.
+    for assume in (False, True):
+      with self.subTest(assume=assume):
+        cell = FakeCell()
+        cell.assume = assume
+        cfg = unload_config(handle_look_joints=())
+        lines: list[str] = []
+        code = flow.run(cell, cfg, flow.Options(), say=lines.append)
+        self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
+        self.assertNotIn("find_handle", cell.calls)
+        self.assertEqual(cell.calls, [c for c in _HAPPY if c != "find_handle"])
+        self.assertIn("no handle look: door at 89.0 deg", "\n".join(lines))
+        self.assertIn(89.0, cell.door_writes)
+
+  def test_without_a_handle_look_an_unparked_arm_is_said_so(self):
+    cell = FakeCell()
+    cell.fail["approach_handle"] = flow.OperationFailed("no IK")
+    cell.leave_parks = False
+    cell.leave_arm = (0.5,) * 6
+    cfg = unload_config(handle_look_joints=())
+    lines: list[str] = []
+    code = flow.run(cell, cfg, flow.Options(), say=lines.append)
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.GUIDE_DOOR], lines)
+    self.assertIn("The arm is not parked", "\n".join(lines))
+
+  def test_without_a_handle_look_a_drifted_door_is_not_touched(self):
+    cell = FakeCell()
+    cfg = unload_config(handle_look_joints=())
+    lines: list[str] = []
+    code = flow.run(
+      cell, cfg, flow.Options(test_door_drift_deg=60.0), say=lines.append
+    )
+    self.assertEqual(code, flow.EXIT_CODES[flow.Phase.FIND_HANDLE], lines)
+    self.assertNotIn("approach_handle", cell.calls)
 
   def test_exit_codes_are_distinct_per_phase(self):
     codes = list(flow.EXIT_CODES.values())
@@ -199,25 +236,24 @@ class FlowTest(parameterized.TestCase):
       self.assertIn(skipped, text)
     # The camera's handle angle, the release angle, then shut by the hinge.
     at = cell.door_writes.index(6.0)
-    self.assertIn(115.0, cell.door_writes[:at])
+    self.assertIn(89.0, cell.door_writes[:at])
     self.assertEqual(cell.door_writes[-1], 0.0)
     self.assertIn("closed, door at 0.0 deg (assumed", text)
 
   def test_a_real_arm_takes_the_door_angle_from_the_camera(self):
     cell = FakeCell()
     cell.assume = True
-    cell.door_after_open = 115.0
     original = cell.find_handle
 
-    def drifted():  # the real door swung back to 100 deg after the opening
-      cell.door_deg = 100.0
+    def drifted():  # the real door swung back to 80 deg after the opening
+      cell.door_deg = 80.0
       return original()
 
     cell.find_handle = drifted
     code, lines = self.run_flow(cell)
     self.assertEqual(code, flow.EXIT_DONE, "\n".join(lines))
-    self.assertIn(100.0, cell.door_writes)
-    self.assertNotIn(115.0, cell.release_measured)
+    self.assertIn(80.0, cell.door_writes)
+    self.assertNotIn(89.0, cell.release_measured)
 
   def test_a_real_arm_stops_when_the_bar_and_handle_disagree(self):
     cell = FakeCell()
@@ -349,9 +385,11 @@ class FlowTest(parameterized.TestCase):
       self.assertIn(why, "\n".join(lines))
 
   def test_door_too_wide_to_close_stops_before_touching_it(self):
+    # The door stops at 90, where the arm can close it; the check guards a
+    # reach shorter than the stop.
     cell = FakeCell()
-    cell.door_after_open = 130.0
-    code, lines = self.run_flow(cell)
+    with mock.patch.object(flow, "CLOSE_MAX_DEG", 85.0):
+      code, lines = self.run_flow(cell)
     self.assertEqual(code, flow.EXIT_DOOR_OUT_OF_REACH, lines)
     self.assertEqual(cell.calls[-1], "find_handle")
     self.assertIn("close it by hand", "\n".join(lines))
@@ -360,7 +398,7 @@ class FlowTest(parameterized.TestCase):
 
   def test_door_just_in_reach_is_closed(self):
     cell = FakeCell()
-    cell.door_after_open = 121.5
+    cell.door_after_open = door.THETA_MAX_DEG  # at its stop
     code, lines = self.run_flow(cell)
     self.assertEqual(code, flow.EXIT_DONE, lines)
 
@@ -500,12 +538,12 @@ class FlowTest(parameterized.TestCase):
   def test_closing_tries_layouts_until_one_plans(self):
     cell = FakeCell()
     cfg = unload_config(close_avoid_deg=85.2)
-    first, second, *_ = door.closing_layouts(115.0, 6.0, 85.2, 1.0)
+    first, second, *_ = door.closing_layouts(89.0, 6.0, 85.2, 1.0)
     cell.unplannable = {first}
     lines: list[str] = []
     code = flow.run(cell, cfg, flow.Options(), say=lines.append)
     self.assertEqual(code, flow.EXIT_DONE, lines)
-    self.assertEqual(cell.layouts, [door.closing_layouts(115.0, 6.0, 85.2)])
+    self.assertEqual(cell.layouts, [door.closing_layouts(89.0, 6.0, 85.2)])
     self.assertEqual(cell.planned, [first, second])
     self.assertEqual(cell.guided_with, [second])
 
@@ -517,7 +555,7 @@ class FlowTest(parameterized.TestCase):
     self.assertNotIn("guide_door", cell.calls)
     self.assertNotIn("release_door", cell.calls)
     self.assertEqual(cell.calls[-1], "leave_handle")
-    self.assertEqual(cell.release_measured, [115.0])
+    self.assertEqual(cell.release_measured, [89.0])
     text = "\n".join(lines)
     self.assertIn("did not touch the door", text)
     self.assertIn("close it by hand", text)
@@ -553,7 +591,13 @@ class FlowTest(parameterized.TestCase):
     self.assertNotIn("leave_handle", cell.calls)
 
   def test_test_door_drift_sets_the_door_before_the_search(self):
-    for drift, code in ((140.0, flow.EXIT_DOOR_OUT_OF_REACH), (100.0, 0)):
+    for drift, code in (
+      (
+        60.0,
+        flow.EXIT_CODES[flow.Phase.FIND_HANDLE],
+      ),  # below 75: not looked for
+      (80.0, 0),
+    ):
       with self.subTest(drift):
         cell = FakeCell()
         result, _ = self.run_flow(cell, test_door_drift_deg=drift)
@@ -676,7 +720,7 @@ class FlowTest(parameterized.TestCase):
     self.assertIn("neither parked nor at the handle look", text)
 
   def test_drift_option_is_refused_where_it_cannot_act(self):
-    drift = {"test_door_drift_deg": 100.0}
+    drift = {"test_door_drift_deg": 80.0}
     self.assertIn(
       "--skip_close",
       flow.options_error(flow.Options(skip_close=True, **drift)),
@@ -723,8 +767,8 @@ class FlowTest(parameterized.TestCase):
     cell = FakeCell()
     cell.fail["look_at_bed"] = flow.OperationFailed("ended FAILED")
     self.run_flow(cell)
-    # before open_door (0), after it (115), before and after the look (115)
-    self.assertEqual(cell.door_writes, [0.0, 115.0, 115.0, 115.0])
+    # before open_door (0), after it (89), before and after the look (89)
+    self.assertEqual(cell.door_writes, [0.0, 89.0, 89.0, 89.0])
 
   def test_stop_after_and_skip_close(self):
     cell = FakeCell()

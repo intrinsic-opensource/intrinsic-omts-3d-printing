@@ -56,7 +56,7 @@ from intrinsic.world.proto import (
 from src.behaviors.motions import create_move_to_frame_task
 from src.behaviors.open_door import build_set_belief_door_task
 from src.behaviors.pick import build_grasp_and_retract_tasks
-from src.core import grasp_math, outfeed, poses
+from src.core import door, grasp_math, outfeed, poses
 from src.core.config import (
   AppConfig,
   DoorConfig,
@@ -86,7 +86,7 @@ PART_RESULT = "unload_part_fit"
 HANDLE_RESULT = "unload_handle"
 
 # The door angles the open door's handle is looked for at, degrees.
-HANDLE_SEARCH_DEG = (85.0, 180.0)
+HANDLE_SEARCH_DEG = (75.0, door.THETA_MAX_DEG)
 
 
 def unload_config(config: AppConfig) -> UnloadConfig:

@@ -44,8 +44,9 @@ message LocateDoorHandleParams {
   // Required. The printer object in the world; only its pose is read (its
   // joints are not). It may be wrong by about 10 mm and 1 deg.
   intrinsic_proto.world.TransformNodeReference printer = 3;
-  // The door angles to search, deg: 0 is closed, 180 fully open. Defaults 85
-  // and 180. A minimum of exactly 0 cannot be asked for; use 0.1.
+  // The door angles to search, deg: 0 is closed, 90 fully open (the door's
+  // stop). Defaults 75 and 90. A minimum of exactly 0 cannot be asked for;
+  // use 0.1.
   double min_theta_deg = 4;
   double max_theta_deg = 5;
   // The handle needs at least this score (0 to 1). Default 0.8.
@@ -67,9 +68,8 @@ message LocateDoorHandleResult {
   // printer's hinge.
   double theta_deg = 1;
   // The same as the printer's joint values, rad: door_hinge (pi/2 - theta,
-  // on the self-closing simulated hinge whose range reaches 180 deg;
-  // src/core/door.py Q_LOWER_WIDE), and crank_pivot for the measured heading
-  // of the bar (within half a turn).
+  // src/core/door.py), and crank_pivot for the measured heading of the bar
+  // (within half a turn).
   double door_hinge_rad = 2;
   double crank_pivot_rad = 3;
   // The bar: its position is the centre of the bar on its axis (the grasp

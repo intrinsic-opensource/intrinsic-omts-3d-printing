@@ -72,7 +72,10 @@ EXIT_DOOR_OUT_OF_REACH = 23
 EXIT_INTERRUPTED = 130
 
 # Limits of the checks (the plan's safety review). Lengths in m, angles in deg.
-ARM_START_TOL_RAD = 0.05
+# Just over 0.05: the real arm rests with joints 2 and 3 at 0.05, off the
+# shoulder's stop (configs/rebot/real_arm/README.md; unload.start_joints), and
+# a simulated deployment leaves them at the model's 0.
+ARM_START_TOL_RAD = 0.06
 DOOR_CLOSED_BEFORE_DEG = 2.0
 RESET_POSITION_TOL = 0.015
 SPOT_CLEAR_RADIUS = 0.10
@@ -95,7 +98,9 @@ UNREACHABLE_READS = 3
 STEADY_MIN_S = 1.0
 STEADY_TOL_DEG = 0.5
 STEADY_TRIES = 8
-DOOR_OPEN_DEG = (89.5, 180.0)
+# The door opens to its 90 deg stop; a swing that ends short of 88 leaves too
+# little room for the pick.
+DOOR_OPEN_DEG = (88.0, door.THETA_MAX_DEG)
 PART_AGREE_POSITION = 0.010
 PART_AGREE_YAW_DEG = 5.0
 PART_STANDOFF = (-0.005, 0.010)
@@ -103,7 +108,7 @@ PART_MIN_RISE = 0.010
 PART_HELD_TOL = 0.020
 PART_PLACED_TOL = 0.015
 PART_REST_HEIGHT_TOL = 0.005
-HANDLE_DEG = (85.0, 180.0)
+HANDLE_DEG = (75.0, door.THETA_MAX_DEG)
 HANDLE_OFF_CIRCLE = 0.015
 HANDLE_AGREE_DEG = 2.0
 # The door may move this much between its measurement and the grasp.
@@ -117,9 +122,10 @@ GRASP_LATERAL = 0.030
 GRASP_HEADING_DEG_PER_CM = 4.0
 GRASP_HEADING_TOL_DEG = 8.0
 PART_MAX_TILT_DEG = 5.0
-# The arm can grasp the bar and guide the door from at most this angle
-# (geometry.json closing: one IK branch up to 122 deg).
-CLOSE_MAX_DEG = 122.0
+# The arm can grasp the bar and guide the door from at most this angle: the
+# door's 90 deg stop (geometry.json closing reached 122 deg on the former
+# 180 deg hinge).
+CLOSE_MAX_DEG = door.THETA_MAX_DEG
 RELEASE_MAX_DEG = 10.0
 DOOR_CLOSED_AFTER_DEG = 1.0
 
@@ -774,10 +780,14 @@ class Flow:
         " (belief, then Gazebo reset from it)."
       )
       self._operation(phase, lambda: self._cell.set_test_door(drift))
-    handle = self._door_operation(phase, self._cell.find_handle)
-    reading = self._check_handle(handle, printer)
+    if self._cfg.handle_look_joints:
+      handle = self._door_operation(phase, self._cell.find_handle)
+      reading = self._check_handle(handle, printer)
+      widest = max(reading.door_deg, handle.theta_deg)
+    else:
+      reading = self._door_without_look(phase)
+      widest = reading.door_deg
     self._cell.write_door(reading)
-    widest = max(reading.door_deg, handle.theta_deg)
     if widest > CLOSE_MAX_DEG:
       raise PhaseFailed(
         EXIT_DOOR_OUT_OF_REACH,
@@ -980,13 +990,19 @@ class Flow:
   def _where_left(self) -> str:
     """Where the arm is after `leave_handle`, from its joints."""
     arm = self._anyway("read the arm's joints", self._cell.arm_joints)
-    look = self._cfg.handle_look_joints[0]
+    looks = self._cfg.handle_look_joints
     if arm is not None and _near(arm, self._cfg.start_joints):
       return "Parked."
-    if arm is not None and _near(arm, look):
+    if arm is not None and looks and _near(arm, looks[0]):
       return (
         "No park could be planned: the arm stays at the handle look pose"
-        " (clear of the door at 90..180 deg)."
+        " (clear of the open door)."
+      )
+    if not looks:
+      return (
+        "[!] The arm is not parked (no park could be planned past the open"
+        " door, the park stopped on its way, or the joints cannot be read):"
+        " check it before moving it."
       )
     return (
       "[!] The arm is neither parked nor at the handle look pose (the park"
@@ -1070,6 +1086,25 @@ class Flow:
       f"guide_door: letting go at {reading.door_deg:.1f} deg (3.."
       f"{RELEASE_MAX_DEG:g} expected)"
     )
+
+  def _door_without_look(self, phase: Phase) -> WorldReading:
+    """The door before closing when the cell has no handle look.
+
+    With the door at its 90 deg stop the bar is beside the robot's base: no
+    pose within the arm's limits sees it from beyond the D415's 0.45 m depth
+    minimum above the gripper's rows. The door is then where the world
+    reading puts it (Gazebo; on a real arm, where the opening left it), and
+    the bar where the door model puts it.
+    """
+    reading = self._steady_door(phase)
+    low, high = HANDLE_DEG
+    self._check(
+      phase,
+      low <= reading.door_deg <= high,
+      f"no handle look: door at {reading.door_deg:.1f} deg ({reading.source};"
+      f" limit {low:g}..{high:g})",
+    )
+    return reading
 
   def _check_handle(
     self, handle: HandleFound, printer: poses.Pose

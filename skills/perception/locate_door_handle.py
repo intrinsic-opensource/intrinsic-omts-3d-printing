@@ -47,8 +47,8 @@ def search_from_proto(params: pb.LocateDoorHandleParams) -> dh.Search:
     raise _invalid("ignore_rows_from must be >= 0")
   values = {}
   for field, name, default, upper in (
-    ("min_theta_deg", "min_theta", 85.0, 180.0),
-    ("max_theta_deg", "max_theta", 180.0, 180.0),
+    ("min_theta_deg", "min_theta", 75.0, door.THETA_MAX_DEG),
+    ("max_theta_deg", "max_theta", door.THETA_MAX_DEG, door.THETA_MAX_DEG),
     ("min_score", "min_score", 0.8, 1.0),
     ("min_coverage", "min_coverage", 0.4, 1.0),
     ("max_arc_error_m", "max_arc_error", 0.015, 0.05),
@@ -88,8 +88,7 @@ def locate(
   return pb.LocateDoorHandleResult(
     theta_deg=best.theta,
     door_hinge_rad=door.theta_to_q(
-      min(max(best.theta, 0.0), door.THETA_MAX_WIDE_DEG),
-      q_lower=door.Q_LOWER_WIDE,
+      min(max(best.theta, 0.0), door.THETA_MAX_DEG)
     ),
     crank_pivot_rad=best.bar_turn,
     root_t_bar=proto_conversion.pose_to_proto(

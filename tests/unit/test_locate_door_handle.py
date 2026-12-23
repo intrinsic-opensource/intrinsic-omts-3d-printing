@@ -74,8 +74,9 @@ def _bar(theta):
 def _image(theta, seed, distance=0.6, **kwargs):
   rng = np.random.default_rng(seed)
   target = _bar(theta)
-  # From the robot's side of the printer, a little above the bar.
-  camera = ds.look_at(target, distance, 30, 180 + rng.uniform(-30, 30))
+  # A little above the bar, facing its side of the door at the 75..90 deg
+  # the skill searches (from straight across, 180, the bar is edge-on).
+  camera = ds.look_at(target, distance, 30, 120 + rng.uniform(-30, 30))
   depth = ds.render(_scene(theta, **kwargs), camera, stereo_shadow=True)
   return camera, ds.d415_noise(depth, rng)
 
@@ -83,7 +84,7 @@ def _image(theta, seed, distance=0.6, **kwargs):
 class DoorHandlePoseTest(absltest.TestCase):
   def test_finds_the_door_angle(self):
     for i, (theta, turn, pane) in enumerate(
-      [(95, 10, False), (128, -70, True), (171, 150, False)]
+      [(78, 10, False), (84, -70, True), (89, 150, False)]
     ):
       with self.subTest(theta=theta):
         camera, depth = _image(theta, seed=i, turn_deg=turn, pane=pane)
@@ -96,13 +97,13 @@ class DoorHandlePoseTest(absltest.TestCase):
 
   def test_no_handle_is_not_found(self):
     # The pane and the printer, but no handle: never a wall or the pane.
-    camera, depth = _image(120, seed=5, turn_deg=0, pane=True, handle=False)
+    camera, depth = _image(85, seed=5, turn_deg=0, pane=True, handle=False)
     with self.assertRaises(dh.HandleError) as ctx:
       dh.locate(depth, ds.K, np.linalg.inv(PRINTER) @ camera, dh.Search())
     self.assertEqual(ctx.exception.failure, dh.Failure.NOT_FOUND)
 
   def test_a_board_where_the_handle_would_be_is_not_found(self):
-    theta = 140
+    theta = 85
     camera, _ = _image(theta, seed=6, turn_deg=0)
     hinge = PRINTER @ ds.pose(*door.HINGE_IN_PRINTER) @ ds.pose(yaw_deg=-theta)
     board = ds.Box(hinge @ ds.pose(-0.42, 0.03, 0.17), (0.2, 0.03, 0.3))
@@ -117,17 +118,16 @@ class DoorHandlePoseTest(absltest.TestCase):
 
 class LocateDoorHandleSkillTest(absltest.TestCase):
   def test_result_and_masked_rows(self):
-    theta = 115
+    theta = 87
     camera, depth = _image(theta, seed=7, turn_deg=30)
     image = depth_capture.checked(depth, ds.K, camera)
     result = locate_door_handle.locate(
       image, PRINTER, pb.LocateDoorHandleParams(ignore_rows_from=480)
     )
     self.assertLess(abs(result.theta_deg - theta), 1.0)
-    # On the self-closing simulated hinge, whose range reaches 180 deg.
     self.assertAlmostEqual(
       result.door_hinge_rad,
-      door.theta_to_q(result.theta_deg, q_lower=door.Q_LOWER_WIDE),
+      door.theta_to_q(result.theta_deg),
     )
     bar = proto_conversion.pose_from_proto(result.root_t_bar).matrix4x4()
     self.assertLess(np.linalg.norm(bar[:2, 3] - _bar(theta)[:2]), 0.003)
@@ -139,10 +139,12 @@ class LocateDoorHandleSkillTest(absltest.TestCase):
     self.assertEqual(ctx.exception.status_code[1], locate_door_handle.NOT_FOUND)
 
   def test_bad_params(self):
-    camera, depth = _image(120, seed=8, turn_deg=0)
+    camera, depth = _image(85, seed=8, turn_deg=0)
     image = depth_capture.checked(depth, ds.K, camera)
     for params in [
-      pb.LocateDoorHandleParams(min_theta_deg=150, max_theta_deg=100),
+      pb.LocateDoorHandleParams(min_theta_deg=85, max_theta_deg=80),
+      # Past the door's 90 deg stop.
+      pb.LocateDoorHandleParams(max_theta_deg=120),
       pb.LocateDoorHandleParams(min_score=2),
       pb.LocateDoorHandleParams(ignore_rows_from=-1),
     ]:

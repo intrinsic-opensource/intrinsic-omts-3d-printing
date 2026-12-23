@@ -48,14 +48,6 @@ Q_LOWER = 0.0
 Q_UPPER = 1.5708
 # The door angle at Q_LOWER, degrees.
 THETA_MAX_DEG = 90.0
-# SIMULATION ONLY: the self-closing hinge variant
-# (--//models/printer:hinge=self_closing, for tools/printer/unload_printer)
-# keeps the door model's former 180 deg range, past the real door's stop: its
-# lower limit, and the door angle there. Its config says so with
-# door.hinge_open_q; the real door stops at THETA_MAX_DEG
-# (research/HANDOFF.md 5i, open items).
-Q_LOWER_WIDE = -1.5708
-THETA_MAX_WIDE_DEG = 180.0
 # The door handle is design G (models/printer/doorHandle/README.md: E
 # rev 5 plus an ArUco marker plate; sim numbers from its CAD), ONE
 # print: a rail threaded from above onto the stock handle's strip and held
@@ -294,23 +286,17 @@ def theta_from_bar(p_printer: Vec, tolerance_m: float = 0.015) -> float:
   theta = (theta + 90.0) % 360.0 - 90.0
   # A measured bar may read a hair outside the hinge's range.
   slack = math.degrees(tolerance_m / math.hypot(KNOB_POS[0], KNOB_POS[1]))
-  if not -slack <= theta <= THETA_MAX_WIDE_DEG + slack:
+  if not -slack <= theta <= THETA_MAX_DEG + slack:
     raise ValueError(f"the bar is at {theta:.1f} deg, outside the door's range")
-  return min(max(theta, 0.0), THETA_MAX_WIDE_DEG)
+  return min(max(theta, 0.0), THETA_MAX_DEG)
 
 
-def theta_to_q(theta_deg: float, q_lower: float = Q_LOWER) -> float:
-  """Hinge joint position (rad) for a door angle (deg).
-
-  `q_lower` is the hinge's open limit: Q_LOWER (the real door's stop, 90 deg)
-  or, for the self-closing simulated hinge, Q_LOWER_WIDE (180 deg).
-  """
+def theta_to_q(theta_deg: float) -> float:
+  """Hinge joint position (rad) for a door angle (deg)."""
   q = Q_UPPER - math.radians(theta_deg)
-  if q < q_lower - 1e-4 or q > Q_UPPER + 1e-4:
-    raise ValueError(
-      f"theta {theta_deg} deg is outside 0..{q_to_theta(q_lower):.0f}"
-    )
-  return min(max(q, q_lower), Q_UPPER)
+  if q < Q_LOWER - 1e-4 or q > Q_UPPER + 1e-4:
+    raise ValueError(f"theta {theta_deg} deg is outside 0..{THETA_MAX_DEG:g}")
+  return min(max(q, Q_LOWER), Q_UPPER)
 
 
 def q_to_theta(q: float) -> float:

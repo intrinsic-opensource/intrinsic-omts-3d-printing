@@ -77,7 +77,7 @@ class FakeCell:
     # A real arm: world() is the belief world (assumed, not measured), and
     # the trees write the belief door as the deployed ones do.
     self.assume = False
-    self.door_after_open = 115.0
+    self.door_after_open = 89.0
     self.door_after_guide = 6.0
     self.door_after_release = 0.0
     self.scan_pose = PRINTER
