@@ -210,6 +210,29 @@ class BehaviorsTest(absltest.TestCase):
         stop_after="lunch",
       )
 
+  def test_build_master_behavior_tree_shortened_cycle_runs_once(self):
+    kwargs = {
+      "robot": self.robot,
+      "gripper": self.gripper,
+      "machine": self.machine,
+      "vision": self.vision,
+      "infeed_strategy": self.infeed_strategy,
+      "config": self.config,
+    }
+    # A cycle that stops before 'return' leaves the part away from the
+    # infeed: looping it would pick from an empty infeed.
+    for cycles in (0, 2):
+      with self.subTest(num_cycles=cycles):
+        with self.assertRaisesRegex(ValueError, "Run one cycle"):
+          build_machine_tending_behavior_tree(
+            **kwargs, num_cycles_override=cycles, stop_after="load"
+          )
+    # The whole cycle (stop_after 'return') still loops.
+    tree = build_machine_tending_behavior_tree(
+      **kwargs, num_cycles_override=2, stop_after="return"
+    )
+    self.assertIsInstance(tree.root, bt.Loop)
+
   def test_build_master_behavior_tree_stops_where_the_config_says(self):
     config = dataclasses.replace(
       self.config,
@@ -891,7 +914,9 @@ class BehaviorsTest(absltest.TestCase):
     infeed_strategy = PerceptionInfeedStrategy(
       config=config.vision, view_frame_name=config.frames.view_frame
     )
-    for num_cycles in (1, 3):
+    # The config stops after 'load', which runs once; the loop runs the
+    # whole cycle.
+    for num_cycles, stop_after in ((1, None), (3, "return")):
       tree = build_machine_tending_behavior_tree(
         robot=self.robot,
         gripper=self.gripper,
@@ -900,6 +925,7 @@ class BehaviorsTest(absltest.TestCase):
         infeed_strategy=infeed_strategy,
         config=config,
         num_cycles_override=num_cycles,
+        stop_after=stop_after,
       )
       cycle = tree.root
       if isinstance(cycle, bt.Sequence) and cycle.name != "Cycle, then home":
