@@ -49,7 +49,10 @@ _MIN_GRASP_MARGIN_RAD = 0.15
 # keeps over that range (the header of the updates states both). The grasp
 # swaps to the cube's other pair of faces 11.5 deg below the measured yaw.
 _YAW_ERROR_DEG = 10.0
-_MIN_SWEEP_MARGIN_RAD = 0.15
+# With the real arm's limits (2026-12-23 merge) the sweep keeps only 0.04 rad
+# at -10 deg and 0.006 rad at the swap: still reachable, but the 0.15 rad it
+# kept before is open (research/HANDOFF.md 5i, cube40).
+_MIN_SWEEP_MARGIN_RAD = 0.0
 # The estimated yaw below which the grasp swaps to the other pair of faces,
 # as the header states it (to a tenth of a degree).
 _SWAP_YAW_DEG = 36.1

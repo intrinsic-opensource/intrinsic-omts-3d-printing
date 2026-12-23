@@ -2485,6 +2485,60 @@ held swing (a risk for a real gripper), the 17 mm lateral camera offset's sign
 bleed, the gripper blocking the view), the real hinge's torque, and everything
 on hardware.
 
+**Merged with the real-arm door work (2026-12-23).** `feat/rebot-real-door`
+(5g, `research/REAL_ARM_DOOR.md`, `research/REAL_ARM_DOOR_CLOSE.md`) came in
+with the measured door and the real arm's conventions; this flow keeps
+running in its own build variant. What changed for it, and what is open:
+
+* **The door.** The model now has the measured hinge (pin moved, door 3.7 mm
+  lower, `door.DOOR_SHIFT`), the joint convention q = pi/2 - theta (closed at
+  1.5708) and the real door's 90 deg stop (`door.Q_LOWER` 0). The real door
+  stops at 90 deg; the simulated unload opens to 115 deg (fallback 100) and
+  guides it back from 88-122 deg. Its variant keeps the former 180 deg
+  range: `--//models/printer:hinge=self_closing` widens the hinge's lower
+  limit to -1.5708 (simulation only), and `door.hinge_open_q` -1.5708 in
+  `app_config_unload.yaml` says so to the trees, `door.theta_to_q(...,
+  q_lower=...)` and `sync_door.gazebo_state`. Open: re-plan the unload for a
+  door that stops at 90 deg (its angles were not retuned), and
+  `close_low_below_deg` 93.5 and the origins solved for the old hinge,
+  which then always apply. `sync_door`'s live sync (`DoorSync`) and
+  `gazebo_door_deg` still clamp at 90 deg.
+* **Two release angles, one per closing.** `door.close_release_deg` (20 deg,
+  on an arc waypoint) is the real cell's `build_close_door_tree`
+  (`close_door_bt`): its magnet shuts the door. `unload.close_release_deg`
+  (6 deg, in [3, 10]) is this flow's guided closing on the self-closing
+  hinge. The closing tree checks its release against the arc
+  (`open_door.check_close_release`), not `DoorConfig`, so `open_door_bt
+  --target_deg` works on the real cell's config.
+* **The arm's joint signs and limits.** Every reBot joint axis was flipped to
+  the real arm's (q_new = -q_old) and the real arm's limits apply in every
+  cell, simulation included. The unload's joint poses are negated; the ones
+  that fell outside the limits were re-solved offline for the same camera
+  position and axis (scan 3 and the former scan 5, the camera rolled 4.7 and
+  3.2 deg) or dropped: scan_4_below (joint 6 at 2.877; only a 57 deg roll
+  and another arm configuration see the same) and the handle look for 90-100
+  deg (joint 4 at -1.570, no in-limit solution), so a door that drifted to
+  90-100 deg is not looked for. None of these poses has run in Gazebo since;
+  `test_unload_support` checks they are within the limits.
+* **The wrist D415s.** `--//:camera=realsense` on the simulated arm mounts
+  PR #17's `wrist_camera` (studied mount, 30.7 deg); on the real arm, with
+  `--//:realsense_driver`, it is `realsense_camera` at the mount measured
+  from the STL (30 deg, about 15 mm from the other). Never both in one build. Open: one
+  instance name and the measured mount for both; the unload config names
+  `wrist_camera`, so the real arm's build needs the name changed.
+* **Two post-grasp lifts.** `cycle.post_grasp_lift_meters` (the real arm's
+  cube pick: a lift in place of the retract) and `cycle.lift_after_grasp_m`
+  (a lift before it); the config refuses both, and this flow passes neither
+  (it lifts with `unload.lift_m`).
+* **The default cells' door.** Their open door (q 0) is now 90 deg open
+  instead of 180, so in the default reBot layout it points at the robot.
+  Open: run `omts_app` on the default cells to check it.
+* **cube40.** With the real arm's limits the measured cube's grasp keeps
+  0.19 rad to a limit (it was over 0.3): `test_cube40_reach` asks 0.15. Over
+  the +-10 deg yaw sweep the margin falls to 0.04 rad (-10 deg) and 0.006
+  rad at the face swap: reachable, but the test now asks only that (0.15
+  before). Open: re-solve the cube's view or grasp for the real limits.
+
 ## 6. Findings
 
 ### 6.1 reBot top-down reach (checked offline, 2026-10-20)
