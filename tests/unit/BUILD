@@ -501,6 +501,7 @@ py_test(
         "@intrinsic_apis//intrinsic/assets/services/proto:service_manifest_py_pb2",
         "@intrinsic_apis//intrinsic/icon/server/config:icon_main_config_py_pb2",
         "@intrinsic_apis//intrinsic/perception/proto/v1:camera_config_py_pb2",
+        "@intrinsic_apis//intrinsic/scene/proto/v1:scene_object_updates_py_pb2",
     ],
 )
 
