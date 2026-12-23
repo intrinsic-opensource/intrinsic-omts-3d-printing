@@ -17,7 +17,7 @@ ran on its images.
 
 ## What is in the bundle
 
-`realsense_driver.bundle.tar` (about 930 MB as written by `docker save` (compressed layers; with `podman save --format docker-archive`, which does not compress them, the 2026-12-10 bundle was about 3 GB)), asset
+`realsense_driver.bundle.tar` (about 930 MB as written by `docker save` (compressed layers; the 2026-12-10 bundle, saved with `podman save --format docker-archive`, which does not compress them, was about 3 GB)), asset
 `ai.omts.realsense_driver`, vendor "OMTS (intrinsic-omts-3d-printing)". The id
 is this project's, not `ai.intrinsic.realsense_driver`, because this is a
 locally patched, unofficial build: it must not shadow an official asset or
@@ -111,8 +111,9 @@ Built images are tagged `:latest` and `:<drivers commit>-<hash of the Dockerfile
 The drivers commit is the head of an **open, unmerged pull request**. If its
 author force-pushes or GitHub drops the commit, the fetch fails. Mitigation:
 the fetch also accepts a mirror, and the checkout, whichever way it was got,
-must match `DRIVERS_TREE_SHA256` (a sha256 over the names and contents of the
-files, independent of git and tar versions). Keep a mirror of the commit as
+must match `DRIVERS_TREE_SHA256` (a sha256 over one line per file or symlink: its path,
+executable bit and content hash, or link target; independent of git and tar
+versions and the umask. A nested `.git`, or a `.git` in a tarball, fails the build). Keep a mirror of the commit as
 one of:
 
 ```bash
@@ -132,7 +133,13 @@ Or push the commit to a branch of a fork you control and build with
 `--build-arg DRIVERS_REPO=<fork url>`; the commit and tree hash are checked
 all the same. The mirror is used only when the fetch from `DRIVERS_REPO`
 fails. If the PR is merged upstream, repin to the merge commit and recompute
-the tree hash. (The fetch, the bundle and the tarball paths, and the hash
+the tree hash. (The tree hash algorithm was extended on 2026-12-17 to cover
+modes and symlink targets; the commit has none of either that matters beyond the
+executable bit of some scripts, and the old and new algorithms were both
+recomputed on a fresh fetch of the pinned commit: old `a5f874ac...` reproduced,
+new `d00f859d...` pinned. The new function gave one hash for the checkout, a
+`git archive` extract and an extract made with umask 077, and refused a nested
+`.git`; it was not run inside the image. The fetch, the bundle and the tarball paths, and the hash
 failure, were tested with `fetch_sources.sh` outside the image; the
 `build_image.sh` mirror option, a docker `--build-context`, was not run.)
 
@@ -165,7 +172,7 @@ with its `build_service_bundle.sh`:
 | librealsense, `realsense2_camera` | Jazzy's apt packages | Lyrical's apt packages |
 | Driver code | PR head | PR head plus the Lyrical build fixes and a shutdown fix (`flowstate_realsense_lyrical.patch`) |
 | Image root | Also holds `service_manifest.binarypb`, `default_config.binarypb` and `parameter-descriptor-set.proto.bin` | Not copied; `inbuild` takes them as arguments |
-| Bundle tool | `docker buildx`, then an `inbuild` binary downloaded from the SDK release that sdk-ros names | `podman` or `docker`, then `inbuild` built by Bazel from the repo's intrinsic-core (`@intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild`) |
+| Bundle tool | `docker buildx`, then an `inbuild` binary downloaded from the SDK release that sdk-ros names | `podman` or `docker` (only docker tested), then `inbuild` built by Bazel from the repo's intrinsic-core (`@intrinsic-core//intrinsic_sdk/intrinsic/tools/inbuild`) |
 | Build time | Hours (the `core_underlay` stage) | about 10 to 17 minutes cold (see "Build"), not 3 minutes |
 | Asset id | `ai.intrinsic.realsense_driver` | `ai.omts.realsense_driver` |
 | Entry point, environment, default config | | The same |
@@ -183,6 +190,11 @@ behaviour change in the driver code is the shutdown fix, below.
 | `flowstate_service_protobuf.patch` | PR #56 head | When `intrinsic_sdk_ros` is missing and `FLOWSTATE_SERVICE_PROTO_DIR` is set, builds `flowstate_service` against plain protobuf and installs `realsense_driver_protos.desc`. The upstream path is unchanged. |
 | `flowstate_realsense_asset_id.patch` | PR #56 head | The manifest's package `ai.omts` and vendor name. |
 
+Known limit of the rmw patch (not changed, not tested): a rejected attachment
+may still end the executor's `spin()` inside rclcpp (this is from memory of
+rclcpp, not observed), in which case the adapter node stops and the service
+restarts it; and its log line goes quiet under a steady stream of bad packets
+(1st, 2nd, 4th... only).
 Each patch starts with a header: provenance, what it applies to, licence.
 
 ### The shutdown fix
@@ -215,7 +227,8 @@ only for a discovered device, so `StopDriver()` itself was not run.
   has `rmw_zenoh_cpp` and `zenoh_cpp_vendor` 0.10.8; this image builds the 0.10.6
   source (pinned by commit, as the release the platform side was tried with)
   against the vendor package's 0.10.8 (zenoh-c 1.10.1) and installs it in the
-  overlay, which shadows Lyrical's own. It compiles and links (the build
+  overlay. Lyrical's own `rmw_zenoh_cpp` is not installed in the image, so
+  the overlay shadows nothing (the vendor package is). It compiles and links (the build
   verifies that), and it worked with this cluster on 2026-12-10; matching the
   versions (the 0.10.8 tag, if the patch applies, or building the vendor too)
   would be safer and was not tried.
@@ -227,7 +240,9 @@ only for a discovered device, so `StopDriver()` itself was not run.
   In one run, the other packages' CMake needs it installed (it is the
   `RMW_IMPLEMENTATION`) without depending on it, and failed depending on timing.
 * **Leftovers.** The PR's Dockerfile and build script are no longer copied to
-  `/ws/protos/flowstate/`; the patches and fetch script are not left in a layer.
+  `/ws/protos/flowstate/`; the patches are kept for provenance under
+  `/usr/share/doc/realsense_driver/patches/` (with `SOURCES.txt` and the licences),
+  and the fetch script is not left in a layer.
 
 ## Architectures
 
@@ -265,9 +280,14 @@ services/realsense_driver/build_bundle.sh [output dir]
 # -> ~/.cache/omts/realsense_driver/realsense_driver.bundle.tar and .sha256
 ```
 
+Without an output dir argument, `build_bundle.sh` writes to
+`$XDG_CACHE_HOME/omts/realsense_driver` when `XDG_CACHE_HOME` is set, else to
+`~/.cache/omts/realsense_driver`.
+
 Both use podman if installed, else docker (`CONTAINER_ENGINE=podman|docker`
-overrides it). Prerequisites: the container engine, network (GitHub, the Ubuntu
-and ROS apt mirrors, docker.io; ~3 GB of disk for the image), and for
+overrides it). Only docker (29) was tested; podman was not (it may need 4.2 or
+newer for the Dockerfile's `RUN --mount=type=bind,from=` and `--build-context`). Prerequisites: the container engine, network (GitHub, the Ubuntu
+and ROS apt mirrors, docker.io; about 3 GB of disk for the image, a 934 MB export with docker), and for
 `build_bundle.sh` Bazel (it builds `inbuild` from the repo's intrinsic-core, so
 the first run also downloads that) and the same space again for the export,
 which is put under the output directory and deleted.
@@ -336,9 +356,19 @@ serials), with nothing else holding the camera:
 SERIALS="<your D415 serial>" services/realsense_driver/run_on_host.sh
 ```
 
-`SERIALS` (each `[A-Za-z0-9_-]+`) and `ZENOH_ENDPOINT` (`tcp/<host>:<port>`) are
-checked before use, and the script stops with a message otherwise. It reaches
+`SERIALS` (each `[A-Za-z0-9_-]+`) and `ZENOH_ENDPOINT` (`tcp/<host>:<port>`;
+`udp/<host>:<port>` is accepted too) are checked before use, and the script stops with a message otherwise. It reaches
 the cluster's zenoh router at `localhost:17447` (the image's default, the
 `zenoh-router-host` service); `ZENOH_ENDPOINT` overrides it. Then `bazel run
 //research/tools:capture_camera` (with the flags of the deployed
 `perception_check_solution`) captures through the cluster.
+
+To estimate poses as well, deploy `perception_check_solution` with
+`--//:perception_models` (and `--repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR`):
+the estimator's config names the three model assets, and the service does not
+start with a model dependency unresolved (from the comment in
+`configs/perception_check/nvidia_pose_estimator_config.textproto`; not
+re-checked on a cluster with the current config, UNVERIFIED).
+`estimate_box --symmetry N` folds only turns about the object's own z axis
+(`research/tools/box_pose.py`, `nearest_symmetric`), not a cube's symmetry
+about x or y.

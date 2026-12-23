@@ -68,6 +68,13 @@ _REGISTERED_ANY_DESCRIPTORS = (
 # by the naming convention rather than by an explicit list. The leading "*" is
 # the robot cell directory, or "common".
 _UPDATES_GLOB = "configs/*/*.updates.pbtxt"
+# The NVIDIA pose estimator's default config at the pinned intrinsic-core
+# commit (a data dependency of this test); its foundation_pose values stand in
+# for the fields an override config leaves unset.
+_ESTIMATOR_DEFAULT_CONFIG = (
+  "intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/"
+  "configs/default_config.textproto"
+)
 _TEXTPROTO_GLOB = "configs/*/*.textproto"
 
 # The frame names are a published interface: the application and
@@ -104,6 +111,28 @@ def _config_paths() -> list[str]:
 def _textproto_paths() -> list[str]:
   """Returns all .textproto service configs and manifests under configs/."""
   return sorted(glob.glob(_TEXTPROTO_GLOB))
+
+
+def _estimator_default_config() -> (
+  nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig
+):
+  """The pose estimator's default config, read from @intrinsic-core."""
+  srcdir = os.environ.get("TEST_SRCDIR", "")
+  candidates = [
+    os.path.join(srcdir, repo, _ESTIMATOR_DEFAULT_CONFIG)
+    for repo in ("intrinsic-core+", "intrinsic-core")
+  ] + [os.path.join("external", "intrinsic-core+", _ESTIMATOR_DEFAULT_CONFIG)]
+  path = next((c for c in candidates if os.path.exists(c)), None)
+  if path is None:
+    raise FileNotFoundError(
+      f"{_ESTIMATOR_DEFAULT_CONFIG} not in the runfiles: {candidates}"
+    )
+  with open(path, encoding="utf-8") as f:
+    any_msg = text_format.Parse(f.read(), any_pb2.Any())
+  config = nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
+  if not any_msg.Unpack(config):
+    raise ValueError(f"{path} is not a NvidiaPoseEstimatorServiceConfig")
+  return config
 
 
 def _load_updates_proto(
@@ -260,6 +289,42 @@ class WorldUpdateConfigsTest(absltest.TestCase):
             f"defined in configs/{cell}/scene.updates.pbtxt",
           )
 
+  def test_estimator_default_config_sets_the_batch_fields(self):
+    # The fallbacks above need both fields in the default config.
+    fp = _estimator_default_config().foundation_pose
+    self.assertTrue(fp.HasField("n_hypotheses"))
+    self.assertTrue(fp.HasField("batch_size"))
+    self.assertGreater(fp.batch_size, 0)
+
+  def test_rebot_printer_file_attaches_the_printer_to_root_first(self):
+    # The door test and cube40 layouts attach the printer to rebot_ground;
+    # reapplying the default file must put it back under root (configure_cell
+    # refuses a printer on rebot_ground), at the default pose from root.
+    updates = _load_updates_proto("configs/rebot/printer.updates.pbtxt")
+    self.assertIsNotNone(updates)
+    first, second = updates.updates[0], updates.updates[1]
+    self.assertTrue(first.HasField("reparent_object"))
+    reparent = first.reparent_object
+    self.assertEqual(reparent.object.by_name.object_name, "printer")
+    parent = (
+      reparent.parent_object
+      if reparent.HasField("parent_object")
+      else reparent.new_parent
+    )
+    self.assertEqual(parent.reference.by_name.object_name, "root")
+    self.assertTrue(second.HasField("update_transform"))
+    move = second.update_transform
+    self.assertEqual(move.node_a.by_name.object.object_name, "root")
+    self.assertEqual(move.node_to_update.by_name.object.object_name, "printer")
+    pose = move.a_t_b
+    self.assertAlmostEqual(pose.position.x, 0.5895)
+    self.assertAlmostEqual(pose.position.y, -0.0064)
+    self.assertAlmostEqual(pose.position.z, 0.0)
+    self.assertAlmostEqual(pose.orientation.z, math.sqrt(0.5), places=6)
+    self.assertAlmostEqual(pose.orientation.w, math.sqrt(0.5), places=6)
+    # Nothing else in the file reparents or moves the printer.
+    self.assertLen(updates.updates, 2)
+
   def test_apply_scene_updates_default_files_exist(self):
     """Every default update file in apply_scene_updates must exist and parse."""
     for path in DEFAULT_UPDATE_FILES:
@@ -332,9 +397,25 @@ class WorldUpdateConfigsTest(absltest.TestCase):
               nvidia_service_config_pb2.NvidiaPoseEstimatorServiceConfig()
             )
             self.assertTrue(any_msg.Unpack(pe_cfg))
+            # An override config (configs/perception_check) leaves fields it
+            # does not change unset; the service then uses the default
+            # config's value, so check against that.
+            fp = pe_cfg.foundation_pose
+            default_fp = _estimator_default_config().foundation_pose
+            n_hypotheses = (
+              fp.n_hypotheses
+              if fp.HasField("n_hypotheses")
+              else default_fp.n_hypotheses
+            )
+            batch_size = (
+              fp.batch_size
+              if fp.HasField("batch_size")
+              else default_fp.batch_size
+            )
+            self.assertGreater(batch_size, 0, path)
+            self.assertGreater(n_hypotheses, 0, path)
             self.assertEqual(
-              pe_cfg.foundation_pose.n_hypotheses
-              % pe_cfg.foundation_pose.batch_size,
+              n_hypotheses % batch_size,
               0,
               f"{path}: foundation_pose.batch_size must divide n_hypotheses",
             )

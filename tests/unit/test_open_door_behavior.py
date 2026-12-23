@@ -213,10 +213,14 @@ def _mock_gripper() -> mock.MagicMock:
 def _child_nodes(
   node: behavior_tree_pb2.BehaviorTree.Node,
 ) -> list[behavior_tree_pb2.BehaviorTree.Node]:
-  """Children in execution order, a Branch's condition tree first."""
+  """Children in execution order, a condition's tree before its node."""
   children = list(node.sequence.children) + [
     t.node for t in node.fallback.tries
   ]
+  for branch in node.selector.branches:
+    if branch.condition.HasField("behavior_tree"):
+      children.append(branch.condition.behavior_tree.root)
+    children.append(branch.node)
   if node.HasField("branch"):
     branch = node.branch
     if getattr(branch, "if").HasField("behavior_tree"):
@@ -273,13 +277,13 @@ class OpenDoorTreeTest(absltest.TestCase):
         "Door: move to the pre-grasp (ANY)",
         "Door: move to the grasp (4 points, JOINT)",
         "Door: close on the handle",
-        "Door: swing to 90 deg if it can be planned",
+        "Door: the longest swing that can be planned",
         "Door: release the handle",
         "Door: retreat 6.0 cm (-Z tool)",
       ],
     )
     self.assertIsInstance(root.children[1], bt.Fallback)
-    self.assertIsInstance(root.children[6], bt.Branch)
+    self.assertIsInstance(root.children[6], bt.Selector)
 
   def test_look_moves_to_the_configured_joints(self):
     self._build()
@@ -341,6 +345,30 @@ class OpenDoorTreeTest(absltest.TestCase):
     (call,) = self.robot.build_move_joint_task.call_args_list
     self.assertSequenceAlmostEqual(
       list(call.args[0].joints), list(self.door_cfg.look_joints)
+    )
+
+  def test_move_to_look_false_starts_from_where_the_arm_is(self):
+    cfg = dataclasses.replace(self.door_cfg, detect=False)
+    root = open_door.build_open_door_tree(
+      self.solution, self.robot, self.gripper, cfg, move_to_look=False
+    )
+    names = [child.name for child in root.children]
+    self.assertNotIn("Door: look at the marker", names)
+    self.assertStartsWith(names[1], "Door: generate the arc frames")
+    self.assertLen(names, 8)
+    self.robot.build_move_joint_task.assert_not_called()
+
+  def test_radial_origin_frame_reaches_the_arc_skill(self):
+    cfg = dataclasses.replace(
+      self.door_cfg,
+      radial_origin_object_name="root",
+      radial_origin_frame_name="door_close_low_origin",
+    )
+    self._build(cfg)
+    kwargs = self.solution.skills.ai.omts.generate_arc_frames.call_args.kwargs
+    self.assertEqual(
+      kwargs["radial_origin_frame"],
+      create_transform_node_ref("root", "door_close_low_origin"),
     )
 
   def test_arc_frames_come_from_generate_arc_frames(self):
@@ -421,14 +449,19 @@ class OpenDoorTreeTest(absltest.TestCase):
       ["Door: close on the handle"],
     )
 
-  def _swing_branches(self, root: bt.Sequence) -> tuple[list[bt.Branch], Any]:
-    """The swing Branch chain under `root` and its final else child."""
-    branches = []
-    node = root.children[6]
-    while isinstance(node, bt.Branch):
-      branches.append(node)
-      node = node.else_child
-    return branches, node
+  def _swing_branches(
+    self, root: bt.Sequence
+  ) -> tuple[list[bt.Selector.Branch], Any]:
+    """The swing Selector's conditional branches and its final give-up."""
+    selector = root.children[6]
+    self.assertIsInstance(selector, bt.Selector)
+    *branches, last = selector.branches
+    # The give-up is the last branch, its condition always true.
+    self.assertIsInstance(last.condition, bt.Blackboard)
+    self.assertEqual(last.condition.proto.blackboard.cel_expression, "true")
+    for branch in branches:
+      self.assertIsInstance(branch.condition, bt.SubTreeCondition)
+    return branches, last.node
 
   def test_swing_alternatives_longest_first_each_setting_the_belief_door(
     self,
@@ -436,10 +469,8 @@ class OpenDoorTreeTest(absltest.TestCase):
     root = self._build()
     branches, give_up = self._swing_branches(root)
     self.assertEqual(
-      [branch.name for branch in branches],
-      [
-        f"Door: swing to {angle} deg if it can be planned" for angle in (90, 60)
-      ],
+      [branch.node.name for branch in branches],
+      [f"Door: swing to {angle} deg" for angle in (90, 60)],
     )
     self.assertEqual(give_up.name, "Door: no swing plannable")
     blended = _swing_calls(self.robot)
@@ -455,7 +486,7 @@ class OpenDoorTreeTest(absltest.TestCase):
       self.assertEqual(call.kwargs["excluded_collision_pairs"], _CONTACT)
 
     for branch in branches:
-      run = branch.then_child
+      run = branch.node
       self.assertIsInstance(run, bt.Fallback)
       self.assertLen(run.tries, 2)
       swing_and_record = run.tries[0].node
@@ -495,11 +526,11 @@ class OpenDoorTreeTest(absltest.TestCase):
     for branch, preplan, swing_name in zip(
       branches, preplans, swings, strict=True
     ):
-      self.assertIsInstance(branch.if_condition, bt.SubTreeCondition)
-      plan_task = branch.if_condition.tree.root
+      self.assertIsInstance(branch.condition, bt.SubTreeCondition)
+      plan_task = branch.condition.tree.root
       self.assertEqual(plan_task.name, preplan.kwargs["name"])
       # The preplan is of exactly the swing the branch then runs.
-      swing = branch.then_child.tries[0].node.children[0]
+      swing = branch.node.tries[0].node.children[0]
       self.assertIs(preplan.args[0], swing)
       self.assertEqual(swing.name, swing_name)
 
@@ -507,7 +538,7 @@ class OpenDoorTreeTest(absltest.TestCase):
     root = self._build()
     branches, _ = self._swing_branches(root)
     for branch, angle in zip(branches, (90, 60), strict=True):
-      give_up = branch.then_child.tries[1].node
+      give_up = branch.node.tries[1].node
       why = f"swing to {angle} deg failed"
       self.assertEqual(
         [child.name for child in give_up.children],
@@ -1404,7 +1435,8 @@ class OpenDoorRunnerTest(absltest.TestCase):
     code, out = self._main("--no_run")
     self.assertEqual(code, 0)
     self.solution.executive.run.assert_not_called()
-    self.assertIn("Door: swing to 90 deg if it can be planned [branch]", out)
+    self.assertIn("Door: the longest swing that can be planned [selector]", out)
+    self.assertIn("Door: swing to 90 deg [fallback]", out)
     self.assertIn("[task ai.omts.generate_arc_frames]", out)
 
   def test_run_executes_one_tree_and_reports_the_belief_door(self):
@@ -1718,7 +1750,7 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
       )
 
   def test_each_swing_is_preplanned_with_its_exact_parameters(self):
-    # In each Branch the condition (preplan) precedes its swing.
+    # In each Selector branch the condition (preplan) precedes its swing.
     preplans = [
       i
       for i, c in enumerate(self.calls)
@@ -1733,16 +1765,13 @@ class OpenDoorTreeWithRealSkillsTest(absltest.TestCase):
         step.move_robot.SerializeToString(deterministic=True),
         self._params(swing).SerializeToString(deterministic=True),
       )
-    branches = []
-    node = self.tree.proto.root.sequence.children[6]
-    while node.HasField("branch"):
-      branches.append(node)
-      node = getattr(node.branch, "else")
+    selector = self.tree.proto.root.sequence.children[6].selector
+    *branches, give_up = selector.branches
     self.assertLen(branches, 2)
+    self.assertEqual(give_up.condition.blackboard.cel_expression, "true")
     for branch in branches:
-      condition = getattr(branch.branch, "if")
       self.assertEqual(
-        condition.behavior_tree.root.task.call_behavior.skill_id,
+        branch.condition.behavior_tree.root.task.call_behavior.skill_id,
         "ai.intrinsic.preplan_motion",
       )
 
@@ -2192,6 +2221,49 @@ class CloseDoorTreeWithRealSkillsTest(absltest.TestCase):
           self.assertFalse(
             segment.collision_settings.disable_collision_checking
           )
+
+
+class ClosingPlanWithRealSkillsTest(absltest.TestCase):
+  """The closing plan is of exactly the guide's move_robot calls."""
+
+  def test_plan_and_guide_have_byte_equal_move_parameters(self):
+    solution = _RealSkillSolution(_asset_infos())
+    door_cfg = load_app_config(_REBOT_CONFIG).door
+    robot = Robot(
+      solution=solution,
+      config=RobotConfig(
+        arm_part_name="rebot",
+        tool_object_name="gripper",
+        tool_frame_name="tool_frame",
+      ),
+    )
+    angles = {"start_deg": 100.0, "release_deg": 6.0, "waypoints": 41}
+    plan = open_door.build_plan_guide_tree(robot, door_cfg, **angles)
+    guide = open_door.build_guide_door_tree(
+      solution, robot, _mock_gripper(), door_cfg, **angles
+    )
+
+    def params(call):
+      message = solution.skill_infos[call.skill_id].create_param_message()
+      self.assertTrue(call.parameters.Unpack(message))
+      return message
+
+    plan_call = plan.proto.task.call_behavior
+    self.assertEqual(plan_call.skill_id, "ai.intrinsic.preplan_motion")
+    planned = [
+      step.move_robot.SerializeToString(deterministic=True)
+      for step in params(plan_call).skills
+    ]
+    run = [
+      params(node.task.call_behavior).SerializeToString(deterministic=True)
+      for node in _all_nodes(
+        bt.BehaviorTree(name="guide", root=guide).proto.root
+      )
+      if node.HasField("task")
+      and node.task.call_behavior.skill_id == "ai.intrinsic.move_robot"
+    ]
+    self.assertLen(run, 2)  # the grasp, then the arc
+    self.assertEqual(planned, run)
 
 
 def _all_nodes(

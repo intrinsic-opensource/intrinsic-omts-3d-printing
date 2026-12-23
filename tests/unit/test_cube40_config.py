@@ -21,11 +21,14 @@ use must exist in the world that //:rebot_solution --//models/printer:layout=
 cube40 builds.
 """
 
+import ast
 import pathlib
 import re
 
 import yaml
 from absl.testing import absltest
+from google.protobuf import text_format
+from intrinsic.world.proto import object_world_updates_pb2
 
 from src.core.config import load_app_config
 from tests.unit import root_build
@@ -46,6 +49,25 @@ _ALLOWED_DIFFERENCES = {
   "cycle.workpiece_id": "the cube's world object",
   "cycle.workpiece_support_objects": "the ground only: no printer bed",
 }
+# The select conditions that hold for --//models/printer:layout=cube40 with
+# the other flags at their defaults (root BUILD, models/printer/BUILD).
+_CUBE40_CONDITIONS = frozenset(
+  {
+    "//models/printer:layout_cube40",
+    ":cube40_without_test_parts",
+    "//models/printer:door_open",
+    ":with_printer_service",
+  }
+)
+_CUBE40_WITH_TEST_PARTS = frozenset(
+  {
+    "//models/printer:layout_cube40",
+    ":with_test_parts",
+    "//models/printer:door_open",
+    ":with_printer_service",
+  }
+)
+_SOLUTION = "rebot_solution"
 # Top-level sections only in app_config.yaml: the printer stands out of reach
 # in the cube cell and its door is not opened.
 _BASE_ONLY_SECTIONS = {"door"}
@@ -114,7 +136,9 @@ class Cube40NamesTest(absltest.TestCase):
   def setUp(self):
     super().setUp()
     self.config = load_app_config(_CUBE)
-    self.objects = root_build.instance_names() | {"root"}
+    self.objects = root_build.solution_instance_names(
+      _SOLUTION, _CUBE40_CONDITIONS
+    ) | {"root"}
     self.frames = self._frames()
 
   def _frames(self):
@@ -126,7 +150,8 @@ class Cube40NamesTest(absltest.TestCase):
     vision = self.config.vision
     self.assertEqual(vision.scene_object_id, _CUBE_ASSET)
     self.assertStartsWith(vision.pose_estimator_id, _CUBE_ASSET + "_")
-    # The scene object is the world object the instance of that asset has.
+    # The scene object is the world object the instance of that asset has,
+    # and the cube cell's solution lists that instance.
     instances = [
       i for i in root_build.instances() if i.get("asset") == _CUBE_ASSET
     ]
@@ -134,6 +159,7 @@ class Cube40NamesTest(absltest.TestCase):
     self.assertEqual(
       self.config.cycle.workpiece_id, instances[0]["instance_name"]
     )
+    self.assertIn(self.config.cycle.workpiece_id, self.objects)
     # The estimator id is the one configure_cell and targets.yaml give it.
     targets = yaml.safe_load(
       (_CONFIGS / "targets.yaml").read_text(encoding="utf-8")
@@ -144,19 +170,37 @@ class Cube40NamesTest(absltest.TestCase):
     )
 
   def test_the_solution_adds_the_cube_for_the_layout(self):
-    # Without --//:test_parts, which has it already.
-    solution = root_build.read()
-    self.assertIn(
-      '":cube40_without_test_parts": ["//models/test_cuboids:'
-      'test_cuboid_40x40x40"]',
-      solution,
-    )
-    self.assertIn(
-      '":cube40_without_test_parts": [":test_cuboid_40x40x40"]', solution
-    )
+    cube = "//models/test_cuboids:test_cuboid_40x40x40"
     self.assertEqual(
       root_build.parts_by_package()["test_cuboid_40x40x40"],
       "//models/test_cuboids",
+    )
+    for conditions in (_CUBE40_CONDITIONS, _CUBE40_WITH_TEST_PARTS):
+      with self.subTest(conditions=sorted(conditions)):
+        # Once: --//:test_parts has the cube already.
+        assets = root_build.solution_list(_SOLUTION, "assets", conditions)
+        self.assertEqual(assets.count(cube), 1)
+        labels = root_build.solution_list(_SOLUTION, "instances", conditions)
+        self.assertEqual(labels.count(":test_cuboid_40x40x40"), 1)
+    # The default layout has no cube.
+    default = frozenset({"//models/printer:door_open", ":with_printer_service"})
+    self.assertNotIn(
+      cube, root_build.solution_list(_SOLUTION, "assets", default)
+    )
+    self.assertNotIn(
+      "test_cuboid_40x40x40",
+      root_build.solution_instance_names(_SOLUTION, default),
+    )
+
+  def test_the_cube40_updates_are_applied_last(self):
+    # They override the printer and part poses of the files before them.
+    updates = root_build.solution_list(
+      _SOLUTION, "object_world_updates", _CUBE40_CONDITIONS
+    )
+    self.assertEqual(updates[-1], "//configs:rebot/cube40.updates.pbtxt")
+    self.assertEqual(
+      [u for u in updates if u.endswith("cube40.updates.pbtxt")],
+      [updates[-1]],
     )
 
   def test_support_objects_exist(self):
@@ -182,6 +226,11 @@ class Cube40NamesTest(absltest.TestCase):
     self.assertIn(frames.parent_object, self.objects)
     self.assertEmpty(names - self.frames, "frames missing from scene.updates")
 
+  def _cube_updates(self):
+    updates = object_world_updates_pb2.ObjectWorldUpdates()
+    text_format.Parse(_CUBE_UPDATES.read_text(encoding="utf-8"), updates)
+    return updates.updates
+
   def test_cube40_updates_use_existing_names(self):
     text = _CUBE_UPDATES.read_text(encoding="utf-8")
     text = "\n".join(
@@ -191,10 +240,69 @@ class Cube40NamesTest(absltest.TestCase):
       self.assertIn(name, self.objects, name)
     for name in set(re.findall(r'frame_name:\s*"([^"]+)"', text)):
       self.assertIn(name, self.frames, name)
-    # The updates move the cube the config picks.
-    self.assertIn(f'"{self.config.cycle.workpiece_id}"', text)
-    self.assertIn(f'"{self.config.frames.view_frame}"', text)
-    self.assertIn("rebot_ground", text)
+
+  def test_cube40_updates_move_the_cube_the_view_and_the_printer(self):
+    moved_objects, moved_frames, reparented = set(), set(), {}
+    for update in self._cube_updates():
+      if update.HasField("update_transform"):
+        ref = update.update_transform.node_to_update.by_name
+        if ref.HasField("object"):
+          moved_objects.add(ref.object.object_name)
+        else:
+          moved_frames.add(ref.frame.frame_name)
+      elif update.HasField("reparent_object"):
+        parent = update.reparent_object
+        target = (
+          parent.parent_object
+          if parent.HasField("parent_object")
+          else parent.new_parent
+        )
+        reparented[parent.object.by_name.object_name] = (
+          target.reference.by_name.object_name
+        )
+    self.assertIn(self.config.cycle.workpiece_id, moved_objects)
+    self.assertIn("printer", moved_objects)
+    self.assertIn(self.config.frames.view_frame, moved_frames)
+    # Past the ground slab's edge, the printer is welded to the slab.
+    self.assertEqual(reparented.get("printer"), "rebot_ground")
+    self.assertEqual(reparented.get(self.config.cycle.workpiece_id), "root")
+
+
+class RootBuildReaderTest(absltest.TestCase):
+  """tests/unit/root_build.py, which the checks above rely on."""
+
+  def test_a_mistyped_condition_is_an_error(self):
+    with self.assertRaisesRegex(ValueError, "layout_cube_40"):
+      root_build.solution_list(
+        _SOLUTION, "assets", {"//models/printer:layout_cube_40"}
+      )
+
+  def test_conditions_given_as_one_string_are_an_error(self):
+    with self.assertRaises(TypeError):
+      root_build.solution_list(_SOLUTION, "assets", ":with_test_parts")
+
+  def test_every_condition_used_here_is_a_select_key(self):
+    for conditions in (_CUBE40_CONDITIONS, _CUBE40_WITH_TEST_PARTS):
+      root_build.solution_list(_SOLUTION, "instances", conditions)
+
+  def test_the_printers_branch_reads_as_empty(self):
+    # PRINTERS is loaded from a generated repository: its branch is unknown.
+    labels = root_build.solution_list(
+      _SOLUTION, "instances", {":with_printer_service"}
+    )
+    self.assertNotEmpty(labels)
+    self.assertFalse(any("prusalink" in s for s in labels), labels)
+
+  def _select(self, source: str):
+    node = ast.parse(source, mode="eval").body
+    return root_build._select(node, {}, frozenset({":a"}))
+
+  def test_only_known_unresolvable_symbols_read_as_empty(self):
+    self.assertEqual(self._select('select({":a": [x for x in PRINTERS]})'), [])
+    with self.assertRaises(root_build._Unknown):
+      self._select('select({":a": [x for x in OTHER_SYMBOL]})')
+    with self.assertRaises(root_build._Unknown):
+      self._select('select({":a": glob(["*.txt"])})')
 
 
 if __name__ == "__main__":

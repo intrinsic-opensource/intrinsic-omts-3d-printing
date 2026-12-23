@@ -19,7 +19,8 @@ bed at a random offset, so the next cycle has to find it again.
 
 * **Printer API and skills (no motion).** The reBot deployment includes the
   PrusaLink service (it reads each print job's G-code and builds its STL) and
-  four skills (printer status and readiness, job model ready). Follow the
+  five skills (printer status and readiness, job model ready, and lowering a
+  finished print's bed, off unless `--//:printer_unload_bed_z_mm` is set). Follow the
   [step by step](../tools/printer/README.md#step-by-step): a separate mock
   printer, one `curl` upload, and a live skills monitor. That exercise needs
   no perception models.
@@ -359,12 +360,17 @@ The steps are those of the quick start, with the layout flag on the deploy:
      --files "$PWD/configs/rebot/cube40.updates.pbtxt" --reset_sim
    ```
 
-Do not use `apply_scene_updates --setup rebot` here: without `--files` it
-applies every file of `configs/rebot/` alphabetically, so the files after
-`cube40.updates.pbtxt` override the layout; it prints a warning. Likewise
-`configure_cell --apply` and `fill_outfeed` assume the default printer distance
-(0.5895 m) and refuse, with the live printer at another distance, unless you
-accept the move.
+`apply_scene_updates --setup rebot` skips the layout files (`cube40`,
+`printer_door_test`) and the closed-door state (`printer_door_closed`), so it
+restores the default printer pose and parent (`printer.updates.pbtxt` reparents
+it to `root`; checked in the files and a unit test, UNVERIFIED on a live
+cluster); it prints what it skipped.
+`test_parts.updates.pbtxt` is still applied (its rules for objects that are not
+deployed are skipped). `configure_cell --apply` uses `--printer_distance` if
+given, else `printer_distance_m` from `configs/rebot/cell_params.yaml`
+(0.5895 m), and `fill_outfeed` always the latter: on the default layout a
+mismatch only warns, but with a layout that reparents the printer (cube40,
+door test) they refuse unless you pass `--accept_printer_move`.
 
 ## Go back to the normal reBot cell
 

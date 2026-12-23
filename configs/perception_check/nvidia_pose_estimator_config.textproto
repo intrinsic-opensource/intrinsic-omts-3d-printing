@@ -8,19 +8,27 @@
 # sensor_routing.stereo_sensors, is cleared before the merge when set, so the
 # two ids below replace the default pair rather than being appended to it.
 #
+# The exception is the dependency fields: intrinsic_runtime and the three model
+# names are set here too, as in the rebot config and the original full copy of
+# this file (git e40748c, used for the D415 measurements). The platform
+# resolves them into interfaces when it creates the service instance, from the
+# instance's config rather than from the default merged in at startup, and the
+# service does not start with a model dependency unresolved.
+#
 # With --//:camera=orbbec perception_check_solution uses
 # configs/rebot/nvidia_pose_estimator_config.textproto instead, whose sensor
 # ids are the Orbbec's (BUILD, perception_check_pose_estimator_service).
 
 [type.googleapis.com/intrinsic_proto.perception.nvidia.NvidiaPoseEstimatorServiceConfig] {
-  # The service's dependencies, as in the rebot config. The platform resolves
-  # them only from the config it deploys, not from the default merged in at
-  # startup: without them the service logs "intrinsic_runtime dependency is
-  # not resolved", downloads no models and finds no registered CAD model
-  # ("No CAD model found for asset").
+  # Provides InstalledAssets, which the model download and the per-request
+  # asset lookups (prompt, CAD model) go through.
   intrinsic_runtime {
     name: "intrinsic_runtime"
   }
+
+  # Model weights, delivered as Data assets and downloaded at startup; the
+  # platform resolves each name to an installed asset and fills in the
+  # interfaces (proto/nvidia_service_config.proto).
   foundationpose_model {
     name: "ai.intrinsic.nvidia_pose_estimator.foundationpose_models"
   }

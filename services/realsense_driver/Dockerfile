@@ -39,7 +39,7 @@ FROM ${ROS_IMAGE}
 # its files for a mirror. DRIVERS_REPO may name a fork.
 ARG DRIVERS_REPO=https://github.com/intrinsic-ai/intrinsic-ros-camera-drivers
 ARG DRIVERS_COMMIT=979c28617d54e9ca1e6b9d357e1a8968a828fca3
-ARG DRIVERS_TREE_SHA256=a5f874ace64b0efa0c2e4e25ae56336ce6f28be3427ec96043fcfe0d5fe955e1
+ARG DRIVERS_TREE_SHA256=d00f859d2a6fb6cc7aef38d240c27219d2f13b681e7325096916530eb6fe58c3
 # sdk-ros, for snapshot_interfaces and abseil_cpp_vendor.
 ARG SDK_ROS_COMMIT=f55424c9f7ebff70ffe180e2a2e11a5dd0be63f5
 # rmw_zenoh_cpp release 0.10.6, pinned by the commit its tag must resolve to,

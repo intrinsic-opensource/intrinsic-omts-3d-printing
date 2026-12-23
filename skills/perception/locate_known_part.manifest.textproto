@@ -1,0 +1,39 @@
+# Copyright 2026 Intrinsic Innovation LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# proto-file: intrinsic/skills/proto/skill_manifest.proto
+# proto-message: intrinsic_proto.skills.SkillManifest
+
+id { package: "ai.omts" name: "locate_known_part" }
+display_name: "Locate known part"
+vendor { display_name: "OMTS" }
+documentation { description: "Captures one depth frame and finds which of the given known parts stands on a plane (the printer's bed) and its pose in the root frame, by drawing each candidate into the image. CPU only. Fails with a code when the bed is empty, nothing fits, or the answer is not certain. Never moves a robot and never writes the world." }
+options {
+  supports_cancellation: false
+  execution_timeout { seconds: 120 }
+  python_config {
+    skill_module: "skills.perception.locate_known_part"
+    proto_module: "skills.perception.locate_known_part_pb2"
+    create_skill: "skills.perception.locate_known_part.LocateKnownPart"
+  }
+}
+parameter { message_full_name: "omts.perception.LocateKnownPartParams" }
+return_type { message_full_name: "omts.perception.LocateKnownPartResult" }
+status_info { code: 2001 title: "Invalid locate_known_part parameters" }
+status_info { code: 2002 title: "Camera capture failed or sensor missing" }
+status_info { code: 2003 title: "The support plane was not seen well enough" }
+status_info { code: 2004 title: "Nothing on the support plane" }
+status_info { code: 2005 title: "No candidate fits the object" }
+status_info { code: 2006 title: "Ambiguous: two candidates or poses fit" }
+status_info { code: 2007 title: "More than one object on the support plane" }

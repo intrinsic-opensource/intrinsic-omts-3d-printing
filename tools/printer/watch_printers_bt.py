@@ -18,8 +18,11 @@ Reads the printers registered with `setup_printer` (its folder:
 --profile_dir, $OMTS_PRINTERS_DIR, or ~/.config/omts/printers), checks that the
 deployed solution has a PrusaLink service instance for each (deploy again after
 registering one), and runs the watch loop of src/behaviors/printer_watch.py: it
-reads each printer's status with `ai.omts.read_printer_status`, and for the
-first one that is connected, finished, cool and not yet handled, finds that
+reads each printer's status with `ai.omts.read_printer_status`, lowers a
+finished print's bed with `ai.omts.lower_printer_bed` when the printer service
+has an unload bed height (the skill must be deployed: deploy again after
+updating), and for the first one that is connected, finished, cool (bed
+lowered) and not yet handled, finds that
 printer's own door marker and opens the door (simulation only: real-printer
 behavior is unverified).
 
@@ -127,6 +130,8 @@ def _children(node: Any) -> list[Any]:
     children.append(node.loop.do)
   if node.HasField("branch"):
     children += [node.branch.then, getattr(node.branch, "else")]
+  if node.HasField("selector"):
+    children += [branch.node for branch in node.selector.branches]
   return children
 
 

@@ -319,6 +319,11 @@ class CycleConfig:
         up (`frames.parent_object`'s +Z, `LINEAR`) from the grasp pose, to
         the post-grasp pose, before the next stage; it pulls a printed part
         off its bed. `0` retracts to `pre_grasp` along the approach instead.
+        It excludes `lift_after_grasp_m`.
+      lift_after_grasp_m: How far the held part goes straight up before the
+        retract to the pre-grasp, to unstick a print from its sheet. 0 (the
+        default) adds no lift. `src/behaviors/pick.py` rejects a lift above the
+        pre-grasp's own height over the grasp.
   """
 
   num_cycles: int
@@ -338,8 +343,14 @@ class CycleConfig:
   stop_after: str | None = None
   home_joint_configuration: str | None = None
   post_grasp_lift_meters: float = 0.0
+  lift_after_grasp_m: float = 0.0
 
   def __post_init__(self) -> None:
+    if self.post_grasp_lift_meters > 0.0 and self.lift_after_grasp_m > 0.0:
+      raise ValueError(
+        "cycle.post_grasp_lift_meters (a lift in place of the retract) and"
+        " cycle.lift_after_grasp_m (a lift before it) exclude each other."
+      )
     if self.post_grasp_lift_meters < 0.0:
       raise ValueError(
         "cycle.post_grasp_lift_meters must not be negative, got "
@@ -559,6 +570,8 @@ class DoorConfig:
         point; read at the start of the arc, so with the door closed.
       radial_origin_object_name: World object the tool points away from in
         `RADIAL` orientation mode (the robot's base, or `'root'`).
+      radial_origin_frame_name: Optional frame of that object to point away
+        from instead of its origin (None: the object's origin).
       hinge_joint_name: The printer's door joint.
       hinge_closed_q: The door joint's position with the door closed, rad.
         Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`,
@@ -659,6 +672,7 @@ class DoorConfig:
   open_width_m: float | None = None
   home_joint_configuration: str | None = None
   close_release_deg: float = 0.0
+  radial_origin_frame_name: str | None = None
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -790,6 +804,12 @@ class DoorConfig:
         raise ValueError(
           f"door.{name} must be a non-empty string, got {value!r}."
         )
+    frame = self.radial_origin_frame_name
+    if frame is not None and (not isinstance(frame, str) or not frame):
+      raise ValueError(
+        "door.radial_origin_frame_name must be a non-empty string or absent,"
+        f" got {frame!r}."
+      )
     # Joined as "object/entity" in a collision rule.
     for name in ("printer_object_name", "handle_entity_name"):
       if "/" in getattr(self, name):
@@ -912,6 +932,294 @@ class OutfeedConfig:
 
 
 @dataclasses.dataclass(frozen=True)
+class UnloadPartConfig:
+  """One known part the unload flow may find on the bed.
+
+  The part's origin is the centre of its bounding box, as of the test parts, so
+  it rests half its height above what it stands on.
+
+  Attributes:
+      name: Unique name; also its instance name in the initial world.
+      asset_id: Installed scene-object asset, e.g. `ai.intrinsic.test_benchy`.
+      size_m: Full extents (x, y, z), metres. The jaws close across y.
+      yaw_symmetry_degrees: How far it turns and can be grasped the same: 90 for
+        a square footprint, else 180.
+      mesh: Name of the mesh bundled with `ai.omts.locate_known_part`, or None
+        for a box of `size_m`.
+  """
+
+  name: str
+  asset_id: str
+  size_m: tuple[float, float, float]
+  yaw_symmetry_degrees: float
+  mesh: str | None = None
+
+  def __post_init__(self) -> None:
+    for key in ("name", "asset_id"):
+      value = getattr(self, key)
+      if not isinstance(value, str) or not value:
+        raise ValueError(f"unload.parts: {key} must be a non-empty string.")
+    if not all(self.asset_id.rpartition(".")[::2]):
+      raise ValueError(
+        f"unload.parts '{self.name}': asset_id must be <package>.<name>, got"
+        f" '{self.asset_id}'."
+      )
+    if (
+      not _is_number_tuple(self.size_m)
+      or len(self.size_m) != 3
+      or not _is_finite_tuple(self.size_m)
+      or min(self.size_m) <= 0.0
+    ):
+      raise ValueError(
+        f"unload.parts '{self.name}': size_m must be 3 positive numbers, got"
+        f" {self.size_m!r}."
+      )
+    if self.size_m[2] < UNLOAD_MIN_PART_HEIGHT_M:
+      raise ValueError(
+        f"unload.parts '{self.name}' is {self.size_m[2]} m tall; below"
+        f" {UNLOAD_MIN_PART_HEIGHT_M} m the gripper cannot take it off the bed."
+      )
+    if self.yaw_symmetry_degrees not in (90.0, 180.0):
+      raise ValueError(
+        f"unload.parts '{self.name}': yaw_symmetry_degrees must be 90 or 180,"
+        f" got {self.yaw_symmetry_degrees!r}."
+      )
+
+  @property
+  def half_height_m(self) -> float:
+    """The part's origin above what it stands on."""
+    return self.size_m[2] / 2
+
+
+# A part lower than this leaves the gripper no room over the bed.
+UNLOAD_MIN_PART_HEIGHT_M = 0.025
+
+
+@dataclasses.dataclass(frozen=True)
+class UnloadConfig:
+  """Exploring and unloading a printer (`tools/printer/unload_printer`).
+
+  Attributes:
+      placeholders: Keys whose values are not settled yet. While there is any,
+        the tool refuses to run.
+      start_joints: Where the arm must be when the run starts, and where it
+        parks at the end, rad.
+      printer_asset_id: Installed scene-object asset of the printer.
+      nominal_printer_position: Where the printer should be, in `root`, metres.
+      nominal_printer_yaw_degrees: ... and its heading.
+      scan_joints: Look poses for the printer's marker, rad, in the order they
+        are visited. The moves between them are not checked against the printer
+        (it is not in the world yet), so only listed, offline-checked poses.
+      printer_t_view_position: `view` (the tool, looking at the bed) in the
+        measured printer's frame.
+      printer_t_view_quaternion: ... (x, y, z, w).
+      bed_centre: Centre of the bed's surface in the printer frame, metres.
+      bed_half_extents: Half the searched bed area along the printer's x and y.
+      parts: The known parts.
+      handle_look_joints: Look poses for the open door's handle, rad.
+      close_release_deg: The door angle the closing arc ends at, where the arm
+        lets go, degrees.
+      outfeed_positions: (x, y) of each of `outfeed.spots`, on the ground.
+      outfeed_yaw_degrees: The direction the tool leans at the spots.
+      lift_m: After the grasp, how far the part goes straight up (world +z).
+      retract_m: Then how far it goes level, along the printer's +y (out of
+        the printer, towards the robot). Both keep the tool's orientation.
+        Not along the tool's axis: with the D415 that hits the printer's mid
+        rail.
+      bed_view_fallback_joints: Joint poses to look at the bed from, in turn,
+        when the part is not located from `view`.
+      ignore_rows_from: Image rows from this one down are what the gripper
+        covers; the locate skills ignore them (0: none).
+      min_score: The located part's lowest accepted score.
+      min_margin: ... and lead over the next candidate.
+      min_coverage: ... and measured share of its visible surface.
+      settle_seconds: Dwell before an image is taken.
+      close_avoid_deg: A door angle where the closing arc must not put a
+        waypoint: the arm's shoulder singularity on the arc, where the planner
+        finds no IK (measured near 85.2 deg at d 0.75). None: no such angle.
+      close_avoid_clear_deg: How far from it the waypoints should stay; when
+        no layout of at most 2.5 deg steps can, the clearest are tried.
+      close_low_below_deg: Below this measured door angle the closing arc
+        points the tool away from `close_low_origin_position` instead of the
+        radial origin: near 90 deg the bar is so close to the robot's base
+        that the radial tool puts the wrist on joint 1's axis, and the straight
+        approach to the bar has no IK. None: always the radial origin.
+      close_low_origin_position: That origin, in the measured printer's frame,
+        metres (only its horizontal position matters).
+      close_low_avoid_deg: `close_avoid_deg` for those arcs (their shoulder
+        singularity is elsewhere). None: none.
+  """
+
+  start_joints: tuple[float, ...]
+  printer_asset_id: str
+  nominal_printer_position: tuple[float, float, float]
+  nominal_printer_yaw_degrees: float
+  scan_joints: tuple[tuple[float, ...], ...]
+  printer_t_view_position: tuple[float, float, float]
+  printer_t_view_quaternion: tuple[float, float, float, float]
+  bed_centre: tuple[float, float, float]
+  bed_half_extents: tuple[float, float]
+  parts: tuple[UnloadPartConfig, ...]
+  handle_look_joints: tuple[tuple[float, ...], ...]
+  close_release_deg: float
+  outfeed_positions: tuple[tuple[float, float], ...]
+  outfeed_yaw_degrees: float
+  lift_m: float = 0.02
+  retract_m: float = 0.2
+  bed_view_fallback_joints: tuple[tuple[float, ...], ...] = ()
+  ignore_rows_from: int = 480
+  placeholders: tuple[str, ...] = ()
+  min_score: float = 0.85
+  min_margin: float = 0.1
+  min_coverage: float = 0.4
+  settle_seconds: float = 1.0
+  close_avoid_deg: float | None = None
+  close_avoid_clear_deg: float = 1.0
+  close_low_below_deg: float | None = None
+  close_low_origin_position: tuple[float, float, float] | None = None
+  close_low_avoid_deg: float | None = None
+
+  def closing_uses_low_origin(self, start_deg: float) -> bool:
+    """Whether a closing arc from `start_deg` uses the low origin."""
+    return (
+      self.close_low_below_deg is not None
+      and start_deg < self.close_low_below_deg
+    )
+
+  def closing_avoid_deg(self, start_deg: float) -> float | None:
+    """The singular door angle a closing arc from `start_deg` must avoid."""
+    if self.closing_uses_low_origin(start_deg):
+      return self.close_low_avoid_deg
+    return self.close_avoid_deg
+
+  def __post_init__(self) -> None:
+    for key, length in (
+      ("nominal_printer_position", 3),
+      ("printer_t_view_position", 3),
+      ("printer_t_view_quaternion", 4),
+      ("bed_centre", 3),
+      ("bed_half_extents", 2),
+      ("start_joints", None),
+    ):
+      self._check_numbers(key, getattr(self, key), length)
+    for key, length in (
+      ("scan_joints", len(self.start_joints)),
+      ("handle_look_joints", len(self.start_joints)),
+      ("bed_view_fallback_joints", len(self.start_joints)),
+      ("outfeed_positions", 2),
+    ):
+      rows = getattr(self, key)
+      if not isinstance(rows, tuple) or (
+        not rows and key != "bed_view_fallback_joints"
+      ):
+        raise ValueError(f"unload.{key} must be a non-empty list.")
+      for index, row in enumerate(rows):
+        self._check_numbers(f"{key}[{index}]", row, length)
+    for key in (
+      "nominal_printer_yaw_degrees",
+      "close_release_deg",
+      "outfeed_yaw_degrees",
+      "min_score",
+      "min_margin",
+      "min_coverage",
+      "settle_seconds",
+      "lift_m",
+      "retract_m",
+    ):
+      value = getattr(self, key)
+      if not _is_number(value) or not math.isfinite(value):
+        raise ValueError(f"unload.{key} must be a number, got {value!r}.")
+    if self.close_avoid_deg is not None and not (
+      _is_number(self.close_avoid_deg) and 0.0 < self.close_avoid_deg < 180.0
+    ):
+      raise ValueError(
+        f"unload.close_avoid_deg must be in (0, 180), got"
+        f" {self.close_avoid_deg!r}."
+      )
+    if not (
+      _is_number(self.close_avoid_clear_deg)
+      and 0.0 <= self.close_avoid_clear_deg <= 2.0
+    ):
+      raise ValueError(
+        f"unload.close_avoid_clear_deg must be in [0, 2], got"
+        f" {self.close_avoid_clear_deg!r}."
+      )
+    low = (self.close_low_below_deg, self.close_low_origin_position)
+    if (low[0] is None) != (low[1] is None):
+      raise ValueError(
+        "unload.close_low_below_deg and unload.close_low_origin_position go"
+        " together: set both or neither."
+      )
+    if low[0] is not None:
+      if not (_is_number(low[0]) and 0.0 < low[0] < 180.0):
+        raise ValueError(
+          f"unload.close_low_below_deg must be in (0, 180), got {low[0]!r}."
+        )
+      self._check_numbers("close_low_origin_position", low[1], 3)
+    if self.close_low_avoid_deg is not None and not (
+      _is_number(self.close_low_avoid_deg)
+      and 0.0 < self.close_low_avoid_deg < 180.0
+    ):
+      raise ValueError(
+        f"unload.close_low_avoid_deg must be in (0, 180), got"
+        f" {self.close_low_avoid_deg!r}."
+      )
+    norm = math.sqrt(sum(v * v for v in self.printer_t_view_quaternion))
+    if abs(norm - 1.0) > 1e-3:
+      raise ValueError(
+        f"unload.printer_t_view_quaternion must be unit length, got {norm}."
+      )
+    # The hinges pull the door shut from about 15 deg; below 3 deg the arm
+    # would press the closed door.
+    if not 3.0 <= self.close_release_deg <= 10.0:
+      raise ValueError(
+        f"unload.close_release_deg must be in [3, 10], got"
+        f" {self.close_release_deg}."
+      )
+    # 0 would mean "the skill's default" to ai.omts.locate_known_part.
+    for key in ("min_score", "min_margin", "min_coverage"):
+      if not 0.0 < getattr(self, key) <= 1.0:
+        raise ValueError(
+          f"unload.{key} must be in (0, 1], got {getattr(self, key)}."
+        )
+    if min(self.bed_half_extents) <= 0.0:
+      raise ValueError("unload.bed_half_extents must be positive.")
+    if self.ignore_rows_from < 0 or self.ignore_rows_from != int(
+      self.ignore_rows_from
+    ):
+      raise ValueError(
+        "unload.ignore_rows_from must be a whole number, not negative, got"
+        f" {self.ignore_rows_from}."
+      )
+    if not 0.0 < self.lift_m <= 0.03:
+      raise ValueError(
+        f"unload.lift_m must be in (0, 0.03], got {self.lift_m}."
+      )
+    if not 0.05 <= self.retract_m <= 0.3:
+      raise ValueError(
+        f"unload.retract_m must be in [0.05, 0.3], got {self.retract_m}."
+      )
+    if self.settle_seconds < 0.0:
+      raise ValueError("unload.settle_seconds must not be negative.")
+    names = [part.name for part in self.parts]
+    if not names or len(set(names)) != len(names):
+      raise ValueError(f"unload.parts needs unique names, got {names}.")
+
+  @staticmethod
+  def _check_numbers(key: str, value: Any, length: int | None) -> None:
+    if (
+      not _is_number_tuple(value)
+      or not value
+      or not _is_finite_tuple(value)
+      or (length is not None and len(value) != length)
+    ):
+      wanted = (
+        "finite numbers" if length is None else f"{length} finite numbers"
+      )
+      raise ValueError(f"unload.{key} must be {wanted}, got {value!r}.")
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
   """Top-level configuration for a machine tending cell deployment.
 
@@ -928,6 +1236,8 @@ class AppConfig:
       door: Optional printer door opening configuration (`None` when the
         section is omitted).
       outfeed: Optional outfeed line. `None` keeps the machine tending cycle.
+      unload: Optional explore-and-unload flow. Only
+        `tools/printer/unload_printer` reads it.
   """
 
   cell_name: str
@@ -940,6 +1250,7 @@ class AppConfig:
   grasp: GraspConfig = dataclasses.field(default_factory=GraspConfig)
   door: DoorConfig | None = None
   outfeed: OutfeedConfig | None = None
+  unload: UnloadConfig | None = None
 
   def __post_init__(self) -> None:
     # The known-pose infeed reads the part's pose once, when the tree is
@@ -1193,6 +1504,50 @@ def _load_outfeed(
   )
 
 
+def _load_unload(
+  raw_data: dict[str, Any], file_path: pathlib.Path
+) -> UnloadConfig | None:
+  """Reads the optional `unload` section, rejecting missing and unknown keys."""
+  section = raw_data.get("unload")
+  if section is None:
+    return None
+
+  def tuples(value: Any) -> Any:
+    if isinstance(value, list):
+      return tuple(tuples(v) for v in value)
+    return float(value) if _is_number(value) else value
+
+  def build(cls: type[_T], raw: Any, where: str) -> _T:
+    if not isinstance(raw, dict):
+      raise ValueError(f"Section '{where}' of {file_path} must be a mapping.")
+    fields = dataclasses.fields(cls)  # type: ignore[arg-type]
+    missing = {
+      f.name for f in fields if f.default is dataclasses.MISSING
+    } - set(raw)
+    if missing:
+      raise KeyError(
+        f"Missing required configuration field(s) {sorted(missing)} in section"
+        f" '{where}' of {file_path}"
+      )
+    unknown = set(raw) - {f.name for f in fields}
+    if unknown:
+      raise ValueError(
+        f"Unknown field(s) {sorted(unknown)} in section '{where}' of"
+        f" {file_path}"
+      )
+    return cls(**{k: tuples(v) for k, v in raw.items()})
+
+  section = dict(section) if isinstance(section, dict) else section
+  if isinstance(section, dict) and "parts" in section:
+    if not isinstance(section["parts"], list):
+      raise ValueError(f"'unload.parts' of {file_path} must be a list.")
+    section["parts"] = [
+      build(UnloadPartConfig, part, f"unload.parts[{index}]")
+      for index, part in enumerate(section["parts"])
+    ]
+  return build(UnloadConfig, section, "unload")
+
+
 def load_app_config(path: str | pathlib.Path) -> AppConfig:
   """Loads and strictly validates an AppConfig from a YAML or JSON configuration file.
 
@@ -1244,4 +1599,5 @@ def load_app_config(path: str | pathlib.Path) -> AppConfig:
     grasp=grasp_config,
     door=door_config,
     outfeed=outfeed_config,
+    unload=_load_unload(raw_data, file_path),
   )

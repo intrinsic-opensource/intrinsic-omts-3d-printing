@@ -62,6 +62,7 @@ py_library(
         deps = [":read_printer_status_proto"],
     )
     for name in [
+        "lower_printer_bed",
         "read_printer_status",
         "wait_for_printer_ready",
     ]
@@ -75,6 +76,7 @@ py_library(
         deps = [":printer_skills"],
     )
     for name in [
+        "lower_printer_bed",
         "read_printer_status",
         "wait_for_printer_ready",
     ]

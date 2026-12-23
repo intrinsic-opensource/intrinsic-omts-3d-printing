@@ -109,6 +109,17 @@ py_binary(
 )
 
 py_binary(
+    name = "compare_worlds",
+    srcs = ["compare_worlds.py"],
+    main = "compare_worlds.py",
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:worlds",
+    ],
+)
+
+py_binary(
     name = "sync_joints_from_icon",
     srcs = ["sync_joints_from_icon.py"],
     main = "sync_joints_from_icon.py",

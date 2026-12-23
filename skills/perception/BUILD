@@ -118,3 +118,141 @@ py_skill(
     manifest = ":register_pose_estimator_manifest",
     deps = [":register_pose_estimator"],
 )
+
+# Shared by the skills that measure in depth (locate_known_part,
+# locate_door_handle): drawing models into a depth image, and the capture.
+py_library(
+    name = "depth_view",
+    srcs = ["depth_view.py"],
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
+    ],
+)
+
+py_library(
+    name = "depth_capture",
+    srcs = ["depth_capture.py"],
+    deps = [
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_perception/intrinsic/perception/client/v1/python/camera:cameras",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+    ],
+)
+
+py_library(
+    name = "known_part_pose",
+    srcs = ["known_part_pose.py"],
+    deps = [
+        ":depth_view",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@ai_intrinsic_sdks_pip_deps//opencv_python_headless",
+    ],
+)
+
+proto_library(
+    name = "locate_known_part_proto",
+    srcs = ["locate_known_part.proto"],
+    deps = [
+        "@intrinsic_apis//intrinsic/assets/proto:field_metadata_proto",
+        "@intrinsic_apis//intrinsic/assets/proto:id_proto",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_proto",
+        "@intrinsic_apis//intrinsic/geometry/proto/v1:triangle_mesh_proto",
+        "@intrinsic_apis//intrinsic/math/proto:pose_proto",
+        "@intrinsic_apis//intrinsic/math/proto:quaternion_proto",
+        "@intrinsic_apis//intrinsic/math/proto:vector3_proto",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_proto",
+    ],
+)
+
+py_proto_library(
+    name = "locate_known_part_py_pb2",
+    deps = [":locate_known_part_proto"],
+)
+
+# The meshes that bundled_mesh names (locate_known_part.BUNDLED_MESHES).
+py_library(
+    name = "locate_known_part",
+    srcs = ["locate_known_part.py"],
+    data = ["//models/test_benchy:test_benchy.stl"],
+    deps = [
+        ":depth_capture",
+        ":known_part_pose",
+        ":locate_known_part_py_pb2",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/skills/proto:footprint_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+    ],
+)
+
+skill_manifest(
+    name = "locate_known_part_manifest",
+    src = "locate_known_part.manifest.textproto",
+    deps = [":locate_known_part_proto"],
+)
+
+py_skill(
+    name = "locate_known_part_skill",
+    base_image = "@distroless_python3",
+    manifest = ":locate_known_part_manifest",
+    deps = [":locate_known_part"],
+)
+
+py_library(
+    name = "door_handle_pose",
+    srcs = ["door_handle_pose.py"],
+    deps = [
+        ":depth_view",
+        "//src/core:door",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+    ],
+)
+
+proto_library(
+    name = "locate_door_handle_proto",
+    srcs = ["locate_door_handle.proto"],
+    deps = [
+        "@intrinsic_apis//intrinsic/assets/proto:field_metadata_proto",
+        "@intrinsic_apis//intrinsic/assets/proto/v1:resolved_dependency_proto",
+        "@intrinsic_apis//intrinsic/math/proto:pose_proto",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_proto",
+    ],
+)
+
+py_proto_library(
+    name = "locate_door_handle_py_pb2",
+    deps = [":locate_door_handle_proto"],
+)
+
+py_library(
+    name = "locate_door_handle",
+    srcs = ["locate_door_handle.py"],
+    deps = [
+        ":depth_capture",
+        ":door_handle_pose",
+        ":locate_door_handle_py_pb2",
+        "//src/core:door",
+        "@ai_intrinsic_sdks_pip_deps//numpy",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:data_types",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/math/python:proto_conversion",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/skills/python:skill_interface",
+        "@intrinsic_apis//intrinsic/skills/proto:footprint_py_pb2",
+        "@intrinsic_apis//intrinsic/world/proto:object_world_refs_py_pb2",
+    ],
+)
+
+skill_manifest(
+    name = "locate_door_handle_manifest",
+    src = "locate_door_handle.manifest.textproto",
+    deps = [":locate_door_handle_proto"],
+)
+
+py_skill(
+    name = "locate_door_handle_skill",
+    base_image = "@distroless_python3",
+    manifest = ":locate_door_handle_manifest",
+    deps = [":locate_door_handle"],
+)

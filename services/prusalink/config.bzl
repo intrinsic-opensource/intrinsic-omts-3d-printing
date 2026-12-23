@@ -19,6 +19,11 @@ def _impl(ctx):
     unload = ctx.attr.unload_bed_max_c[BuildSettingInfo].value
     if unload:
         lines.append("  unload_bed_max_c: %s" % float(unload))
+    bed_z = ctx.attr.unload_bed_z_mm[BuildSettingInfo].value if ctx.attr.unload_bed_z_mm else ""
+    if bed_z:
+        if float(bed_z) <= 0 or float(bed_z) > 270:
+            fail("--//:printer_unload_bed_z_mm must be in (0, 270] mm (PrusaLink axis_z), got " + bed_z)
+        lines.append("  unload_bed_z_mm: %s" % float(bed_z))
     for field, setting, literal in (
         ("printer_url", ctx.attr.printer_url, ctx.attr.printer_url_value),
         ("username", ctx.attr.username, ctx.attr.username_value),
@@ -42,6 +47,7 @@ prusalink_config = rule(
         "printer_url": attr.label(providers = [BuildSettingInfo]),
         "printer_url_value": attr.string(),
         "unload_bed_max_c": attr.label(providers = [BuildSettingInfo]),
+        "unload_bed_z_mm": attr.label(providers = [BuildSettingInfo]),
         "username": attr.label(providers = [BuildSettingInfo]),
         "username_value": attr.string(),
     },

@@ -39,18 +39,22 @@ class PrinterSkillsTest(parameterized.TestCase):
     self.addCleanup(self.httpd.server_close)
     self.addCleanup(thread.join)
     self.addCleanup(self.httpd.shutdown)
-    self.grpcd, port = server.make_grpc_server(
-      client.PrusaLinkClient(
-        f"http://127.0.0.1:{self.httpd.server_port}",
-        mock.MOCK_USERNAME,
-        mock.MOCK_PASSWORD,
-      ),
-      True,
-      "127.0.0.1",
-      0,
+    self.serve()
+    # A running service sees the print (job 42) while it prints, and
+    # remembers it once a real printer stops listing it at FINISHED.
+    self.service.get_status()
+
+  def serve(self, **kwargs):
+    """Starts a service (a client and its gRPC server) for the mock."""
+    self.service = client.PrusaLinkClient(
+      f"http://127.0.0.1:{self.httpd.server_port}",
+      mock.MOCK_USERNAME,
+      mock.MOCK_PASSWORD,
+      **kwargs,
     )
-    self.grpcd.start()
-    self.addCleanup(lambda: self.grpcd.stop(0).wait())
+    grpcd, port = server.make_grpc_server(self.service, True, "127.0.0.1", 0)
+    grpcd.start()
+    self.addCleanup(lambda: grpcd.stop(0).wait())
     self.canceller = skill_canceller.SkillCancellationManager(ready_timeout=2)
     self.context = stu.make_test_execute_context(
       canceller=self.canceller,
@@ -111,16 +115,84 @@ class PrinterSkillsTest(parameterized.TestCase):
     self.assertFalse(self.read().ready_for_unload)
 
   def test_missing_and_changed_job_cannot_pass(self):
-    self.printer.update({"state": "FINISHED", "temp_bed": 29, "job_id": None})
+    # A print the service never saw (it started after the print ended).
+    self.printer.update({"state": "FINISHED", "temp_bed": 29})
+    self.serve()
     self.assertEqual(self.read().decision, pb.PrinterReadiness.JOB_UNKNOWN)
     with self.assertRaises(skill_interface.SkillError):
       self.wait()
-    self.printer.update({"job_id": 43})
+    self.printer.update({"job_id": 43, "state": "PRINTING"})
     self.assertEqual(
       self.read(expected_job_id=42).decision, pb.PrinterReadiness.JOB_MISMATCH
     )
     with self.assertRaises(skill_interface.SkillError):
       self.wait()
+
+  def test_a_finished_job_is_remembered(self):
+    self.printer.update({"state": "FINISHED", "temp_bed": 29})
+    result = self.read(expected_job_id=42)
+    self.assertEqual(result.decision, pb.PrinterReadiness.READY_TO_UNLOAD)
+    self.assertTrue(result.printer_status.job_id_remembered)
+    self.assertEqual(self.wait().outcome, pb.PrinterReadiness.READY)
+
+  def lower(self, **kwargs):
+    return skills.LowerPrinterBed().execute(
+      stu.make_test_execute_request(pb.LowerPrinterBedParams(**kwargs)),
+      self.context,
+    )
+
+  def test_the_bed_is_lowered_before_unloading(self):
+    self.serve(unload_bed_z_mm=230)
+    self.service.get_status()
+    self.printer.update({"state": "FINISHED", "temp_bed": 29})
+    self.assertEqual(
+      self.read(expected_job_id=42).decision,
+      pb.PrinterReadiness.WAITING_FOR_BED,
+    )
+    self.assertEqual(
+      self.wait(timeout_seconds=30).outcome,
+      pb.PrinterReadiness.BED_NOT_LOWERED,
+    )
+    result = self.lower(expected_job_id=42)
+    self.assertTrue(result.move.moved)
+    self.assertGreaterEqual(result.move.axis_z_mm, 230)  # parked lower
+    self.assertEqual(
+      result.readiness.decision, pb.PrinterReadiness.READY_TO_UNLOAD
+    )
+    self.assertEqual(self.wait().outcome, pb.PrinterReadiness.READY)
+    self.assertFalse(self.lower().move.moved)  # already there
+
+  def test_the_bed_is_lowered_while_the_bed_cools(self):
+    self.serve(unload_bed_z_mm=200)
+    self.service.get_status()
+    self.printer.update({"state": "FINISHED", "temp_bed": 50})
+    result = self.lower(target_z_mm=210)
+    self.assertTrue(result.move.moved)
+    self.assertEqual(
+      result.readiness.decision, pb.PrinterReadiness.WAITING_FOR_COOLING
+    )
+
+  @parameterized.parameters(
+    ({"state": "PRINTING"}, {}),
+    ({"state": "STOPPED"}, {}),
+    ({"state": "FINISHED", "temp_bed": 25}, {"expected_job_id": 7}),
+  )
+  def test_the_bed_is_not_lowered_for_another_job_or_state(
+    self, printer, params
+  ):
+    self.serve(unload_bed_z_mm=230)
+    self.service.get_status()
+    self.printer.update(printer)
+    with self.assertRaises(skill_interface.SkillError) as cm:
+      self.lower(**params)
+    self.assertEqual(cm.exception.status_code[1], skills.PRINT_FAILED)
+    self.assertNotIn(f"usb/{client.BED_MOVE_FILE}", self.printer.files)
+
+  def test_a_failed_bed_move_is_a_bed_move_failure(self):
+    self.printer.update({"state": "FINISHED", "temp_bed": 25})
+    with self.assertRaises(skill_interface.SkillError) as cm:
+      self.lower()  # the service has no unload height
+    self.assertEqual(cm.exception.status_code[1], skills.BED_MOVE_FAILED)
 
   def test_wait_completes_only_after_finish_and_cool(self):
     with futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -195,8 +267,12 @@ class PrinterSkillsTest(parameterized.TestCase):
         stu.make_test_execute_request(pb.ReadPrinterStatusParams()), context
       )
 
-  def test_read_only_footprint_and_preview(self):
-    for skill in (skills.ReadPrinterStatus(), skills.WaitForPrinterReady()):
+  def test_footprint_and_preview(self):
+    for skill in (
+      skills.ReadPrinterStatus(),
+      skills.WaitForPrinterReady(),
+      skills.LowerPrinterBed(),
+    ):
       footprint = skill.get_footprint(None, None)
       self.assertFalse(footprint.lock_the_universe)
       self.assertEmpty(footprint.resource_reservation)

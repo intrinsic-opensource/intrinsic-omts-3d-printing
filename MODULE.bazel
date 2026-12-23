@@ -21,7 +21,7 @@ module(name = "omts")
 # register_pose_estimator.proto use it); move
 # skills/printer/*.manifest.textproto to it as well, set
 # incompatible_disallow_manifest_dependencies = True in skills/printer/BUILD
-# (both skill_manifest stanzas, covering all four printer manifests, say
+# (both skill_manifest stanzas, covering all five printer manifests, say
 # False today), then delete the patch, its exports_files entry in
 # bazel/patches/BUILD and its line below.
 INTRINSIC_CORE_COMMIT = "50927e35c5c85992b2a4d0b91dabb9cf4172b2d5"

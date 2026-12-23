@@ -41,6 +41,14 @@ message PrusaLinkConfig {
   // this temperature, in degrees Celsius. Default: 30 (a placeholder, not a
   // Prusa value).
   double unload_bed_max_c = 11;
+  // The bed height to unload at: PrusaLink's axis_z, the nozzle-to-bed
+  // distance in mm, so a larger value is a lower bed. When set (> 0), a
+  // finished print is ready to unload only with the bed at least this low,
+  // and LowerBed moves it there. Unset: the bed height is not checked and
+  // LowerBed refuses.
+  double unload_bed_z_mm = 12;
+  // How long LowerBed waits for the bed to get there. Default: 120 seconds.
+  double bed_move_timeout_seconds = 13;
 }
 
 enum PrinterState {
@@ -69,6 +77,18 @@ message PrinterStatus {
   // The bed temperature below which ready_for_unload is true, as configured
   // (unload_bed_max_c). Skills compare against this, never a copy of it.
   optional double unload_bed_max_c = 9;
+  // PrusaLink's axis_z: the nozzle-to-bed distance in mm (larger: lower bed).
+  optional double axis_z_mm = 10;
+  // The bed heater's target; 0 when it is off.
+  optional double target_bed_c = 11;
+  // True when job_id is the service's memory of the last print it saw, not
+  // the printer's report. A real printer (Core One) stops listing the job
+  // once it is FINISHED; the service remembers the job it saw printing.
+  bool job_id_remembered = 12;
+  // As configured (unload_bed_z_mm); absent when the bed height is not
+  // checked. bed_at_unload_height: axis_z_mm is at least this, within 0.5 mm.
+  optional double unload_bed_z_mm = 13;
+  bool bed_at_unload_height = 14;
 }
 
 message Job {
@@ -78,6 +98,22 @@ message Job {
   optional double progress_percent = 4;
   optional int64 time_printing_seconds = 5;
   optional int64 time_remaining_seconds = 6;
+}
+
+// Lowers the bed for unloading by sending the printer a one-move job (PrusaLink
+// has no other way to move an axis). Never homes: the part is on the bed.
+message LowerBedRequest {
+  // Absent: the configured unload_bed_z_mm.
+  optional double target_z_mm = 1;
+}
+
+message BedMove {
+  // False when the bed was already at or below the target.
+  bool moved = 1;
+  double axis_z_mm = 2;
+  double target_z_mm = 3;
+  // The printer's id for the one-move job, when it was seen.
+  optional int64 move_job_id = 4;
 }
 
 message JobCommand {
@@ -140,4 +176,5 @@ service PrusaLinkService {
   rpc GetStatus(google.protobuf.Empty) returns (PrinterStatus);
   rpc GetJob(google.protobuf.Empty) returns (Job);
   rpc CommandJob(JobCommand) returns (google.protobuf.Empty);
+  rpc LowerBed(LowerBedRequest) returns (BedMove);
 }

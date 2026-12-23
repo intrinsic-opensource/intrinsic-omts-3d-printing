@@ -110,7 +110,7 @@ intrinsic_service(
 
 # The instance config comes from --//:printer_url, --//:printer_username and
 # --//:printer_password; --//:printer_job_commands and
-# --//:printer_unload_bed_max_c are optional. With no printer set the service looks for the mock printer.
+# --//:printer_unload_bed_max_c and --//:printer_unload_bed_z_mm are optional. With no printer set the service looks for the mock printer.
 prusalink_config(
     name = "prusalink_instance_config",
     errors = PROFILE_ERRORS,
@@ -118,6 +118,7 @@ prusalink_config(
     password = "//:printer_password",
     printer_url = "//:printer_url",
     unload_bed_max_c = "//:printer_unload_bed_max_c",
+    unload_bed_z_mm = "//:printer_unload_bed_z_mm",
     username = "//:printer_username",
 )
 
@@ -130,6 +131,7 @@ printer_instances(
     job_commands = "//:printer_job_commands",
     printers = PRINTERS,
     unload_bed_max_c = "//:printer_unload_bed_max_c",
+    unload_bed_z_mm = "//:printer_unload_bed_z_mm",
 )
 
 intrinsic_asset_instance(

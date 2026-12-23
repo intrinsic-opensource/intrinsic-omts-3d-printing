@@ -32,31 +32,16 @@ from src.utils.world_utils import (
   find_file,
 )
 
-
-def discover_setup_update_files(setup: str = "omts") -> list[str]:
-  """Discovers all `configs/<setup>/*.updates.pbtxt` files in sorted order."""
-  rel_dir = os.path.join("configs", setup)
-  resolved_dir = find_file(rel_dir)
-  if not os.path.isdir(resolved_dir):
-    return []
-  filenames = sorted(
-    fname
-    for fname in os.listdir(resolved_dir)
-    if fname.endswith(".updates.pbtxt")
-  )
-  return [os.path.join("configs", setup, fname) for fname in filenames]
-
-
-DEFAULT_UPDATE_FILES = discover_setup_update_files("omts")
-
 # The reBot cell's layouts: each of these files sets the printer's pose (and the
 # part's), overriding printer.updates.pbtxt and printed_part.updates.pbtxt. The
-# deploy applies at most one (--//models/printer:layout=door_test, =cube40 or
-# =real_cell); applying several, or one before the base files, leaves a mix.
+# deploy applies at most one (--//models/printer:layout=door_test, =cube40,
+# =unload or =real_cell); applying several, or one before the base files,
+# leaves a mix.
 _LAYOUT_FILES = (
   "cube40.updates.pbtxt",
   "printer_door_test.updates.pbtxt",
   "printer_real_cell.updates.pbtxt",
+  "printer_unload.updates.pbtxt",
 )
 # Files whose poses a layout file overrides, so they must come before it.
 _LAYOUT_BASE_FILES = ("printer.updates.pbtxt", "printed_part.updates.pbtxt")
@@ -65,12 +50,44 @@ _DOOR_STATE_FILES = (
   "printer_door_closed.updates.pbtxt",
   "printer_door_open.updates.pbtxt",
 )
+# Files the default deploy does not load: the layouts and the door state that
+# is not the default (--//models/printer:door=open). `--setup` discovery skips
+# them, so that applying a setup's files restores its default world; they are
+# applied only when named with --files. tests/unit/test_apply_scene_updates.py
+# checks this list against the root BUILD's selects.
+NON_DEFAULT_FILES = _LAYOUT_FILES + ("printer_door_closed.updates.pbtxt",)
+
+
+def discover_setup_update_files(
+  setup: str = "omts", default_only: bool = False
+) -> list[str]:
+  """Discovers all `configs/<setup>/*.updates.pbtxt` files in sorted order.
+
+  With `default_only`, the files in NON_DEFAULT_FILES are left out.
+  """
+  rel_dir = os.path.join("configs", setup)
+  resolved_dir = find_file(rel_dir)
+  if not os.path.isdir(resolved_dir):
+    return []
+  filenames = sorted(
+    fname
+    for fname in os.listdir(resolved_dir)
+    if fname.endswith(".updates.pbtxt")
+    and not (default_only and fname in NON_DEFAULT_FILES)
+  )
+  return [os.path.join("configs", setup, fname) for fname in filenames]
+
+
+DEFAULT_UPDATE_FILES = discover_setup_update_files("omts")
 
 
 def layout_warnings(files: Sequence[str], discovered: bool) -> list[str]:
   """Warnings for a set of update files that override each other, in the order
-  they will be applied. `discovered`: the list came from `--setup` (every
-  *.updates.pbtxt of the directory, alphabetically) rather than `--files`."""
+  they will be applied. `discovered`: the list is in directory order
+  (alphabetical, as discover_setup_update_files gives it) rather than chosen
+  with `--files`. The CLI's `--setup` discovery leaves out NON_DEFAULT_FILES,
+  which hold every layout file, so from the CLI the discovered-order warning
+  cannot fire; it is for a caller that passes the whole directory."""
   names = [os.path.basename(f) for f in files]
   layouts = [n for n in names if n in _LAYOUT_FILES]
   warnings = []
@@ -85,7 +102,7 @@ def layout_warnings(files: Sequence[str], discovered: bool) -> list[str]:
     later = [n for n in names[first + 1 :] if n in _LAYOUT_BASE_FILES]
     if later:
       warnings.append(
-        f"--setup without --files applies every file alphabetically, so "
+        "the files are applied in directory (alphabetical) order, so "
         f"{layouts[0]} is applied before, and overridden by, "
         f"{', '.join(later)}. Pass --files with the base files first and "
         "the one layout last (research/REBOT_OMTS_APP.md)."
@@ -117,7 +134,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     default="omts",
     help=(
       "Cell setup directory under configs/<setup>/ whose *.updates.pbtxt"
-      " files to apply when --files is omitted (default: omts)."
+      " files to apply when --files is omitted (default: omts). The files"
+      " the default deploy does not load (the reBot cell's layouts, such as"
+      " cube40, printer_door_test and printer_unload, and the closed-door"
+      " state) are"
+      " skipped: name them with --files."
     ),
   )
   parser.add_argument(
@@ -146,8 +167,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   )
   args = parser.parse_args(argv)
   args.files_discovered = args.files is None
+  args.skipped_files = []
   if args.files is None:
-    args.files = discover_setup_update_files(args.setup)
+    args.files = discover_setup_update_files(args.setup, default_only=True)
+    args.skipped_files = sorted(
+      set(discover_setup_update_files(args.setup)) - set(args.files)
+    )
   return args
 
 
@@ -480,6 +505,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     connect_initial_world(solution) if args.update_init_world else None
   )
 
+  if args.skipped_files:
+    print(
+      "Skipping files the default deploy does not load (name them with"
+      f" --files to apply them): {', '.join(args.skipped_files)}"
+    )
   for warning in layout_warnings(args.files, args.files_discovered):
     print(f"WARNING: {warning}", file=sys.stderr)
 

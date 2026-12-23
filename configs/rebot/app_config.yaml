@@ -196,8 +196,9 @@ door:
   # 90 deg: the door's stop (the hinge's upper limit since the door was
   # measured, 2026-12-18; it was 130 deg, the handle's clearance at the open
   # door, before).
-  # The arm only ever PULLS the bar to open the door, never pushes it towards
-  # the printer and never lifts it (src/core/door.py; keep pitch_deg 0, so
+  # To open, the arm only PULLS the bar, never pushes it towards the printer
+  # and never lifts it; it pushes the bar only along the closing arc
+  # (close_door_bt here, unload_printer in its own config) (src/core/door.py; keep pitch_deg 0, so
   # the grasp and the back-offs stay level). The arm's reach ends near 145
   # deg.
   # Waypoints every 2.5 deg (at most 10 deg, DOOR_MAX_STEP_DEG), so the

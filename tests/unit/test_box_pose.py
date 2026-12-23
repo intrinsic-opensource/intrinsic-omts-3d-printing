@@ -122,6 +122,43 @@ class StatisticsTest(absltest.TestCase):
       stats["mean_rotation"], _rz(10.333333333), atol=1e-3
     )
 
+  def test_symmetric_copies_of_a_cube_are_one_pose(self):
+    # FoundationPose's repeats of one cube (the D415 rig): 47.6, -42.1 and
+    # 47.9 deg are the same cube modulo 90, seen from a pitched camera.
+    tilt = _rx(-120.0)
+    rots = [tilt @ _rz(a) for a in (47.6, -42.1, 47.9)]
+    ts = [np.zeros(3)] * 3
+    raw = box_pose.pose_statistics(rots, ts)
+    self.assertGreater(raw["max_pairwise_rotation_deg"], 89.0)
+    stats = box_pose.pose_statistics(rots, ts, symmetry=4)
+    self.assertAlmostEqual(stats["max_pairwise_rotation_deg"], 0.3, places=6)
+    np.testing.assert_allclose(
+      stats["mean_rotation"], tilt @ _rz(47.8), atol=1e-3
+    )
+
+  def test_nearest_symmetric_picks_the_copy_nearest_the_reference(self):
+    np.testing.assert_allclose(
+      box_pose.nearest_symmetric(_rz(-42.1), _rz(47.6), 4),
+      _rz(47.9),
+      atol=1e-12,
+    )
+    # A box with unequal sides only turns by 180.
+    np.testing.assert_allclose(
+      box_pose.nearest_symmetric(_rz(-42.1), _rz(47.6), 2),
+      _rz(-42.1),
+      atol=1e-12,
+    )
+    np.testing.assert_allclose(
+      box_pose.nearest_symmetric(_rz(-132.0), _rz(47.6), 2),
+      _rz(48.0),
+      atol=1e-12,
+    )
+    self.assertAlmostEqual(
+      box_pose.symmetric_angle_deg(_rz(89.5), _rz(0.5), 4), 1.0, places=6
+    )
+    with self.assertRaises(ValueError):
+      box_pose.nearest_symmetric(_rz(0), _rz(0), 0)
+
   def test_mean_rotation_is_a_rotation(self):
     mean = box_pose.mean_rotation([_rz(10) @ _rx(5), _rz(14) @ _rx(-3)])
     np.testing.assert_allclose(mean @ mean.T, np.eye(3), atol=1e-12)
@@ -167,7 +204,7 @@ class CalibrationTest(absltest.TestCase):
 class EstimateBoxFunctionsTest(absltest.TestCase):
   def test_size_comes_from_the_object_name_or_the_flag(self):
     self.assertEqual(
-      estimate_box.resolve_size(None, "ai.omts.perception_box_40x40x40"),
+      estimate_box.resolve_size(None, "ai.intrinsic.test_cuboid_40x40x40"),
       (0.04, 0.04, 0.04),
     )
     self.assertEqual(
@@ -227,6 +264,17 @@ class EstimateBoxFunctionsTest(absltest.TestCase):
     self.assertAlmostEqual(stats["max_pairwise_rotation_deg"], 2.0, places=6)
     lines = estimate_box.format_summary(stats)
     self.assertTrue(any("heading 47.00" in line for line in lines))
+
+  def test_summarise_unwraps_symmetric_copies(self):
+    table_r = _camera_in_table(30.0)
+    poses = [
+      (table_r.T @ _rz(a), np.array([0.0, 0.0, 0.4]))
+      for a in (47.6, -42.1, 47.9)
+    ]
+    stats = estimate_box.summarise(poses, (table_r, np.zeros(3)), 4)
+    self.assertAlmostEqual(stats["max_pairwise_rotation_deg"], 0.3, places=6)
+    mean = table_r @ np.asarray(stats["mean_rotation"])
+    self.assertAlmostEqual(box_pose.heading_deg(mean, 4), 47.8, places=3)
 
   def test_summarise_without_calibration_uses_the_camera_azimuth(self):
     stats = estimate_box.summarise([(np.eye(3), np.zeros(3))], None, 1)

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Registers the pose estimator for a scene object (step 3b).
+"""Registers the pose estimator for a scene object (research/HANDOFF.md 5h).
 
 Runs the ai.omts.register_pose_estimator skill once against
 perception_check_solution. Each object gets its own estimator, named after it
@@ -84,6 +84,11 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--confidence_threshold", type=float, default=0.25)
   args = parser.parse_args(argv)
   estimator = args.pose_estimator or tool_io.estimator_id_for(args.scene_object)
+  try:
+    tool_io.estimator_asset_id(estimator, "--pose_estimator")
+  except ValueError as error:
+    print(f"error: {error}", file=sys.stderr)
+    return 2
 
   from intrinsic.assets import id_utils
   from intrinsic.assets.proto import id_pb2
