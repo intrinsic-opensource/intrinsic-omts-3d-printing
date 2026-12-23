@@ -27,8 +27,12 @@ does not read them.
 | `printer.updates.pbtxt` | The real printer's pose, over the shared `configs/rebot/printer.updates.pbtxt`: its front face 250 mm ahead of the base, the face's centre 350 mm to the robot's left, facing the robot's right: origin at (0.4565, 0.35), yaw +90 deg (tape, 2026-12-18) | measured, see its header |
 | `rebot_module_config.textproto` | The device's real-mode default config: `rebot_real.cfg` flattened into a `HardwareModuleConfig` (200 Hz, `can0`), named after the `rebot` instance | generated, see below |
 
-The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`
-`License.md`); the generated textproto keeps the generator's MIT header.
+The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`):
+the licence is [`License.md`](License.md) in this directory, and each copied or
+adapted file names its source on its first line. The generated files keep the
+generator's MIT header, which points at that `License.md`. The `.local.cfg`
+files are tracked on purpose: they are this bench's overlays (strang's
+`.local` marker), and regenerating `rebot_module_config.textproto` needs them.
 
 ## Regenerating the module config
 

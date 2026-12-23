@@ -1,6 +1,10 @@
 # proto-file: google/protobuf/any.proto
 # proto-message: google.protobuf.Any
 
+# Adapted from strang_prototype_icon bench/b601_real_solo/icon_config.textproto
+# at 95cb741. Copyright (c) 2026 Tim Flichy, MIT License
+# (configs/rebot/real_arm/License.md).
+
 # ICON for the reBot cell on the real arm (--//:rebot_hardware=real,
 # research/REAL_ARM_HANDOFF.md step 3): the actuator_chain hardware module
 # "rebot" (configs/rebot/real_arm/) drives the clock at 200 Hz, its chain
