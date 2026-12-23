@@ -2499,9 +2499,9 @@ running in its own build variant. What changed for it, and what is open:
 * **Retuned to the 90 deg stop (2026-12-23).** The unload opens to 90 in one
   swing (`door.target_deg` 90, no fallback, 36 waypoints); the handle search,
   `CLOSE_MAX_DEG` and the drift check cover 75..90 (`unload_flow.HANDLE_DEG`,
-  `explore_unload.HANDLE_SEARCH_DEG`, `door_handle_pose.Search`), and the
-  side origin applies to every closing (`close_low_below_deg` 90.5).
-  `unload.close_release_deg` stays 6. `ARM_START_TOL_RAD` is 0.06: the real
+  `explore_unload.HANDLE_SEARCH_DEG`, `door_handle_pose.Search`); the side
+  origin first applied to every closing, then gave way to the reversed
+  opening arc (below). `unload.close_release_deg` stays 6. `ARM_START_TOL_RAD` is 0.06: the real
   arm rests with joints 2 and 3 at 0.05, the simulated deployment at 0.
   * Opening: with RADIAL alone the door reached 89.2 deg in Gazebo, then the
     60 mm back-off failed ("Could not compute the IK", exit 14): the bar is
@@ -2532,13 +2532,34 @@ running in its own build variant. What changed for it, and what is open:
     continuous within the real limits (joints 2, 4 and 5 at their bounds near
     49 and 23 deg). After the failed approach no park could be planned either
     (the arm stays at the outfeed, the open door beside the base).
-  * Open: close by the opening's arc in reverse, the capped profile that
-    already planned (as `close_door_bt` does on the real cell: grasp at the
-    last opening waypoint, swing back through them, release on a waypoint;
-    6 deg needs 2 deg steps, 45 waypoints). `close_low_*` and
-    `close_avoid_deg` (85.2, the radial closing's singularity) are unused
-    until then. `sync_door`'s live sync (`DoorSync`) and `gazebo_door_deg`
-    clamp at 90 deg.
+  * Closing by the opening's arc in reverse (2026-12-23). The guide writes
+    the opening's own arc again (`open_door.build_approach_handle_tree`: belief
+    door set closed, `generate_arc_frames` from 0 to the measured angle with
+    the same radial origin and the capped grip turn, belief door put back),
+    goes to its retreat (where the opening's back-off ended), grasps its last
+    waypoint (LINEAR) and swings back through the waypoints (blended JOINT) to
+    the one nearest `unload.close_release_deg` (`door.reverse_release`; never
+    the grasp or the closed door). Layouts: steps of at most 2.5 deg, those
+    letting go within 0.25 deg of 6 first, fewest first (`door.reverse_layouts`;
+    at 89.4 deg: 43, 44, 45 waypoints, letting go at 6.24, 6.10, 5.96 deg).
+    The held corrective step keeps its own short arc (`door_close_held_n*`).
+    The side origin (`unload.close_low_*`, frame `door_close_low_origin`) and
+    `close_avoid_deg` are removed: the reversed arc plans where the opening did.
+    Parks (leave_handle, release) try the straight joint move, then one the
+    planner routes around the open door (`motion_type` ANY).
+  * Gazebo, unload cell, `--skip_status`: exit 0. Door opened to 89.4 deg,
+    part rose 20.0 mm, placed 5.8 mm from spot 0, the closing planned with 43
+    waypoints (door +0.00 deg from its measurement before the grasp), let go
+    at 6.1 deg, the hinge shut it: door 0.0 deg (Gazebo), arm parked.
+    `compare_worlds` after: door belief 0.0, Gazebo -0.0 deg; printer 4.4 mm
+    (the scan reads it slightly far); parts under their original names in
+    Gazebo.
+  * `--real_arm --skip_status` rehearsal (GZ env unset, fresh deploy): exit
+    0. Door assumed 90.0 after the opening, the closing planned with 44
+    waypoints, let go at 6.1 deg (assumed), then 0 (the hinge). Gazebo after:
+    door -0.0 deg (belief 0.0), cube at (0.302, -0.506), 5.8 mm from spot 0.
+  * `sync_door`'s live sync (`DoorSync`) and `gazebo_door_deg` clamp at
+    90 deg.
 * **Two release angles, one per closing.** `door.close_release_deg` (20 deg,
   on an arc waypoint) is the real cell's `build_close_door_tree`
   (`close_door_bt`): its magnet shuts the door. `unload.close_release_deg`

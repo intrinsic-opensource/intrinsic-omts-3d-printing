@@ -257,11 +257,13 @@ Gazebo has no magnet: its door stays near 19°.
 
 The simulated unload flow (`tools/printer/unload_printer`,
 `research/HANDOFF.md` 5i) closes another way: with
-`--//models/printer:hinge=self_closing` (a passive 0-180° hinge that shuts
-the door from about 15°, an assumed torque) it reads the door's angle from
-Gazebo, guides the held bar back along arcs written from that angle, and lets
-go near closed for the hinge. The real close starts only at the 90° stop,
-reuses the opening's frames, has no door sensor, and lets go at 20°.
+`--//models/printer:hinge=self_closing` (a passive hinge with the measured
+0-90° range that shuts the door from about 15°, an assumed torque) it reads
+the door's angle from Gazebo (on `--real_arm`, where the opening left it),
+writes the opening's arc again from the closed door to that angle, guides the
+held bar back along it in about 2° steps, and lets go on the waypoint nearest
+6° for the hinge. The real close starts only at the 90° stop, reuses the
+opening's own frames (2.5° steps), has no door sensor, and lets go at 20°.
 
 **The door rule:** pull to open; push only to close, only along the closing
 arc. Never lift the bar, press the closed door, or touch it after letting go.
