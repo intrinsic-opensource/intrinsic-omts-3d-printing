@@ -311,8 +311,12 @@ bazel run -c opt --config=rebot_real \
 ```
 
 The camera is the `realsense_camera` instance (the camera tools take
-`--camera realsense_camera`). The camera flags work only with
-`--//:rebot_hardware=real`, both together; anything else fails analysis.
+`--camera realsense_camera`). On the real arm the D415 needs its driver:
+`--//:camera=realsense` with `--//:realsense_driver`. On the simulated arm
+`--//:camera=realsense` alone mounts the simulated D415 on the wrist as the
+`wrist_camera` instance, with its mount (the unload flow, `tools/printer/README.md`);
+the driver flag is ignored there. The real arm with the RealSense but without
+its driver, or the Orbbec with the driver, fails analysis.
 
 ## Pick the measured 40 mm cube
 

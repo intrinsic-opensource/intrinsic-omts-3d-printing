@@ -838,6 +838,9 @@ class SetupDiscoverySkipsLayoutsTest(absltest.TestCase):
       # deployed its rules are skipped (no such objects).
       ":camera_realsense",
     }
+    # Only the files directly in configs/rebot/: --setup=rebot discovers no
+    # others (the real arm's, in configs/rebot/real_arm/, are never
+    # discovered, and one of them shares a default file's name).
     non_default = {
       os.path.basename(label.split(":", 1)[1])
       for condition, labels in root_build.solution_select_branches(
@@ -845,6 +848,7 @@ class SetupDiscoverySkipsLayoutsTest(absltest.TestCase):
       ).items()
       if condition not in default_conditions
       for label in labels
+      if label.split(":", 1)[1].count("/") == 1
     }
     self.assertEqual(non_default, set(NON_DEFAULT_FILES))
 
