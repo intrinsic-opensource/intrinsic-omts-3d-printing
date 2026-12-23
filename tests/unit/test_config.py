@@ -161,7 +161,7 @@ class ConfigTest(absltest.TestCase):
       load_app_config(
         "configs/rebot/app_config_real.yaml"
       ).cycle.post_grasp_lift_meters,
-      0.10,
+      0.04,
     )
     raw = yaml.safe_load(
       pathlib.Path("configs/rebot/app_config_real.yaml").read_text(

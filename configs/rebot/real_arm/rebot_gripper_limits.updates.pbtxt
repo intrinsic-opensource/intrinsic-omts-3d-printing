@@ -19,7 +19,7 @@ updates {
         max_velocity: 0.00670763
         max_acceleration: 0.134153
         max_jerk: 2.68305
-        max_effort: 27.9533
+        max_effort: 83.8598
       }
     }
     joint_application_limits {
@@ -30,7 +30,7 @@ updates {
         max_velocity: 0.00670763
         max_acceleration: 0.134153
         max_jerk: 2.68305
-        max_effort: 27.9533
+        max_effort: 83.8598
       }
     }
     joint_system_limits {
@@ -41,7 +41,7 @@ updates {
         max_velocity: 0.0089435
         max_acceleration: 0.17887
         max_jerk: 3.5774
-        max_effort: 27.9533
+        max_effort: 83.8598
       }
     }
     joint_system_limits {
@@ -52,7 +52,7 @@ updates {
         max_velocity: 0.0089435
         max_acceleration: 0.17887
         max_jerk: 3.5774
-        max_effort: 27.9533
+        max_effort: 83.8598
       }
     }
   }

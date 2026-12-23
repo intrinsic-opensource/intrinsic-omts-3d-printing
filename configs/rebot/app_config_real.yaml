@@ -139,10 +139,14 @@ cycle:
   stop_after: "load"
   # Then home: the load stage ends above A.
   home_joint_configuration: "home"
-  # After the grasp, lift the part 10 cm straight up (the post-grasp pose):
+  # After the grasp, lift the part 4 cm straight up (the post-grasp pose):
   # it pulls a printed part off the bed, where the tilted retract to
-  # pre_grasp would drag it sideways.
-  post_grasp_lift_meters: 0.10
+  # pre_grasp would drag it sideways. 10 cm failed on the real arm from the
+  # mockup bed (2026-12-23): every IK solution of the lifted pose put link4
+  # into the safe box's top. From that grasp, research/tools kin.py and the
+  # safe box's boxes give link4 1.1 cm below the top at 4 cm, 2.0 at 3 cm,
+  # in contact at 8 cm.
+  post_grasp_lift_meters: 0.04
 
 # Opening the real printer's door by its handle (design G, the 74 mm marker id 1
 # on its plate; research/REAL_ARM_DOOR.md), with //tools/printer:open_door_bt;

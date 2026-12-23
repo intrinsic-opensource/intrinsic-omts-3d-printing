@@ -277,6 +277,63 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     * *Not covered by the fix:* the 17:38 release stall at 43 mm (the
       handle in the jaws at 30.6 mm), and the evening's 41.9 mm stall at
       the jaw check: watch the jaw width and load in the torque log.
+  * **2026-12-23: C6 with no jaw cycle at all, passes after five fixes on
+    the way.** The sequence script is the same, with every jaw move through
+    `point_to_point_move` and no jaw cycle before any tree. Logs:
+    `~/omts-tools/door_sim/c6_*`, `c6a_161545_*`.
+    * *First, the pick only up to the grasp:* the door opened (located
+      (442.1, 350.4) mm), then `omts_app`'s own tree cut before "Close
+      Gripper (Grasp Part)" and the move home. The arm held the grasp, jaws
+      open around the cube; the owner checked it, then the arm backed out
+      to the pre-grasp and went home.
+    * *The 10 cm post-grasp lift does not plan from the bed.* The jaws
+      closed and the part was attached, then "IK could not find a collision
+      free configuration": every solution of the lifted pose put link4 into
+      the safe box's top. 6df9c27 had tried the lift in Gazebo from A only.
+      From that grasp, `kin.py` against the safe box's boxes gives link4
+      4.8 cm clear at the grasp, 1.1 cm at a 4 cm lift, contact at 8 cm.
+      `cycle.post_grasp_lift_meters` is now 0.04. Recovery: open the jaws,
+      detach the cube, back to the pre-grasp (LINEAR), home.
+    * *ICON faulted on comm loss* ("joint2: no acknowledgement for 25
+      exchanges"), with the arm at home. The cause was a loose wire. A power
+      cycle did not bring the motors back for `clear-faults`; stopping and
+      redeploying the solution did.
+    * *The swing did not plan with the printer turned 1.8 deg.* The printer
+      had been bumped and was located at (439.8, 357.1) mm, yaw 87.92 deg.
+      The arm grasped the bar, the 90 deg swing's preplan failed, and the
+      tree released, backed off and went home. The locate puts the arc on
+      the moved door, but not every waypoint is in reach there. At yaw
+      88.70 deg the swing planned; at 89.5 to 89.7 it always did today.
+      One more opening, at yaw 89.73 deg, was refused at the approach
+      (`door_arc_grasp`, no IK at all). It planned on the next run, as in
+      8f run 1: the IK at this grasp is marginal.
+    * *The grip lost to the stuck cube.* At 0.45 N·m the part stayed on the
+      bed. At 0.8 N·m (`configs/rebot/real_arm/b601_grip_heavy.cfg`, the
+      library's `b601_heavy` profile, envelope 1.5 N·m) the jaw check held
+      the cube at 44.8 on ICON's finger scale (44.7 expected) and reopened
+      to 50.0 mm, ICON enabled. The cycle's lift pulled joint2 from -10.6 to
+      -18.7 N·m against its 20 N·m cap. After 0.5 s the jaws snapped to
+      their 36 mm setpoint: the cube slipped out. The tree checks nothing,
+      so it went on to A empty and reported success. Pulling a part off the
+      bed is limited by the shoulder as well as the grip.
+    * *An 8 mm cube shift blocked the pre-grasp.* The cube was estimated at
+      (367.6, 341.7) mm against 365.6 to 366.3, 349.3 to 349.6 for the grasps
+      that planned. Every IK solution of the pre-grasp put link3 into the
+      safe box. Moved back by the owner, it planned.
+    * *Pass (17:28:05):* the cube loose on the bed, 0.8 N·m grip, 4 cm
+      lift, 3 min 26 s home to home, ICON enabled throughout. The jaws held
+      the bar at 15.7 mm for 22 s (open), the cube at 38.9 mm for 23 s
+      (lift, A, release), the bar at 16.2 mm for 17 s (close, released at 20
+      deg). Peak |torque|: j1 1.75, j2 12.88, j3 10.12, j4 3.16, j5 1.37, j6
+      0.41 N·m, the jaws 49 on ICON's scale.
+    * *Open:*
+      * whether the part is still in the jaws after the lift (the jaw width
+        against the setpoint would tell);
+      * freeing a stuck part before lifting it;
+      * the reach margins: the swing's waypoints against the printer's yaw,
+        the pre-grasp against the cube's place on the bed;
+      * the fingers crossed in the belief world whenever the jaws are open
+        (REAL_ARM_PERCEPTION.md 7e).
 
 ## Risks
 

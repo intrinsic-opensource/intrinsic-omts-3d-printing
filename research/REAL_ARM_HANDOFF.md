@@ -654,8 +654,11 @@ cycle only at the start it faulted again at the pick's first jaw move. Since
 2026-12-22 every jaw move goes through ICON's point_to_point_move
 (`ai.omts.move_icon_jaws`; ICON keeps the belief fingers at the sensed width,
 so `move_gripper_joints` cannot be made to start at ICON's setpoint;
-REAL_ARM_DOOR_CLOSE.md C6). Next: C6 without the jaw cycles on the arm, then
-open, pick and close as one tree.
+REAL_ARM_DOOR_CLOSE.md C6). On 2026-12-23 C6 passed without any jaw cycle
+(3 min 26 s), after five fixes on the way: the post-grasp lift down to 4 cm, the
+grip to 0.8 N·m, a loose wire, the printer turned back to square, the cube put
+back on its spot. Next: open, pick and close as one tree, and a check that the
+part is still held after the lift.
 
 ### Later, not planned now
 
