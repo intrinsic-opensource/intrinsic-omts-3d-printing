@@ -2493,17 +2493,52 @@ running in its own build variant. What changed for it, and what is open:
 
 * **The door.** The model now has the measured hinge (pin moved, door 3.7 mm
   lower, `door.DOOR_SHIFT`), the joint convention q = pi/2 - theta (closed at
-  1.5708) and the real door's 90 deg stop (`door.Q_LOWER` 0). The real door
-  stops at 90 deg; the simulated unload opens to 115 deg (fallback 100) and
-  guides it back from 88-122 deg. Its variant keeps the former 180 deg
-  range: `--//models/printer:hinge=self_closing` widens the hinge's lower
-  limit to -1.5708 (simulation only), and `door.hinge_open_q` -1.5708 in
-  `app_config_unload.yaml` says so to the trees, `door.theta_to_q(...,
-  q_lower=...)` and `sync_door.gazebo_state`. Open: re-plan the unload for a
-  door that stops at 90 deg (its angles were not retuned), and
-  `close_low_below_deg` 93.5 and the origins solved for the old hinge,
-  which then always apply. `sync_door`'s live sync (`DoorSync`) and
-  `gazebo_door_deg` still clamp at 90 deg.
+  1.5708) and the real door's 90 deg stop (`door.Q_LOWER` 0), in every
+  variant: `hinge=self_closing` keeps the measured 0..90 range (the merge's
+  widening to 180 deg and `door.hinge_open_q` were removed).
+* **Retuned to the 90 deg stop (2026-12-23).** The unload opens to 90 in one
+  swing (`door.target_deg` 90, no fallback, 36 waypoints); the handle search,
+  `CLOSE_MAX_DEG` and the drift check cover 75..90 (`unload_flow.HANDLE_DEG`,
+  `explore_unload.HANDLE_SEARCH_DEG`, `door_handle_pose.Search`), and the
+  side origin applies to every closing (`close_low_below_deg` 90.5).
+  `unload.close_release_deg` stays 6. `ARM_START_TOL_RAD` is 0.06: the real
+  arm rests with joints 2 and 3 at 0.05, the simulated deployment at 0.
+  * Opening: with RADIAL alone the door reached 89.2 deg in Gazebo, then the
+    60 mm back-off failed ("Could not compute the IK", exit 14): the bar is
+    beside the base (root (0.076, 0.197)) and the back-off ends with the wrist
+    centre on joint 1's axis (0 mm). `door.end_angle_to_radius_deg` -140 ends
+    the grip's turn from about 75 deg: tool azimuth 37 deg instead of 69 at
+    the stop, wrist 112 mm off the axis. Offline (analytic IK, real limits,
+    2.5 deg steps): continuous, steps up to 0.47 rad, margin 0.07 rad (joint
+    4); -135 and -145 jump branches or keep 0.02 rad. Side origins for the
+    opening all jump branches near 50 deg.
+  * No handle look (`handle_look_joints: []`): no wrist-camera pose within the
+    real limits sees the bar at 85-90 deg from beyond the D415's 0.45 m depth
+    minimum with the bar above the gripper rows (`ignore_rows_from` 480); the
+    best in-limit views pin joints 2 and 4 at their bounds and keep the bar at
+    rows 580-620; the old look at 100-180 deg had it at row ~636, 0.40 m. The
+    flow then takes the door from the world reading (Gazebo, or where the
+    opening left it on `--real_arm`) and the bar from the door model; with
+    looks configured the camera path is unchanged (unit-tested).
+  * Gazebo (unload cell, `--skip_status`): restore, scan, spawn, open (door
+    89.3 deg), bed look, pick (rose 20.0 mm), place (5.9 mm from spot 0) and
+    find_handle passed, so the pick has room with the door at its stop. The
+    `--real_arm --skip_status` rehearsal (GZ env unset) passed the same steps
+    (door assumed 90). Both stopped at guide_door, exit 20, the door
+    untouched: the closing pre-grasp at 90 deg has no IK. The side origin
+    (root (-0.19, 0.095)) was solved with the old limits; under the real ones
+    its grasp keeps 0.002 rad to a limit. Offline, no single side origin
+    (root x -0.5..0.1, y -0.5..0.3) gives a closing arc from 89.3 deg that is
+    continuous within the real limits (joints 2, 4 and 5 at their bounds near
+    49 and 23 deg). After the failed approach no park could be planned either
+    (the arm stays at the outfeed, the open door beside the base).
+  * Open: close by the opening's arc in reverse, the capped profile that
+    already planned (as `close_door_bt` does on the real cell: grasp at the
+    last opening waypoint, swing back through them, release on a waypoint;
+    6 deg needs 2 deg steps, 45 waypoints). `close_low_*` and
+    `close_avoid_deg` (85.2, the radial closing's singularity) are unused
+    until then. `sync_door`'s live sync (`DoorSync`) and `gazebo_door_deg`
+    clamp at 90 deg.
 * **Two release angles, one per closing.** `door.close_release_deg` (20 deg,
   on an arc waypoint) is the real cell's `build_close_door_tree`
   (`close_door_bt`): its magnet shuts the door. `unload.close_release_deg`
@@ -2517,10 +2552,11 @@ running in its own build variant. What changed for it, and what is open:
   that fell outside the limits were re-solved offline for the same camera
   position and axis (scan 3 and the former scan 5, the camera rolled 4.7 and
   3.2 deg) or dropped: scan_4_below (joint 6 at 2.877; only a 57 deg roll
-  and another arm configuration see the same) and the handle look for 90-100
-  deg (joint 4 at -1.570, no in-limit solution), so a door that drifted to
-  90-100 deg is not looked for. None of these poses has run in Gazebo since;
-  `test_unload_support` checks they are within the limits.
+  and another arm configuration see the same) and the handle looks (the
+  90-100 deg one had joint 4 at -1.570; at the 90 deg stop none is left, see
+  the retune above). The scan poses and bed view A ran in Gazebo on
+  2026-12-23 (marker found, part located); `test_unload_support` checks they
+  are within the limits.
 * **The wrist D415s.** `--//:camera=realsense` on the simulated arm mounts
   PR #17's `wrist_camera` (studied mount, 30.7 deg); on the real arm, with
   `--//:realsense_driver`, it is `realsense_camera` at the mount measured

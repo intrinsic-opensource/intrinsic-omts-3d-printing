@@ -379,16 +379,16 @@ limit. The limits are in `tools/printer/unload_flow.py`.
 
 | Step | Operation | Checked before going on | Exit |
 | :--- | :--- | :--- | :--- |
-| restore | Reset belief and Gazebo to the initial world, open the gripper | arm within 0.05 rad of `unload.start_joints`, nothing held, Gazebo's door at most 2 deg, printer on `rebot_ground`, Gazebo where the belief is (15 mm), outfeed spot free of any object standing in the world (100 mm); then the printer and the parts are deleted from the belief world only | 10 |
+| restore | Reset belief and Gazebo to the initial world, open the gripper | arm within 0.06 rad of `unload.start_joints` (the real arm rests 0.05 off the simulated park on joints 2 and 3), nothing held, Gazebo's door at most 2 deg, printer on `rebot_ground`, Gazebo where the belief is (15 mm), outfeed spot free of any object standing in the world (100 mm); then the printer and the parts are deleted from the belief world only | 10 |
 | scan | JOINT moves through `unload.scan_joints`; at each, settle and detect the marker. A failed move stops the tree; only a failed detection goes to the next pose | printer x -30..+10 mm, y and z within 30 and 10 mm of nominal, yaw 3 deg, tilt 3 deg | 11 |
 | spawn_printer | `create_object` at the measured pose, door closed, bar at rest, `view` and `outfeed_transit` written | exactly one object added, read back within 1 mm and 0.1 deg, door 0.5 deg, bar 0.02 rad; else it is deleted again | 12 |
 | status | `read_printer_status` on `--printer`, else the `prusalink` instance, else the registered printer (setup_printer) whose marker id is the door's (`--skip_status` skips it; needed in simulation unless that printer or the mock printer answers); with an unload bed height, `lower_printer_bed` first when a known finished job's bed is not that low, then a second read; a printer printing, cooling or lowering its bed is waited for (every 15 s, `--wait_ready_min`, default 60) with the door shut | connected and ready for unload | 13 |
-| open_door | The door tree without the marker step, to 115 deg (fallback 100) | Gazebo's door at rest (two readings 1 s apart in simulation time, within 0.5 deg) in 89.5..180 deg | 14 |
+| open_door | The door tree without the marker step, to the door's 90 deg stop (no fallback; the grip's turn capped at `door.end_angle_to_radius_deg` -140, so the 60 mm back-off keeps the wrist off joint 1's axis) | Gazebo's door at rest (two readings 1 s apart in simulation time, within 0.5 deg) in 88..90 deg; on `--real_arm` assumed at 90 | 14 |
 | look | Move to `view` (bed view A), settle, `ai.omts.locate_known_part` (gripper rows from 480 ignored); if not located, the same from bed view B (joints) | score, margin, coverage, upright (5 deg), on the bed, standing on it, where the arm can take it (lateral +-30 mm, depth -30..+90 mm from the bed's centre, the grasp heading within 8 deg of 4 deg per cm of lateral offset), within 10 mm and 5 deg of Gazebo's part | 15 |
 | spawn_part | `create_object` as `unload_part` | as spawn_printer | 16 |
 | pick | Outfeed spot frames for this part's height, `plan_cuboid_grasp` (the pose in root), approach, close, attach, lift 20 mm straight up (world z), then 200 mm level along the printer's +y, both LINEAR with the tool's orientation kept (not along the tool's axis and not back to the pre-grasp: with the D415 both hit the printer's mid rail) | rose at least 10 mm in Gazebo and within 20 mm of where the gripper has it; else detached in the belief | 17 |
 | place | The outfeed release | still held before; within 15 mm of the spot and 5 mm of its rest height after | 18 |
-| find_handle | JOINT moves through `unload.handle_look_joints` (door 100..180, then 90..100), `ai.omts.locate_door_handle` over 85..180 deg | 85..180 deg, the bar on its circle (15 mm), the skill's and the bar's angles within 2 deg of Gazebo's; then at most 122 deg (the arm's reach for closing), else stop before touching the door: "close it by hand" | 19, 23 |
+| find_handle | With `unload.handle_look_joints` (none in the committed config: no pose within the real arm's limits sees the bar at the 90 deg stop): JOINT moves through them, `ai.omts.locate_door_handle` over 75..90 deg; without: the door where the opening left it (Gazebo, or assumed on `--real_arm`) and the bar from the door model | 75..90 deg; with a look also the bar on its circle (15 mm) and the skill's and the bar's angles within 2 deg of Gazebo's | 19, 23 |
 | guide_door | Approach (open the gripper, write the closing arcs from the measured angle to `close_release_deg` for up to three waypoint layouts, steps of at most 2.5 deg, kept about `close_avoid_clear_deg` from `close_avoid_deg`, the shoulder singularity at 85.2 deg; move to the pre-grasp); plan each layout in turn (a separate `preplan_motion` operation each, nothing moves) as exactly the two `move_robot` calls that then run, the LINEAR grasp and the blended JOINT arc from it; a layout that fails to plan (FAILED) hands over to the next, while a plan that was cancelled, suspended or lost stops the run and the arm stays where it is; once one plans, the door is measured again (at rest, within 0.5 deg of the angle the arcs were made for); only then: grasp, close, one JOINT swing. If nothing plans, the door moved, or the approach fails, the arm never touched the door: no back-off, it goes back by the handle looks and parks, and says "close it by hand" and where the arm is, from its joints: parked, at the handle look (no park could be planned; clear of the door at 90..180 deg), or neither (check it) | the door at rest while held; above 10 deg one corrective step | 20 (also when that park fails) |
 | release_door | Always once guide_door's grasp started (also after its failure or Ctrl-C), and it runs to its end (further Ctrl-C or SIGTERM wait for it): open, dwell, belief door, back off 60 mm, park at the start (if Gazebo cannot be read: no park, the arm stays after the back-off, and the run stops; if no park can be planned, as after a swing interrupted at about 68 deg, the arm stays backed off with the fingers open, it says so from the arm's joints, and the run stops: 21, or the guide's own code) | closed is Gazebo's door at most 1 deg, else "left at X deg" | 21, 22 |
 
@@ -408,16 +408,18 @@ starts again at the restore. Exit 0 done, 2 bad flags, 3 placeholders, 4
 refused (not simulated, executive busy), 6 setup failed, 22 door left open, 23
 door out of the arm's reach for closing.
 
-Simulation results (2026-12-17/18, `research/HANDOFF.md` 5i): cube,
-Benchy and 80x20x40 block taken to the outfeed and the door closed by itself
-after release at about 6 deg; closing after a drift from 88 to 121 deg
-(tested: 88, 90, 92.5, 93, 93.4, 93.6, 94 and 95-121); exit 23 above 122. The
-real hinges hold the released door at 90 deg, so closing must start there: below
-93.5 deg (`unload.close_low_below_deg`) the closing tool points away from a
-side origin (`unload.close_low_origin_position`, frame `door_close_low_origin`)
-instead of the robot's base, whose straight approach puts the wrist on joint 1's
-axis near 90 deg. That origin is sensitive (about 2 cm off and no arc plans; the
-run then stops untouched, exit 20). Test it with `--test_door_drift_deg=90`. The closing guide's contact forces cannot be judged in
+Simulation results (2026-12-17/18, `research/HANDOFF.md` 5i, on the former
+180 deg hinge and the old joint limits): cube, Benchy and 80x20x40 block taken
+to the outfeed and the door closed by itself after release at about 6 deg.
+Since the merge with the real-arm door work (2026-12-23) the door stops at
+90 deg and the arm has the real limits: the opening to the stop, the bed look,
+pick and place pass in Gazebo (and on `--real_arm` in simulation), but the
+closing does not: the closing tool points away from a side origin
+(`unload.close_low_origin_position`, frame `door_close_low_origin`; every
+closing, `close_low_below_deg` 90.5) and its pre-grasp at 90 deg has no IK
+within the real limits (exit 20, the door untouched; offline no single side
+origin gives a continuous arc). Open item: close by the opening's arc in
+reverse, as the real cell's `close_door_bt` does. The closing guide's contact forces cannot be judged in
 simulation, and the camera's handle angle is only a check: the belief door is
 set from Gazebo's angle, not from the camera.
 
@@ -458,11 +460,11 @@ set from Gazebo's angle, not from the camera.
   export GZ_RELAY=$(kubectl get pod -n app-resources rs-gazebo-simulator-0 -o jsonpath='{.status.podIP}')
   ```
 * **Door drift (test aid).** `--test_door_drift_deg=X` (simulation only, (0,
-  180]) sets the door to X deg just before the handle search: the belief door
+  90]) sets the door to X deg just before the handle search: the belief door
   is set and Gazebo is reset from the belief world, as a real door may drift
   after it was opened. That reset also rebuilds the other objects from the
-  belief (the placed part becomes `unload_part` in Gazebo). Above 122 deg the
-  run stops with exit 23 without touching the door. Refused (exit 2) with
+  belief (the placed part becomes `unload_part` in Gazebo). Below 75 deg the
+  run stops (exit 19) without touching the door. Refused (exit 2) with
   `--skip_close` or a `--stop_after` before find_handle, where it could not
   act.
 
