@@ -178,7 +178,7 @@ Open the door, then the cube cycle from `view` (7f).
 *Demo:* one run: door opened, cube picked and set down. The door is closed by
 hand afterwards: the tree only opens it.
 
-## Gazebo pass (work order 5, 2026-12-18): blocked
+## Gazebo pass (work order 5, 2026-12-18): blocked at first, then passed
 
 Deployed with `demo_open_door.sh` (layout real_cell, mockup bed, safe box,
 passive hinge, door closed); the deploy and the simulation reset pass. Logs:
@@ -388,11 +388,12 @@ door at 89.66 deg.
   `inctl icon enable`, `sync_joints_from_icon --write`, then the tree's own
   back-off from the grasp and home (`move_to_joint home` refuses: its straight
   joint path goes through the handle). Moving the jaws 40 then 50 mm with
-  `ai.omts.open_icon_jaws` clears the stall (50.04 mm, load about 0); it
+  `ai.omts.open_icon_jaws` (now `ai.omts.move_icon_jaws`) clears the stall (50.04 mm, load about 0); it
   comes back after each long grip (run 6 ended at 49.6 mm, loaded).
   **Workaround:** cycle the jaws (40 mm, then 50 mm) before each run.
-  **To do (code):** close the door's jaws from ICON's setpoint, as
-  `open_icon_jaws` opens them (`IconJawsGripper.build_close_task` uses
+  **To do (code), done 2026-12-22 (`ai.omts.move_icon_jaws` for every jaw
+  move, `REAL_ARM_DOOR_CLOSE.md`):** close the door's jaws from ICON's
+  setpoint, as `open_icon_jaws` opens them (`IconJawsGripper.build_close_task` uses
   `move_gripper_joints`, planned from the belief), or set the belief fingers
   to the setpoint rather than the sensed width after an open; and plan the
   jaws a few percent under ICON's limit, which today equals the world's

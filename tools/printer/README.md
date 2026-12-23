@@ -38,10 +38,14 @@ reach (`10.42.0.1` for the host of a k3s pod). Only the door is wired in: close
 it by hand before the next unload. Design and results: `research/HANDOFF.md`
 5f.12.
 
-## Door (simulation only)
+## Door
 
-Real-printer behavior is unverified. Make sure the door is closed when
-starting: the tree plans from the closed door. To run everything directly:
+In simulation, and on the real arm with `--allow_real` (the real runs:
+`research/REAL_ARM_DOOR.md`, `research/REAL_ARM_DOOR_CLOSE.md`,
+`research/REBOT_OMTS_APP.md` "Run on the real arm"). `open_door_bt` plans from
+the closed door; `close_door_bt` (`//tools/printer:close_door_bt`) closes it
+from its 90 deg stop, the opening's arc in reverse, and lets go at
+`door.close_release_deg`. Make sure the door is where the tool starts from. To run everything directly:
 
 ```bash
 tools/printer/demo_open_door.sh [target_deg]     # default 90, in (0, 90]
@@ -73,10 +77,13 @@ motion. **Never press, never lift:** the arm never presses the closed door,
 never lifts the bar, never brushes the marker plate, and never touches the
 door again once it has let go of it (on the real door a push loads the pane's
 edge and the stock handle's flange, and a lift slides the printed rail up off
-the strip; the simulation cannot show that). Opening only pulls. Only
-`unload_printer` (below) closes the door with the arm, in simulation: it
-guides the held bar, level, along the door's arc from the measured angle to a
-few degrees before closed and lets go there, and the hinges shut the rest. Results in simulation: `research/HANDOFF.md` 5f.13 (with
+the strip; the simulation cannot show that). Pull to open, push only to
+close, and only along the closing arc. Two tools close the door with the arm,
+each guiding the held bar, level, along the door's arc and letting go before
+closed: `close_door_bt` (the real arm; lets go at `door.close_release_deg`,
+20 deg, and the magnet shuts the rest) and `unload_printer` (below, in
+simulation; lets go at about 6 deg, and the self-closing hinge shuts the
+rest). Results in simulation: `research/HANDOFF.md` 5f.13 (with
 E rev 3, 2026-12-08, default target 130 deg: Gazebo door 129.44 deg, exit 0). With the earlier D handle
 (target 135) the door went from 3 to 133 deg in 9.7 s. Each swing is
 preplanned first; when the target cannot be planned the tree falls back to a

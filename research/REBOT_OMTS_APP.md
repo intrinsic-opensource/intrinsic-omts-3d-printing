@@ -288,9 +288,15 @@ config is one specific arm's (`configs/rebot/real_arm/README.md`). Have someone
 at the arm with the E-stop.
 
 ```bash
-bazel run -c opt --config=rebot_real //:rebot_solution -- \
-  --address=127.0.0.1:17080
+bazel run -c opt --config=rebot_real \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box \
+  --//models/printer:door=closed \
+  //:rebot_solution -- --address=127.0.0.1:17080
 ```
+
+The printer flags are the real runs' cell: the mockup bed, the collision
+around the printer's safe box (with the detailed collision every grasp was
+refused, `research/REAL_ARM_PERCEPTION.md`) and the door closed.
 
 Without the USB-CAN adapter the arm's module reports "CAN interface 'can0': No
 such device" and ICON stays down. Deploy the plain solution to go back to
@@ -303,6 +309,8 @@ cube's scene object, and the pose estimator's models:
 
 ```bash
 bazel run -c opt --config=rebot_real \
+  --//models/printer:bed=mockup --//models/printer:collision=safe_box \
+  --//models/printer:door=closed \
   --//:camera=realsense --//:realsense_driver --//:test_parts \
   --//:perception_models \
   --repo_env=REALSENSE_DRIVER_BUNDLE=$HOME/.cache/omts/realsense_driver/realsense_driver.bundle.tar \
@@ -317,6 +325,33 @@ The camera is the `realsense_camera` instance (the camera tools take
 `wrist_camera` instance, with its mount (the unload flow, `tools/printer/README.md`);
 the driver flag is ignored there. The real arm with the RealSense but without
 its driver, or the Orbbec with the driver, fails analysis.
+
+### Run on the real arm
+
+With someone at the E-stop, from the repository's root, after the deploy
+above (each step's details: `research/REAL_ARM_HANDOFF.md` and the
+`REAL_ARM_DOOR*.md` docs):
+
+```bash
+# Open the door (it is closed), pick and set down the cube, close the door.
+bazel run //tools/printer:open_door_bt -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml --door_is_closed --allow_real
+bazel run //src:omts_app -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml
+bazel run //tools/printer:close_door_bt -- --address=127.0.0.1:17080 \
+  --config=configs/rebot/app_config_real.yaml --door_is_open --allow_real
+```
+
+Jog with `//tools/jogging:move_to_joint --robot_name=rebot --ignore_is_settled`
+(`tools/jogging/README.md`). Recovery:
+
+* After switching from simulation, if ICON waits for its module, delete the
+  `rs-icon-0` pod.
+* After a fault: `inctl icon clear-faults` (twice if needed), then
+  `inctl icon enable`.
+* Before planning again after a fault, an E-stop or the arm moved by hand,
+  set the belief world's joints to the sensed ones:
+  `bazel run //tools/world:sync_joints_from_icon -- --address=127.0.0.1:17080 --write`.
 
 ## Pick the measured 40 mm cube
 

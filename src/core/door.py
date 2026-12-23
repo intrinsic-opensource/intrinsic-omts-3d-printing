@@ -77,13 +77,16 @@ THETA_MAX_WIDE_DEG = 180.0
 # flange's yield), and it must never lift the bar upward (the rail is held
 # down only by its weight and the pimples' friction, about 8..37 N, and would
 # slide up off the strip). To close the door it may guide the held bar, level,
-# along the door's own arc only, and lets go a few degrees BEFORE the closed
-# position (the hinges pull the door shut from about 15 deg); after that
-# release it never touches the door again. Only the simulated unload flow
-# (tools/printer/unload_printer) closes the door this way, unverified on a
-# real door. The simulation cannot show a press's or a lift's damage (both cost
-# nothing there); the opening tree (src/behaviors/open_door.py) only swings the
-# door open, level. The marker
+# along the door's own arc only, and lets go BEFORE the closed position; after
+# that release it never touches the door again. Pull to open, push only to
+# close, and only along the closing arc (research/REAL_ARM_DOOR_CLOSE.md).
+# Two trees close it: the closing tree (src/behaviors/open_door.py
+# build_close_door_tree, tools/printer/close_door_bt, run on the real arm)
+# lets go at door.close_release_deg (20 deg) and the magnet shuts the rest;
+# the simulated unload flow (tools/printer/unload_printer) lets go at
+# unload.close_release_deg (about 6 deg) and the self-closing hinge shuts the
+# rest. The simulation cannot show a press's or a lift's damage (both cost
+# nothing there); opening and closing swings stay level. The marker
 # plate is a fragile 1 mm flag: nothing may brush or lean on it (the open
 # gripper passes 17.7 mm from it at the grasp).
 PANE_EDGE_X = -0.354 + DOOR_SHIFT[0]  # the pane's free edge, door frame

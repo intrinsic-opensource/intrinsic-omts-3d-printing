@@ -14,7 +14,7 @@ step 6). Started 2026-12-16.
 * **Part:** the 40 mm cube, `ai.intrinsic.test_cuboid_40x40x40`, which PR #16
   validated with this estimator.
 * **Code:** PR #16 (`origin/feat/realsense-adapter`, the reviewed form of the
-  RealSense fork on the GPU node) is merged into `feat/rebot-workstation` now, with
+  RealSense fork on the GPU node) is merged into the real-arm branch now, with
   `origin/main` (outfeed line, printer door), rather than waiting for it to
   land.
 * **The real cycle stays pick at B, release at A**, no return and no press
@@ -70,7 +70,7 @@ Each step ends in a demo. Arm moves need someone at the E-stop.
 ### 7a. Merge (no hardware) — done 2026-12-16
 
 Merge `origin/main`, then `origin/feat/realsense-adapter`, into
-`feat/rebot-workstation`; resolve the conflicts (9 files at the first look:
+the real-arm branch; resolve the conflicts (9 files at the first look:
 `BUILD`, `src/main.py`, `src/behaviors/machine_tending_bt.py`,
 `src/hardware/robot.py`, tests, and the handoff docs). Keep the real-arm work
 (`--//:rebot_hardware=real`, `icon_jaws`, `known_pose`, `stop_after`).

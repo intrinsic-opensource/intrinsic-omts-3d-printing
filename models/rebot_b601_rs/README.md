@@ -1,16 +1,19 @@
 # Seeed reBot Arm B601-RS (`ai.intrinsic.rebot_b601_rs`)
 
-Simulation-only ICON hardware device for the Seeed Studio reBot Arm B601-RS:
+ICON hardware device for the Seeed Studio reBot Arm B601-RS:
 6 revolute joints, without the gripper, which is the separate hardware device
 [`//models/rebot_b601_rs_gripper`](../rebot_b601_rs_gripper/). Used by
 `//:rebot_solution`.
 
 In sim, Gazebo runs the hardware module itself and infers its interfaces
 (`joint_position_command`, `joint_position_state`, `joint_velocity_state`,
-`payload_*`, `safety_status`) from the arm's six joints. The device ships only
-Intrinsic's Gazebo stub image, made visible by
-`//bazel/patches:gazebo_hwm_stub_visibility.patch`, for both sim and real
-mode. Real hardware support comes from Intrinsic.
+`payload_*`, `safety_status`) from the arm's six joints, with Intrinsic's
+Gazebo stub image, made visible by
+`//bazel/patches:gazebo_hwm_stub_visibility.patch`. On the real arm
+(`--//:rebot_hardware=real`, `--config=rebot_real`) the device runs the
+actuator_chain hardware module's image (`hardware_modules/actuator_chain/`,
+`research/REAL_ARM_HANDOFF.md`) with the arm's own config
+(`configs/rebot/real_arm/`).
 
 ## Files
 
@@ -117,11 +120,12 @@ closed and 0.05 m is open, so the config sets `is_default_closed`.
 
 * **The system limits are the driver's envelope, not tested in this cell.**
   They come from the actuator_chain config, which has run on the real arm in
-  strang_prototype_icon; check them again on the first power-up here
-  (`research/REAL_ARM_HANDOFF.md`, step 4).
-* **The gripper's command path is a simulation choice.** Real hardware will
-  depend on how Intrinsic exposes the gripper motor (HANDOFF question 4.1.5);
-  the signal names in the instance config are placeholders until then.
+  strang_prototype_icon; the first power-up here (2026-12-15,
+  `research/REAL_ARM_HANDOFF.md`, step 4) ran within them.
+* **The gripper's command path differs per mode.** In simulation the gripper
+  is a Gazebo device; on the real arm the actuator_chain module drives the
+  claw motor as ICON's `gripper` part and `ai.omts.move_icon_jaws` moves it
+  (`IconJawsGripper`, `research/REAL_ARM_DOOR_CLOSE.md`).
 * **Collision meshes are coarse simplifications** (8 mm vertex clustering),
   not conservative hulls. Revisit before relying on motion planning near
   obstacles. The fingers use boxes instead (see Regenerating).

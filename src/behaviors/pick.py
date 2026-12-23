@@ -299,9 +299,9 @@ def build_pick_from_infeed_subtree(
   if grasp_planner is not None and not is_localized_infeed:
     raise ValueError(
       f"Grasp planning requires infeed mode "
-      f"'{InfeedMode.PERCEPTION.value}'. A planner localizes the grasp on the "
-      f"workpiece, not the workpiece itself, so the part's pose must come "
-      f"from perception first."
+      f"'{InfeedMode.PERCEPTION.value}' or '{InfeedMode.KNOWN_POSE.value}'. "
+      f"A planner localizes the grasp on the workpiece, not the workpiece "
+      f"itself, so the part's pose must be known first."
     )
 
   tasks: list[bt.Node] = []

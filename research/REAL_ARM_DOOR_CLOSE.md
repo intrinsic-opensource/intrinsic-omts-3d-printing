@@ -150,7 +150,7 @@ Each step ends in a demo. Real-arm steps need the owner at the E-stop.
     0.00894, and the safety action failed on the same check, so ICON went
     FAULTED. The arm held its pose (the closed door's grasp, joint5 0.002).
     The cause, most likely: the close run before had released the bar with
-    `open_icon_jaws`, which writes the belief fingers at the sensed width
+    `open_icon_jaws` (now `ai.omts.move_icon_jaws`), which writes the belief fingers at the sensed width
     (49.4 mm, the jaws stopped short under a -10 load) while ICON's setpoint
     stayed at 50 mm; `move_gripper_joints` plans from the belief, so its
     first setpoint jumped about 0.3 mm per finger in one cycle. Not seen

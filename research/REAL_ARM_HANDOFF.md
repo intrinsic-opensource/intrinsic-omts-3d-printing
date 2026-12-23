@@ -2,13 +2,15 @@
 
 Plan for driving the real Seeed reBot B601-RS from OMTS's reBot cell, with the
 actuator_chain ICON hardware module from `strang_prototype_icon` (the
-`icon_teleop` repository) in place of the simulation-only device. Status: steps
-0 to 3 are done: the module image builds in OMTS, the corrected model moves
-through its named poses in simulation, and a real-mode build deploys the
-module on the realtime node, where it reports the missing CAN bus as a fault.
-Step 4 is done: the real arm enables under ICON, jogs cleanly and goes home;
-the wrist joints stop a few mrad short, so `move_robot` reports a settling miss
-(open, to fix before step 6). The cell plan stays in `HANDOFF.md` (section 5g points here).
+`icon_teleop` repository) in place of the simulation-only device. Status
+(2026-12-22): steps 0 to 5 are done (the module image builds in OMTS, the
+model matches the real arm, real mode is behind `--//:rebot_hardware=real`,
+the arm enables, jogs and goes home, and the jaws move through ICON). Step 6
+runs the OMTS cycle on the real arm without a camera. On the real arm the
+wrist D415 finds the cube and the arm picks it (step 7), opens the printer
+door to its 90 deg stop (step 8) and guides it closed (step 9); each step
+lists what is still open. The cell plan stays in `HANDOFF.md` (section 5g
+points here).
 
 **Goal.** `//:rebot_solution` drives the real arm through ICON and runs
 `omts_app`'s cycle on it. Simulation stays the default and keeps working, the
@@ -341,8 +343,10 @@ What was done (offline, arm off):
   is unchanged.
 * **`IconJawsGripper`** (`src/hardware/gripper.py`, gripper type `icon_jaws`):
   open and close move ICON's gripper part to `open_width_m` and
-  `close_width_m` through `ai.intrinsic.move_gripper_joints` (in the real
-  build only), each finger at −width / 2. `//tools/gripper:control_gripper
+  `close_width_m`, each finger at −width / 2: first through
+  `ai.intrinsic.move_gripper_joints`, since 2026-12-22 through
+  `ai.omts.move_icon_jaws` (ICON's point_to_point_move from its own setpoint,
+  `REAL_ARM_DOOR_CLOSE.md`), real build only. `//tools/gripper:control_gripper
   --gripper_type=icon_jaws` drives it; defaults open 70 mm, close 36 mm (a
   40 mm part, 2 mm a side inside it).
 * Not yet: the sensed-width grasp check (step 6, with a part), and an
@@ -440,7 +444,8 @@ Split into sub-steps (2026-12-15), each with its own demo:
     as `execute`. With the frames published by one real run of that step, the
     rest of the cycle previewed cleanly: every move, both jaw moves, attach
     and detach.
-  * **Bug the preview found:** `move_gripper_joints` checks the goal against
+  * **Bug the preview found** (on the old jaw path, gone since 2026-12-22):
+    `move_gripper_joints` checks the goal against
     the world, and the close to 36 mm puts the fingers 2 mm into the part
     (18 collisions, gripper_left vs the part). `IconJawsGripper` now excludes
     gripper↔workpiece (`excluded_objects`, from `cycle.workpiece_id`), as
@@ -539,7 +544,8 @@ Split into sub-steps (2026-12-15), each with its own demo:
     `configs/rebot/real_arm/a_frames.updates.pbtxt` (part centre 30 mm up,
     released in the air).
   * **Jaw open from ICON's setpoint (2026-12-15).** New skill
-    `ai.omts.open_icon_jaws` (`skills/gripper/`, real build only): ICON's
+    `ai.omts.open_icon_jaws` (`skills/gripper/`, real build only; renamed
+    `ai.omts.move_icon_jaws` on 2026-12-22, which now also closes): ICON's
     `intrinsic.point_to_point_move` on the gripper part to the open width,
     which starts from ICON's own last setpoint (strang's `_open_jaws`), then
     a check of the sensed width (3 mm) and the belief fingers set to what ICON
@@ -590,11 +596,11 @@ Split into sub-steps (2026-12-15), each with its own demo:
   closes the gap too fast); its cube cycle opens the jaws outside the tree.
   Expect the same here.
 
-### Step 7: The cube found by the wrist D415 (in progress)
+### Step 7: The cube found by the wrist D415 (the pick passes on the real arm)
 
 Plan and log: `research/REAL_ARM_PERCEPTION.md`.
 
-### Step 8: The real arm opens the printer door (planned 2026-12-18)
+### Step 8: The real arm opens the printer door (planned 2026-12-18, done 2026-12-21)
 
 The door behavior of PR #15 on the real arm and the printer mockup, from the
 model and the marker (8a, 8b) to a full swing and then the part (8f, 8g).
