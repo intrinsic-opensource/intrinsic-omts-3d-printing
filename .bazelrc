@@ -98,3 +98,10 @@ build --@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidi
 common --flag_alias=setup=//:setup
 common:omts --//:setup=omts
 common:lab_bb_01 --//:setup=lab_bb_01
+
+# The real reBot arm (--//:rebot_hardware=real) with the private actuator_chain
+# library checked out next to this repository (MODULE.bazel,
+# hardware_modules/actuator_chain/README.md). The path is relative to the
+# directory Bazel runs in: run it from the repository's root.
+common:rebot_real --override_module=actuator_chain=../actuator_chain
+common:rebot_real --//:rebot_hardware=real

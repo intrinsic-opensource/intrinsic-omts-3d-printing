@@ -97,14 +97,18 @@ use_repo(
 )
 
 # The real reBot B601-RS's ICON hardware module (//hardware_modules/actuator_chain,
-# research/REAL_ARM_HANDOFF.md): the actuator_chain library, a private repository
-# (open-actuator/strang_prototype) checked out next to this one. A checkout
-# without ../actuator_chain, CI included, does not resolve. A manual checkout
-# for now (decided 2026-12-15): clone it next to this repository by hand.
+# research/REAL_ARM_HANDOFF.md) builds on the actuator_chain library, a private
+# repository (open-actuator/strang_prototype). By default the module resolves to
+# an in-repo stub (third_party/actuator_chain_stub) whose targets analyse but
+# fail to build, so a checkout without the library, CI included, resolves and
+# analyses everything. To build the real one, clone the library next to this
+# repository as ../actuator_chain (by hand for now, decided 2026-12-15) and
+# build from the repository's root with --config=rebot_real (.bazelrc), whose
+# --override_module takes precedence over this override.
 bazel_dep(name = "actuator_chain", version = "0.1.0")
 local_path_override(
     module_name = "actuator_chain",
-    path = "../actuator_chain",
+    path = "third_party/actuator_chain_stub",
 )
 
 # Intrinsic's shared-memory HAL, at the commit the library pins (overrides of a

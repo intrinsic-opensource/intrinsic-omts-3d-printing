@@ -51,9 +51,10 @@ config_setting(
 # module on the realtime node (research/REAL_ARM_HANDOFF.md step 3). Real mode
 # deploys in the "real" operation mode, without Gazebo or the simulated gripper
 # service, with ICON at the chain's 200 Hz (configs/rebot/real_icon_config.textproto)
-# and the module configured for one specific arm (configs/rebot/real_arm/). It
-# needs the actuator_chain library checked out at ../actuator_chain
-# (hardware_modules/actuator_chain/README.md).
+# and the module configured for one specific arm (configs/rebot/real_arm/).
+# Building it needs the actuator_chain library checked out at ../actuator_chain
+# and --config=rebot_real, which also sets this flag; without the library an
+# in-repo stub resolves, so it analyses (hardware_modules/actuator_chain/README.md).
 string_flag(
     name = "rebot_hardware",
     build_setting_default = "sim",

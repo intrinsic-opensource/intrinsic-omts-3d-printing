@@ -106,8 +106,13 @@ strang's `MODULE.bazel` and its site configs
 OMTS is a sibling checkout too, so step 1 uses `local_path_override` to
 `../actuator_chain`. Decided 2026-12-15: the library stays a dependency on a
 manual checkout for now, cloned next to this repository by hand. CI runs
-analysis on `//...` and has no checkout, so CI's Bazel job fails to resolve
-modules until the library is fetched another way.
+analysis on `//...` and has no checkout, so the root `MODULE.bazel` points
+`actuator_chain` at an in-repo stub (`third_party/actuator_chain_stub`, since
+2026-12-23): it resolves and analyses, and only building the module fails, with
+how to build the real one. `--config=rebot_real` (`.bazelrc`) overrides the
+module with `../actuator_chain` (`--override_module`, which takes precedence
+over the root's `local_path_override`; relative to the directory Bazel runs
+in, so run from the repository's root) and sets `--//:rebot_hardware=real`.
 
 *Demo (in step 1):* `bazel fetch @actuator_chain`.
 
@@ -126,9 +131,10 @@ What was learned:
 * **The base image is Core's recipe.** Core's C++ base image is private to Core,
   so `BUILD` rebuilds it from Core's pinned `@distroless_base` and
   `dumb-init` instead of adding strang's own `distroless/cc` pull.
-* **CI can't resolve the modules yet.** `MODULE.bazel` points at
+* **CI couldn't resolve the modules.** `MODULE.bazel` pointed at
   `../actuator_chain` with `local_path_override`, a manual checkout (decided
-  2026-12-15; open question 1).
+  2026-12-15; open question 1). Since 2026-12-23 it points at an in-repo stub
+  and `--config=rebot_real` selects the checkout (above).
 
 What was planned:
 

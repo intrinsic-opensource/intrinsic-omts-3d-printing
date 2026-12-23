@@ -281,11 +281,14 @@ bazel run -c opt //:rebot_solution -- --address=localhost:17080
 `--//:rebot_hardware=real` builds the cell for the real B601-RS on CAN: the
 actuator_chain hardware module on the realtime node, ICON at 200 Hz, no Gazebo
 (`research/REAL_ARM_HANDOFF.md`, step 3). It needs the library checked out at
-`../actuator_chain`, and its module config is one specific arm's
-(`configs/rebot/real_arm/README.md`). Have someone at the arm with the E-stop.
+`../actuator_chain` and `--config=rebot_real` (`.bazelrc`: it builds the module
+from that checkout instead of the in-repo stub and sets
+`--//:rebot_hardware=real`; run it from the repository's root), and its module
+config is one specific arm's (`configs/rebot/real_arm/README.md`). Have someone
+at the arm with the E-stop.
 
 ```bash
-bazel run -c opt --//:rebot_hardware=real //:rebot_solution -- \
+bazel run -c opt --config=rebot_real //:rebot_solution -- \
   --address=127.0.0.1:17080
 ```
 
@@ -299,7 +302,7 @@ step 7c), its driver as a service (the bundle built as
 cube's scene object, and the pose estimator's models:
 
 ```bash
-bazel run -c opt --//:rebot_hardware=real \
+bazel run -c opt --config=rebot_real \
   --//:camera=realsense --//:realsense_driver --//:test_parts \
   --//:perception_models \
   --repo_env=REALSENSE_DRIVER_BUNDLE=$HOME/.cache/omts/realsense_driver/realsense_driver.bundle.tar \

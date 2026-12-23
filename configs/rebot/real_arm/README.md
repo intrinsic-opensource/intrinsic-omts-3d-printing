@@ -33,7 +33,8 @@ The strang files are MIT-licensed (Tim Flichy, `strang_prototype_icon`
 ## Regenerating the module config
 
 After changing any `.cfg` here, with the actuator_chain library checked out at
-`../actuator_chain` (`hardware_modules/actuator_chain/README.md`):
+`../actuator_chain` (`hardware_modules/actuator_chain/README.md`; build with
+`--config=rebot_real`):
 
 ```bash
 bazel build @actuator_chain//:chain_cli
