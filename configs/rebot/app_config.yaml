@@ -139,7 +139,7 @@ cycle:
 # --//models/printer:collision=safe_box --//models/printer:door=closed
 # --//models/printer:hinge=passive), the rehearsal of the real arm's door
 # opening (research/REAL_ARM.md#4-door-open-and-close); app_config_real.yaml has
-# the same section for the real arm. omts_app does not use this section.
+# the same section for the real arm. omts_app uses it only with cycle.with_door.
 door:
   printer_object_name: "printer"
   # Frames of the printer object (models/printer/3d_printer.sdf): the hinge

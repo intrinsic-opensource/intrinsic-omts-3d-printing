@@ -145,8 +145,8 @@ cycle:
 
 # Opening the real printer's door by its handle (design G, the 74 mm marker id 1
 # on its plate; research/REAL_ARM.md#4-door-open-and-close), with
-# //tools/printer:open_door_bt; omts_app does not use this section. The same as
-# app_config.yaml's door section (the sim rehearsal in the real_cell layout)
+# //tools/printer:open_door_bt; omts_app uses it only with cycle.with_door.
+# The same as app_config.yaml's door section (the sim rehearsal in the real_cell layout)
 # except for the camera, the jaws' width on the bar, no shorter swings and the
 # home it ends at.
 door:

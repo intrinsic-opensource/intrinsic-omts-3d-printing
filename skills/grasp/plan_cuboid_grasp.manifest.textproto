@@ -33,3 +33,4 @@ return_type { message_full_name: "omts.grasp.PlanCuboidGraspResult" }
 status_info { code: 2101 title: "Invalid plan_cuboid_grasp parameters" }
 status_info { code: 2102 title: "A world object or frame the grasp needs is missing" }
 status_info { code: 2103 title: "The part is below the minimum safe height" }
+status_info { code: 2104 title: "The part is outside the target limits" }
