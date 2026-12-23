@@ -97,7 +97,9 @@ def build_machine_tending_behavior_tree(
   Raises:
       ValueError: If `stop_after` is not one of `CYCLE_STAGES`, is set
         with an `outfeed` section, or shortens a cycle run more than once;
-        or if `door_nodes` does not match `config.cycle.with_door`.
+        if `door_nodes` does not match `config.cycle.with_door`; or if the
+        door is closed after a cycle that ends with the part in the gripper
+        (`stop_after` "pick" or "unload").
 
   Returns:
       Executable SBL BehaviorTree instance.
@@ -113,6 +115,14 @@ def build_machine_tending_behavior_tree(
   if stop_after is not None and stop_after not in CYCLE_STAGES:
     raise ValueError(
       f"stop_after must be one of {CYCLE_STAGES}, got {stop_after!r}"
+    )
+  if door_nodes is not None and stop_after in ("pick", "unload"):
+    # The closing tree starts by opening the gripper: it would drop the part
+    # wherever the cycle left the arm, and the belief would keep it attached.
+    raise ValueError(
+      "cycle.with_door closes the door after the cycle; stop_after"
+      f" {stop_after!r} leaves the part in the gripper. Stop after 'load' or"
+      " later."
     )
   pick_subtree = build_pick_from_infeed_subtree(
     robot=robot,

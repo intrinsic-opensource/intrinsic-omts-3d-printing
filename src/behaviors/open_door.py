@@ -691,6 +691,9 @@ def build_door_gripper(
     if gripper_cfg.type == "icon_jaws":
       widths["open_width_m"] = open_width
   if widths:
+    # The pick's hold check is not the door's: its range must lie between
+    # the pick's widths, not the door's, and the door never runs it.
+    widths.update(hold_min_width_m=None, hold_max_width_m=None)
     gripper_cfg = dataclasses.replace(gripper_cfg, **widths)
   gripper = build_gripper(solution, gripper_cfg)
   if open_width is not None and gripper_cfg.type == "pinch":

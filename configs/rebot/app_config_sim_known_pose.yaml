@@ -67,3 +67,5 @@ cycle:
   # and close it last, both ending at park_left, where the cycle starts and
   # ends.
   with_door: true
+  # The real arm's lift off the bed (app_config_real.yaml), rehearsed here.
+  post_grasp_lift_meters: 0.10

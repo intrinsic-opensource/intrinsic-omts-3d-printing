@@ -978,6 +978,22 @@ class BehaviorsTest(absltest.TestCase):
     self.assertIsInstance(tree.root.children[1], bt.Loop)
     self.assertEqual(tree.root.children[0].name, "Open the printer door")
 
+  def test_with_door_refuses_a_cycle_that_ends_holding_the_part(self):
+    """The closing tree opens the gripper first: after a cycle stopped at
+    'pick' or 'unload' it would drop the part."""
+    config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
+    door_nodes = (
+      bt.Sequence(name="Open the printer door", children=[]),
+      bt.Sequence(name="Close the printer door", children=[]),
+    )
+    for stage in ("pick", "unload"):
+      with self.subTest(stage):
+        stopped = dataclasses.replace(
+          config, cycle=dataclasses.replace(config.cycle, stop_after=stage)
+        )
+        with self.assertRaisesRegex(ValueError, "in the gripper"):
+          self._build_door_cycle(stopped, door_nodes)
+
   def test_with_door_comes_after_the_sync_and_registration(self):
     config = load_app_config("configs/rebot/app_config_sim_known_pose.yaml")
     self.robot.build_sync_joints_task.return_value = bt.Sequence(

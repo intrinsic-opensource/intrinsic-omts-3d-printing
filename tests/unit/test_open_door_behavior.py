@@ -943,6 +943,22 @@ class DoorGripperTest(absltest.TestCase):
     self.assertEqual(gripper._close_width, 0.010)
     self.assertEqual(gripper._open_width, 0.050)
 
+  def test_the_pick_hold_range_does_not_bind_the_door_widths(self):
+    # The pick's hold range (37.5-42 mm on the real perception config) lies
+    # between the pick's widths; a door opening of 40 mm would break it.
+    jaws = load_app_config(
+      "configs/rebot/app_config_real_perception.yaml"
+    ).gripper
+    self.assertIsNotNone(jaws.hold_min_width_m)
+    door_cfg = dataclasses.replace(
+      self.config.door, close_width_m=0.010, open_width_m=0.040
+    )
+    gripper = open_door_bt.build_door_gripper(
+      self.solution, dataclasses.replace(self.config, gripper=jaws), door_cfg
+    )
+    self.assertIsInstance(gripper, IconJawsGripper)
+    self.assertEqual(gripper._open_width, 0.040)
+
   def test_without_door_widths_the_gripper_keeps_its_own(self):
     door_cfg = dataclasses.replace(self.config.door, open_width_m=None)
     gripper = open_door_bt.build_door_gripper(
