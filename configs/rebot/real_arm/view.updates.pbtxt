@@ -46,3 +46,20 @@ updates {
     }
   }
 }
+# standin_view, the tool pose from which the D415 sees the stand-in cube taped
+# to its platform (2026-12-22; omts_app --view_frame standin_view): the real
+# arm's named configuration test_view (named_configurations.updates.pbtxt),
+# joints (-1.5716, 0.8284, 1.6523, -1.2539, 0.0, 0.0), through
+# research/tools kin.py, which gives view's pose above exactly from its joints.
+# Its only solution within the joint limits (0.15 rad from them), so the move
+# to the frame takes the arm to test_view. The cube about 0.55 m away.
+updates {
+  create_frame {
+    new_frame_name: "standin_view"
+    parent_t_new_frame {
+      position { x: -0.0015 y: 0.2247 z: 0.4149 }
+      orientation { x: 0.594920 y: 0.595402 z: 0.381664 w: -0.381967 }
+    }
+    parent_object_with_filter { reference { by_name { object_name: "root" } } }
+  }
+}

@@ -330,6 +330,16 @@ gripper:
     with self.assertRaisesRegex(KeyError, "Missing required field 'cell_name'"):
       load_app_config(no_cell_path)
 
+  def test_the_view_frame_override_moves_only_the_capture(self):
+    config = load_app_config("configs/rebot/app_config_real.yaml")
+    self.assertIs(omts_main.with_view_frame(config, None), config)
+    moved = omts_main.with_view_frame(config, "standin_view")
+    self.assertEqual(moved.frames.view_frame, "standin_view")
+    self.assertEqual(moved.frames.transit_frame, config.frames.transit_frame)
+    self.assertEqual(config.frames.view_frame, "view")
+    with self.assertRaises(app.UsageError):
+      omts_main.with_view_frame(config, "")
+
   @mock.patch("src.main.deployments.connect")
   @mock.patch("src.main.build_machine_tending_behavior_tree")
   def test_a_canceled_or_suspended_run_is_an_error(

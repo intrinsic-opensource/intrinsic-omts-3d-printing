@@ -67,7 +67,13 @@ vision:
   registration:
     train_service_name: "train_service"
     text_prompt: "black cube"
-    confidence_threshold: 0.25
+    # A floor for SAM 3's proposals, not the filter: each one that passes gets
+    # a FoundationPose fit, and the estimator's rerank keeps those that agree
+    # with the rendered cube (configs/rebot/nvidia_pose_estimator_config).
+    # At 0.25 the cube on the stand-in's black tray scored 0.215 and nothing
+    # passed; at 0.1, 5 proposals, 3 kept, the cube's fit best by far
+    # (2026-12-22). Each proposal costs a fit: the estimate took 18 s.
+    confidence_threshold: 0.1
     visibility_threshold: 0.15
     refinement_iters: 5
   # The arm holds view until the grasp frames are set: plan_cuboid_grasp

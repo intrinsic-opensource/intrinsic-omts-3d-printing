@@ -29,5 +29,16 @@ updates {
       name: "park_left"
       joint_positions: [-1.5708, 0.05, 0.0, 0.0, 0.0, 0.0]
     }
+    # Looking at the stand-in cube on its platform (2026-12-22): the pose the
+    # owner held by hand, read with chain_cli monitor (the median over 8 s;
+    # ~/omts-tools/captures/standin_view_pose), joints 1-4 as held. The wrist
+    # (joint5, joint6) then zeroed so the D415 looks square along +y, no yaw
+    # and no roll (held: 0.0710, 0.0184, yaw 5.2 deg and roll -0.7 deg off
+    # square); the camera 54.6 deg down, the cube about 0.54 m away. Removing
+    # the roll alone cut the grasp's sideways miss on the cube from 9 to 6 mm.
+    named_joint_configurations_to_set {
+      name: "test_view"
+      joint_positions: [-1.5716, 0.8284, 1.6523, -1.2539, 0.0, 0.0]
+    }
   }
 }

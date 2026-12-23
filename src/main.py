@@ -14,6 +14,7 @@
 
 """Main application entrypoint for the Open Machine Tending Solution."""
 
+import dataclasses
 from collections.abc import Sequence
 
 from absl import app, flags, logging
@@ -91,6 +92,24 @@ _GRASP_PLANNER = flags.DEFINE_enum_class(
   "Optional override for the grasp planner backend, taking precedence over "
   "the 'grasp' section of the cell config.",
 )
+_VIEW_FRAME = flags.DEFINE_string(
+  "view_frame",
+  None,
+  "Optional frame under frames.parent_object to capture from instead of the "
+  "config's frames.view_frame, for example 'standin_view' on the real arm. "
+  "Only the pick's capture moves; transits keep frames.transit_frame.",
+)
+
+
+def with_view_frame(config: AppConfig, view_frame: str | None) -> AppConfig:
+  """Returns `config` capturing from `view_frame`, or unchanged if `None`."""
+  if view_frame is None:
+    return config
+  if not view_frame:
+    raise app.UsageError("--view_frame must name a frame.")
+  return dataclasses.replace(
+    config, frames=dataclasses.replace(config.frames, view_frame=view_frame)
+  )
 
 
 def run_machine_tending_pipeline(
@@ -240,7 +259,7 @@ def main(argv: Sequence[str]) -> None:
   """
   if len(argv) > 1:
     raise app.UsageError("Too many command-line arguments.")
-  config = load_app_config(_CONFIG.value)
+  config = with_view_frame(load_app_config(_CONFIG.value), _VIEW_FRAME.value)
   run_machine_tending_pipeline(
     solution_address=_ADDRESS.value,
     config=config,
