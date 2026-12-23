@@ -392,6 +392,12 @@ first ([`CLUSTER_DOOR_CYCLE.md`](CLUSTER_DOOR_CYCLE.md#2-the-simulation-setup)).
 * Steps 10 and 11 on the real arm. A stored process keeps the part pose read
   when the tree was built (`known_pose`); on the real arm the pose comes from
   the D415 at run time.
+* The real config's post-grasp lift (`cycle.post_grasp_lift_meters` 0.10)
+  does not plan in the simulated real-cell layout: with 0.10 or 0.05 m the
+  known-pose door cycle's pick preplan finds no collision-free IK (link3 or
+  link4 against the printer's base, 2026-12-23). The sim config retracts to the
+  pre-grasp instead, and passes. Check the lift on the real cell before relying
+  on it.
 * The closing sequence on the arm without jaw cycles since the jaw fix (the
   fix was checked at rest with the cube in the jaws: three cycles, no fault).
 * When the jaws stall short, the jaw skill should back off to the sensed width.

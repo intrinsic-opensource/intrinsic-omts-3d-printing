@@ -234,11 +234,9 @@ class ConfigTest(absltest.TestCase):
     # The door opened before the cycle and closed after it, by the sim
     # cell's door section; no other config does that yet.
     self.assertTrue(config.cycle.with_door)
-    # The real arm's lift off the bed, in place of the retract.
-    self.assertEqual(
-      config.cycle.post_grasp_lift_meters, real.cycle.post_grasp_lift_meters
-    )
-    self.assertGreater(config.cycle.post_grasp_lift_meters, 0.0)
+    # Not the real arm's lift off the bed: it does not plan in this layout.
+    self.assertGreater(real.cycle.post_grasp_lift_meters, 0.0)
+    self.assertEqual(config.cycle.post_grasp_lift_meters, 0.0)
     # The sim cell's door section, with the real hinge's rests: its 90 deg
     # stop after opening, shut by the magnet after closing.
     self.assertEqual(

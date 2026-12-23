@@ -67,5 +67,7 @@ cycle:
   # and close it last, both ending at park_left, where the cycle starts and
   # ends.
   with_door: true
-  # The real arm's lift off the bed (app_config_real.yaml), rehearsed here.
-  post_grasp_lift_meters: 0.10
+  # No post-grasp lift: the real arm's (app_config_real.yaml, 0.10) does not
+  # plan in this layout (0.10 and 0.05 m both put the arm into the printer's
+  # base, 2026-12-23); it retracts to the pre-grasp instead.
+  post_grasp_lift_meters: 0.0
