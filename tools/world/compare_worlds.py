@@ -46,6 +46,8 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 from intrinsic.solutions import deployments, worlds
 
+from src.core import door
+
 SIM_WORLD_ID = "sim_world"
 # Objects that are part of every cell and say nothing about the scene.
 IGNORED = frozenset({"root", "ground"})
@@ -66,19 +68,18 @@ class ObjectState:
   joints: tuple[float, ...] = ()
 
 
-# The printer's door (models/printer): door_hinge is closed at this q and
-# opens toward smaller q; door_link's pose in the printer frame has
-# orientation.z = -sin(theta / 2) at a door opened by theta.
+# The printer's door (models/printer): door_hinge is closed at door.Q_UPPER
+# and opens toward smaller q (src/core/door.py); door_link's pose in the
+# printer frame has orientation.z = -sin(theta / 2) at a door opened by theta.
 PRINTER = "printer"
 DOOR_LINK = "door_link"
-HINGE_CLOSED_Q = 3.14159
 
 
 def belief_door_deg(state: ObjectState | None) -> float | None:
   """The door angle in belief (deg, 0 closed), from door_hinge."""
   if state is None or not state.joints:
     return None
-  return math.degrees(HINGE_CLOSED_Q - state.joints[0])
+  return door.q_to_theta(state.joints[0])
 
 
 def door_deg_from_quaternion(z: float, w: float) -> float:

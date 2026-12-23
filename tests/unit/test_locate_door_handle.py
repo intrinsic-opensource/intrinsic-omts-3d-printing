@@ -33,7 +33,9 @@ from src.core import door
 from tests.unit.testdata import depth_scene as ds
 
 PRINTER = ds.pose(0.75, -0.0064, 0, 90)
-# door_link's collision boxes (centre, size, yaw rad) without the pane.
+# door_link's collision boxes (centre, size, yaw rad) without the pane, as
+# drawn on the mesh's hinge: _scene moves them by door.DOOR_SHIFT, as the
+# model (models/printer/3d_printer.sdf) does.
 _DOOR = [
   ((-0.302975, 0.02475, 0.166445), (0.04795, 0.0315, 0.16849), 0.0),
   ((-0.33812, 0.02084, 0.166445), (0.04359, 0.012, 0.16849), 0.78556),
@@ -55,8 +57,10 @@ def _scene(theta, turn_deg, pane=False, handle=True):
   hinge = PRINTER @ ds.pose(*door.HINGE_IN_PRINTER) @ ds.pose(yaw_deg=-theta)
   out = [ds.Box(PRINTER @ ds.pose(*c), s) for c, s in _FRAME]
   boxes = (_DOOR if handle else []) + ([_PANE] if pane else [])
-  for c, s, yaw in boxes:
-    out.append(ds.Box(hinge @ ds.pose(*c, yaw_deg=math.degrees(yaw)), s))
+  dx, dy = door.DOOR_SHIFT
+  for (x, y, z), s, yaw in boxes:
+    centre = (x + dx, y + dy, z)
+    out.append(ds.Box(hinge @ ds.pose(*centre, yaw_deg=math.degrees(yaw)), s))
   if handle:
     bar = hinge @ ds.pose(*door.KNOB_POS, yaw_deg=turn_deg)
     out.append(ds.Box(bar, (0.04, 0.016, 0.14089)))
@@ -120,8 +124,10 @@ class LocateDoorHandleSkillTest(absltest.TestCase):
       image, PRINTER, pb.LocateDoorHandleParams(ignore_rows_from=480)
     )
     self.assertLess(abs(result.theta_deg - theta), 1.0)
+    # On the self-closing simulated hinge, whose range reaches 180 deg.
     self.assertAlmostEqual(
-      result.door_hinge_rad, door.theta_to_q(result.theta_deg)
+      result.door_hinge_rad,
+      door.theta_to_q(result.theta_deg, q_lower=door.Q_LOWER_WIDE),
     )
     bar = proto_conversion.pose_from_proto(result.root_t_bar).matrix4x4()
     self.assertLess(np.linalg.norm(bar[:2, 3] - _bar(theta)[:2]), 0.003)

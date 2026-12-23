@@ -64,9 +64,13 @@ def yaw(q: dict) -> float:
   return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
-def joints_from_poses(msg: dict) -> tuple[float, float] | None:
+def joints_from_poses(
+  msg: dict, q_lower: float = door.Q_LOWER
+) -> tuple[float, float] | None:
   """(door q, crank pivot angle) in radians from a pose message, or None.
 
+  `q_lower` is the hinge's open limit (door.Q_LOWER, the real door's stop;
+  door.Q_LOWER_WIDE for the self-closing simulated hinge, `door.hinge_open_q`).
   None also when an angle is not finite: min/max pass NaN through, and a NaN
   must never reach the belief world.
   """
@@ -82,9 +86,12 @@ def joints_from_poses(msg: dict) -> tuple[float, float] | None:
   if not (math.isfinite(door_yaw) and math.isfinite(crank_yaw)):
     return None
   # Wrap to [-135, 225) and clamp: a door resting at either hinge limit can
-  # read a hair outside [0, 90] (closed: just below 0; open: just above 90).
+  # read a hair outside its range (closed: just below 0; open: just above
+  # 90, or 180 on the wide hinge).
   theta = (-math.degrees(door_yaw) + 135.0) % 360.0 - 135.0
-  q = door.theta_to_q(min(max(theta, 0.0), door.THETA_MAX_DEG))
+  q = door.theta_to_q(
+    min(max(theta, 0.0), door.q_to_theta(q_lower)), q_lower=q_lower
+  )
   pivot = math.atan2(
     math.sin(crank_yaw - door_yaw), math.cos(crank_yaw - door_yaw)
   )
@@ -127,13 +134,16 @@ def _pose(raw: dict) -> poses.Pose:
   )
 
 
-def state_from_poses(msg: dict) -> GazeboState | None:
+def state_from_poses(
+  msg: dict, q_lower: float = door.Q_LOWER
+) -> GazeboState | None:
   """The state in a pose message, or None if any of it cannot be trusted.
 
   None without a time stamp, without the door, or with a pose that is not
-  finite. Zero fields are absent from Gazebo's JSON.
+  finite. Zero fields are absent from Gazebo's JSON. `q_lower`: as
+  `joints_from_poses`.
   """
-  joints = joints_from_poses(msg)
+  joints = joints_from_poses(msg, q_lower)
   stamp = msg.get("header", {}).get("stamp")
   if joints is None or not stamp:
     return None
@@ -175,14 +185,17 @@ def _read_once(timeout_s: float) -> Iterator[dict]:
         continue
 
 
-def gazebo_state(timeout_s: float = 5.0) -> GazeboState | None:
+def gazebo_state(
+  timeout_s: float = 5.0, q_lower: float = door.Q_LOWER
+) -> GazeboState | None:
   """Gazebo's door, crank and object poses now, or None when unreadable.
 
   The simulation oracle, as `gazebo_door_deg`: never call it for a real cell.
+  `q_lower`: as `joints_from_poses`.
   """
   for msg in _read_once(timeout_s):
     try:
-      state = state_from_poses(msg)
+      state = state_from_poses(msg, q_lower)
     except (TypeError, ValueError, AttributeError):
       continue
     if state is not None:

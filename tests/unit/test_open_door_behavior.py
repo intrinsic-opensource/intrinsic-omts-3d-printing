@@ -852,12 +852,9 @@ class StopPointsAndHomeTest(absltest.TestCase):
     root = open_door.build_open_door_tree(
       self.solution, self.robot, self.gripper, self.home_cfg
     )
-    node = root.children[6]
-    give_ups = []
-    while isinstance(node, bt.Branch):
-      give_ups.append(node.then_child.tries[1].node)
-      node = node.else_child
-    give_ups.append(node)
+    *swings, nothing = root.children[6].branches
+    give_ups = [branch.node.tries[1].node for branch in swings]
+    give_ups.append(nothing.node)
     self.assertLen(give_ups, 3)  # 90 and 60 deg failing, nothing plannable
     for give_up in give_ups:
       names = [child.name for child in give_up.children]
@@ -2069,16 +2066,40 @@ class CloseReleaseConfigTest(absltest.TestCase):
       with self.subTest(release=release):
         cfg = dataclasses.replace(self.door_cfg, close_release_deg=release)
         self.assertEqual(cfg.close_release_deg, release)
+        open_door.check_close_release(cfg)
+    # DoorConfig itself refuses only what no tree could use.
     for release, message in (
-      (-2.5, "close_release_deg must be in"),
-      (90.0, "close_release_deg must be in"),
-      (11.0, "on one of the arc's waypoints"),
+      (-2.5, "close_release_deg must not be negative"),
       (float("nan"), "close_release_deg must be finite"),
       ("10", "close_release_deg must be a number"),
     ):
       with self.subTest(release=release):
         with self.assertRaisesRegex(ValueError, message):
           dataclasses.replace(self.door_cfg, close_release_deg=release)
+    # The closing tree checks the rest.
+    for release, message in (
+      (90.0, "close_release_deg must be in"),
+      (11.0, "on one of the arc's waypoints"),
+    ):
+      with self.subTest(release=release):
+        cfg = dataclasses.replace(self.door_cfg, close_release_deg=release)
+        with self.assertRaisesRegex(ValueError, message):
+          open_door.check_close_release(cfg)
+        with self.assertRaisesRegex(ValueError, message):
+          open_door.build_close_door_tree(
+            _fake_solution(), _mock_robot(), _mock_gripper(), cfg
+          )
+
+  def test_the_opening_may_override_the_target_of_a_cell_with_a_release(self):
+    # open_door_bt --target_deg on the real cell (release 20 deg): the
+    # release is not on these arcs' waypoints, or above them, and only the
+    # closing tree needs it to be.
+    real = load_app_config("configs/rebot/app_config_real.yaml")
+    self.assertEqual(real.door.close_release_deg, 20.0)
+    for target in (10.0, 50.0, 70.0, 75.0, 85.0):
+      with self.subTest(target=target):
+        cfg = open_door_bt.door_config(real, target)
+        self.assertEqual(cfg.target_deg, target)
 
 
 class CloseDoorRunnerTest(absltest.TestCase):

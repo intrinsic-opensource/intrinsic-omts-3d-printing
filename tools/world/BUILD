@@ -113,6 +113,7 @@ py_binary(
     srcs = ["compare_worlds.py"],
     main = "compare_worlds.py",
     deps = [
+        "//src/core:door",
         "@ai_intrinsic_sdks_pip_deps//numpy",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:worlds",

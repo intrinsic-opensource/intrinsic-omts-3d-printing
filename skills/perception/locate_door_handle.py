@@ -87,7 +87,10 @@ def locate(
   )
   return pb.LocateDoorHandleResult(
     theta_deg=best.theta,
-    door_hinge_rad=door.theta_to_q(min(max(best.theta, 0.0), 180.0)),
+    door_hinge_rad=door.theta_to_q(
+      min(max(best.theta, 0.0), door.THETA_MAX_WIDE_DEG),
+      q_lower=door.Q_LOWER_WIDE,
+    ),
     crank_pivot_rad=best.bar_turn,
     root_t_bar=proto_conversion.pose_to_proto(
       data_types.Pose3.from_matrix4x4(root_t_bar)

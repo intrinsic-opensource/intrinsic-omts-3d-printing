@@ -66,8 +66,10 @@ message LocateDoorHandleResult {
   // The door angle, deg: where the measured bar is on its circle about the
   // printer's hinge.
   double theta_deg = 1;
-  // The same as the printer's joint values, rad: door_hinge (pi - theta), and
-  // crank_pivot for the measured heading of the bar (within half a turn).
+  // The same as the printer's joint values, rad: door_hinge (pi/2 - theta,
+  // on the self-closing simulated hinge whose range reaches 180 deg;
+  // src/core/door.py Q_LOWER_WIDE), and crank_pivot for the measured heading
+  // of the bar (within half a turn).
   double door_hinge_rad = 2;
   double crank_pivot_rad = 3;
   // The bar: its position is the centre of the bar on its axis (the grasp

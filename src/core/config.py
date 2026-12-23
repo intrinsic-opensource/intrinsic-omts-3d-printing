@@ -532,8 +532,8 @@ _FRAME_PREFIX_CHARS = frozenset(
 # ai.omts.generate_arc_frames' MAX_STEP_DEG, which rejects coarser arcs, so a
 # config it would refuse fails at load time instead of mid-tree.
 DOOR_MAX_STEP_DEG = 10.0
-# The SDF's closed door joint is pi rounded to 3.14159; a 180 deg target must
-# still fit.
+# The SDF's door joint limits are rounded (pi/2 to 1.5708); a target at the
+# limit must still fit.
 _HINGE_Q_TOLERANCE_RAD = 1e-5
 
 
@@ -575,7 +575,12 @@ class DoorConfig:
       hinge_joint_name: The printer's door joint.
       hinge_closed_q: The door joint's position with the door closed, rad.
         Opening by theta degrees sets it to `hinge_closed_q - radians(theta)`,
-        so it must be at least `radians(target_deg)`.
+        which must not go below `hinge_open_q`.
+      hinge_open_q: The door joint's position at the hinge's open limit, rad,
+        below `hinge_closed_q`: 0, the real door's 90 deg stop
+        (models/printer, src/core/door.py), unless the printer's hinge
+        variant widens it (`--//models/printer:hinge=self_closing`,
+        simulation only: -1.5708, 180 deg).
       look_joints: Arm joint positions from which the wrist camera sees the
         door's marker(s), rad.
       look_joints_fallbacks: More look poses (rad, each as long as
@@ -635,12 +640,16 @@ class DoorConfig:
       home_joint_configuration: Named joint configuration of the arm the tree
         ends at, after its last back-off, on success and on every failure
         that releases the handle. None ends where the back-off does.
-      close_release_deg: The closing tree's release angle, degrees open: it
-        pushes the door back from `target_deg` to here and lets go. Must be
-        on one of the arc's waypoints (a multiple of
-        `target_deg / num_waypoints`), or 0 (<prefix>_grasp, the door
-        closed), and below `target_deg`. The real cell releases above 0 and
-        lets its magnet shut the door; the simulation (no magnet) at 0.
+      close_release_deg: The closing tree's release angle (`build_close_door_
+        tree`, the real cell's door with its magnet), degrees open: it pushes
+        the door back from `target_deg` to here and lets go. Not negative.
+        The closing tree also needs it on one of the arc's waypoints (a
+        multiple of `target_deg / num_waypoints`), or 0 (<prefix>_grasp, the
+        door closed), and below `target_deg`, and checks that itself
+        (`open_door.check_close_release`), so that the opening alone may
+        override `target_deg`. The real cell releases above 0 and lets its
+        magnet shut the door. Not the unload flow's
+        `unload.close_release_deg` (the self-closing hinge's guided closing).
   """
 
   printer_object_name: str
@@ -673,6 +682,7 @@ class DoorConfig:
   home_joint_configuration: str | None = None
   close_release_deg: float = 0.0
   radial_origin_frame_name: str | None = None
+  hinge_open_q: float = 0.0
 
   def __post_init__(self) -> None:
     self._check_types()
@@ -710,14 +720,20 @@ class DoorConfig:
         f"door.target_deg / door.num_waypoints must be at most "
         f"{DOOR_MAX_STEP_DEG} deg, got {step:g} deg."
       )
+    if self.hinge_open_q >= self.hinge_closed_q:
+      raise ValueError(
+        f"door.hinge_open_q ({self.hinge_open_q}) must be below "
+        f"door.hinge_closed_q ({self.hinge_closed_q})."
+      )
     if (
-      self.hinge_closed_q
-      < math.radians(self.target_deg) - _HINGE_Q_TOLERANCE_RAD
+      self.hinge_closed_q - math.radians(self.target_deg)
+      < self.hinge_open_q - _HINGE_Q_TOLERANCE_RAD
     ):
       raise ValueError(
-        f"door.hinge_closed_q ({self.hinge_closed_q}) must be at least "
-        f"radians(door.target_deg) ({math.radians(self.target_deg):.5f}): "
-        "the opened door joint would go below 0."
+        f"door.hinge_closed_q - radians(door.target_deg) "
+        f"({self.hinge_closed_q - math.radians(self.target_deg):.5f}) must "
+        f"be at least door.hinge_open_q ({self.hinge_open_q}): the opened "
+        "door joint would go past the hinge's open limit."
       )
     if self.grip_depth_m < 0.0:
       raise ValueError(
@@ -763,17 +779,10 @@ class DoorConfig:
         f"door.joint_tightness_rad must be positive, got "
         f"{self.joint_tightness_rad}."
       )
-    release = self.close_release_deg
-    if not 0.0 <= release < self.target_deg:
+    if self.close_release_deg < 0.0:
       raise ValueError(
-        "door.close_release_deg must be in [0, door.target_deg), got "
-        f"{release} (target {self.target_deg})."
-      )
-    steps = release * self.num_waypoints / self.target_deg
-    if abs(steps - round(steps)) > 1e-6:
-      raise ValueError(
-        "door.close_release_deg must be on one of the arc's waypoints (a "
-        f"multiple of {step:g} deg), got {release}."
+        "door.close_release_deg must not be negative, got "
+        f"{self.close_release_deg}."
       )
     if (
       not self.frame_prefix
@@ -816,6 +825,7 @@ class DoorConfig:
         raise ValueError(f"door.{name} must not contain '/'.")
     for name in (
       "hinge_closed_q",
+      "hinge_open_q",
       "marker_size_m",
       "target_deg",
       "grip_depth_m",

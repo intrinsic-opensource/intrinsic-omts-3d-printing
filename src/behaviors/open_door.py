@@ -339,10 +339,12 @@ def swing_alternatives(door_cfg: DoorConfig) -> list[SwingAlternative]:
 def hinge_position(door_cfg: DoorConfig, angle_deg: float) -> float:
   """The door joint's position (rad) with the door open by `angle_deg`.
 
-  DoorConfig keeps `radians(target_deg)` within `hinge_closed_q`; the clamp
-  only absorbs its rounding tolerance.
+  DoorConfig keeps `hinge_closed_q - radians(target_deg)` at or above
+  `hinge_open_q`; the clamp only absorbs its rounding tolerance.
   """
-  return max(0.0, door_cfg.hinge_closed_q - math.radians(angle_deg))
+  return max(
+    door_cfg.hinge_open_q, door_cfg.hinge_closed_q - math.radians(angle_deg)
+  )
 
 
 def _contact_pairs(
@@ -861,13 +863,37 @@ def close_grasp_frame_name(door_cfg: DoorConfig) -> str:
   return waypoint_frame_name(door_cfg.frame_prefix, door_cfg.num_waypoints - 1)
 
 
+def check_close_release(door_cfg: DoorConfig) -> None:
+  """Raises ValueError unless `door.close_release_deg` is below `target_deg`
+  and on one of the arc's waypoints (a multiple of `target_deg /
+  num_waypoints`), or 0.
+
+  The closing tree needs it; DoorConfig checks only that it is not negative,
+  so a config whose `target_deg` the opening alone overrides
+  (`open_door_bt --target_deg`) still loads.
+  """
+  release = door_cfg.close_release_deg
+  if not 0.0 <= release < door_cfg.target_deg:
+    raise ValueError(
+      "door.close_release_deg must be in [0, door.target_deg), got "
+      f"{release} (target {door_cfg.target_deg})."
+    )
+  step = door_cfg.target_deg / door_cfg.num_waypoints
+  steps = release / step
+  if abs(steps - round(steps)) > 1e-6:
+    raise ValueError(
+      "door.close_release_deg must be on one of the arc's waypoints (a "
+      f"multiple of {step:g} deg), got {release}."
+    )
+
+
 def close_swing_frames(door_cfg: DoorConfig) -> list[str]:
   """The closing swing's frames, in the order the arm passes them: the
   opening arc's waypoints in reverse, from the one before the closing grasp
   down to the one at `door.close_release_deg` (<prefix>_grasp at 0).
 
-  DoorConfig keeps the release angle on a waypoint, below the target; the
-  rounding only absorbs its tolerance.
+  `check_close_release` keeps the release angle on a waypoint, below the
+  target; the rounding only absorbs its tolerance.
   """
   prefix = door_cfg.frame_prefix
   n = door_cfg.num_waypoints
@@ -979,13 +1005,16 @@ def build_close_door_tree(
       A Sequence node; wrap it in `bt.BehaviorTree` to run it.
 
   Raises:
-      ValueError: `stop_after` is not one of `CLOSE_STOP_POINTS`.
+      ValueError: `stop_after` is not one of `CLOSE_STOP_POINTS`, or
+        `door.close_release_deg` is not a waypoint below `door.target_deg`
+        (`check_close_release`).
   """
   if stop_after not in CLOSE_STOP_POINTS:
     raise ValueError(
       f"stop_after must be one of {list(CLOSE_STOP_POINTS)}, got"
       f" '{stop_after}'."
     )
+  check_close_release(door_cfg)
   contact = _contact_pairs(door_cfg, tool_object_name)
   grasp = close_grasp_frame_name(door_cfg)
   target = door_cfg.target_deg

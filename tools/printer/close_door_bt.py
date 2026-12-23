@@ -61,7 +61,11 @@ from typing import Any
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments, execution
 
-from src.behaviors.open_door import CLOSE_STOP_POINTS, build_close_door_tree
+from src.behaviors.open_door import (
+  CLOSE_STOP_POINTS,
+  build_close_door_tree,
+  check_close_release,
+)
 from src.core.config import AppConfig, DoorConfig, load_app_config
 from src.hardware.robot import Robot
 from tools.printer import sync_door
@@ -173,13 +177,16 @@ def bad_args(args: argparse.Namespace) -> str | None:
 
 
 def door_config(config: AppConfig, release_deg: float | None) -> DoorConfig:
-  """The config's door section, with the release angle overridden if given
-  (DoorConfig checks it)."""
+  """The config's door section, with the release angle overridden if given;
+  the release must be one of the arc's waypoints below the stop
+  (`check_close_release`)."""
   if config.door is None:
     raise SystemExit(f"Cell '{config.cell_name}' has no 'door' section.")
-  if release_deg is None:
-    return config.door
-  return dataclasses.replace(config.door, close_release_deg=release_deg)
+  door_cfg = config.door
+  if release_deg is not None:
+    door_cfg = dataclasses.replace(door_cfg, close_release_deg=release_deg)
+  check_close_release(door_cfg)
+  return door_cfg
 
 
 def build_tree(
