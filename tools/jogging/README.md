@@ -28,6 +28,14 @@ bazel run //tools/jogging:move_to_frame -- \
   --frame=view \
   --motion_type=ANY
 
+# On the real reBot, end jog moves with their trajectory: a stretched-out
+# pose can stop 1-2 mm short under load and never count as settled.
+bazel run //tools/jogging:move_to_joint -- \
+  --address=localhost:17080 \
+  --robot_name=rebot \
+  --name=home \
+  --ignore_is_settled
+
 # Record current tool pose as 'view' in scene.updates.pbtxt:
 bazel run //tools/jogging:store_frame -- view --address=localhost:17080
 ```

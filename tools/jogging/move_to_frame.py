@@ -272,13 +272,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
     "--ignore_is_settled",
     action=argparse.BooleanOptionalAction,
-    default=True,
+    default=False,
     help=(
-      "End the move when its trajectory does (default), not when ICON reports"
-      " the arm settled. On the real reBot a stretched-out pose can end a mm"
-      " or two short under load and never count as settled, which fails the"
-      " move after 2 s although the arm is there; --no-ignore_is_settled"
-      " waits for it."
+      "End the move when its trajectory does, not when ICON reports the arm"
+      " settled (default: wait until settled). Pass it on the real reBot: a"
+      " stretched-out pose can end a mm or two short under load and never"
+      " count as settled, which fails the move after 2 s although the arm is"
+      " there."
     ),
   )
   return parser.parse_args(argv)

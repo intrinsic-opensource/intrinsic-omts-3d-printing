@@ -36,9 +36,9 @@ class MoveToJointTest(absltest.TestCase):
     args = parse_args([])
     self.assertFalse(hasattr(args, "disable_collision_checking"))
 
-  def test_ignore_is_settled_by_default(self):
-    self.assertTrue(parse_args([]).ignore_is_settled)
-    self.assertFalse(parse_args(["--no-ignore_is_settled"]).ignore_is_settled)
+  def test_ignore_is_settled_is_opt_in(self):
+    self.assertFalse(parse_args([]).ignore_is_settled)
+    self.assertTrue(parse_args(["--ignore_is_settled"]).ignore_is_settled)
 
   def test_parse_joint_values(self):
     self.assertEqual(
