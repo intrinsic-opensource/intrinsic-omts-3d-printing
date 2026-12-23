@@ -120,11 +120,17 @@ py_binary(
     ],
 )
 
+py_library(
+    name = "joint_fit",
+    srcs = ["joint_fit.py"],
+)
+
 py_binary(
     name = "sync_joints_from_icon",
     srcs = ["sync_joints_from_icon.py"],
     main = "sync_joints_from_icon.py",
     deps = [
+        ":joint_fit",
         "@intrinsic-core//intrinsic_control/intrinsic/icon/python:icon",
         "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
         "@intrinsic-core//intrinsic_sdk/intrinsic/util/grpc:connection",

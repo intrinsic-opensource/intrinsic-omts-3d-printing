@@ -149,6 +149,15 @@ py_test(
 )
 
 py_test(
+    name = "test_joint_fit",
+    srcs = ["test_joint_fit.py"],
+    deps = [
+        "//tools/world:joint_fit",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
     name = "test_sync_door",
     srcs = ["test_sync_door.py"],
     deps = [

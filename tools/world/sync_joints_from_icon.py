@@ -33,29 +33,7 @@ from intrinsic.icon.python import icon_api
 from intrinsic.solutions import deployments
 from intrinsic.util.grpc import connection
 
-
-def parse_part(spec: str) -> tuple[str, str]:
-  """`icon_part=world_object` -> (icon_part, world_object)."""
-  part, sep, obj = spec.partition("=")
-  if not sep or not part or not obj:
-    raise argparse.ArgumentTypeError(
-      f"--part wants icon_part=world_object, got {spec!r}"
-    )
-  return part, obj
-
-
-def fit_to_object(sensed: Sequence[float], num_joints: int) -> list[float]:
-  """The sensed values for an object with `num_joints` joints. A one-joint
-  ICON part on a two-finger object (both fingers at the same value) is
-  repeated; any other mismatch is an error."""
-  values = [float(v) for v in sensed]
-  if len(values) == num_joints:
-    return values
-  if len(values) == 1:
-    return values * num_joints
-  raise ValueError(
-    f"ICON reports {len(values)} joints, the world object has {num_joints}"
-  )
+from tools.world.joint_fit import fit_to_object, parse_part
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
