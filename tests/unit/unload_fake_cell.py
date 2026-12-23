@@ -23,7 +23,7 @@ from src.core import door, poses
 from src.core.config import UnloadConfig, UnloadPartConfig
 from tools.printer import unload_flow as flow
 
-START = (1.5708, -0.05, -0.05, 0.0, 0.0, 0.0)
+START = (-1.5708, 0.05, 0.05, 0.0, 0.0, 0.0)
 # Where approach_handle leaves the arm, and a release that did not park.
 PREGRASP = (0.7,) * 6
 BACKED_OFF = (0.6,) * 6

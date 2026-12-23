@@ -183,7 +183,6 @@ py_library(
     name = "unload_printer_lib",
     srcs = ["unload_printer.py"],
     deps = [
-        ":open_door_bt_lib",
         ":sync_door_lib",
         ":unload_flow",
         "//src/behaviors:explore_unload",
@@ -193,6 +192,7 @@ py_library(
         "//src/core:door",
         "//src/core:poses",
         "//src/core:printer_profiles",
+        "//src/hardware:gripper",
         "//src/hardware:robot",
         "//src/utils:execution_utils",
         "@com_google_protobuf//:protobuf_python",

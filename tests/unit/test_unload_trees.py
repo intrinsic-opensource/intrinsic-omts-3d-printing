@@ -195,7 +195,7 @@ class UnloadTreesTest(absltest.TestCase):
       for u in updates
       if u.HasField("update_object_joint")
     }
-    self.assertAlmostEqual(joints["door_hinge"], 3.14159)
+    self.assertAlmostEqual(joints["door_hinge"], 1.5708)  # closed
     self.assertAlmostEqual(joints["crank_pivot"], 1.0999)
     frames = {
       u.update_transform.node_b.by_name.frame.frame_name: u.update_transform
@@ -382,7 +382,7 @@ class UnloadTreesTest(absltest.TestCase):
     )
     self.assertTrue(root.sequence.children[0].HasField("sequence"))
     calls = self.solution.calls["ai.omts.locate_door_handle"]
-    self.assertLen(calls, 2)
+    self.assertLen(calls, len(self.config.unload.handle_look_joints))
     for call in calls:
       self.assertEqual(
         (call["min_theta_deg"], call["max_theta_deg"]), (85.0, 180.0)
@@ -515,10 +515,10 @@ class UnloadTreesTest(absltest.TestCase):
     self.assertEqual(
       [c.name for c in via.children][1:],
       [
-        "Back by handle look 1",
-        "Back by handle look 2",
-        "Park, else stay at the handle look",
-      ],
+        f"Back by handle look {i}"
+        for i in range(1, len(self.config.unload.handle_look_joints) + 1)
+      ]
+      + ["Park, else stay at the handle look"],
     )
     self.gripper.build_open_task.assert_not_called()
     self.robot.build_move_relative_cartesian_task.assert_not_called()

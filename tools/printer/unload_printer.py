@@ -99,13 +99,14 @@ from src.core.config import (
   load_app_config,
 )
 from src.core.printer_profiles import PrinterProfileError, load_printer_refs
+from src.hardware.gripper import build_gripper
 from src.hardware.robot import Robot
 from src.utils.execution_utils import (
   OperationError,
   deferred_interrupts,
   run_operation,
 )
-from tools.printer import open_door_bt, sync_door
+from tools.printer import sync_door
 from tools.printer import unload_flow as flow
 
 REQUIRED_SKILLS = (
@@ -221,7 +222,9 @@ class ClusterCell:
     self._config = config
     self._unload = explore_unload.unload_config(config)
     self._world = solution.world
-    self._gripper = open_door_bt.build_gripper(solution, config)
+    # One gripper for the door and the part, with the gripper section's own
+    # widths (omts_app's adapter; the door section of this flow sets none).
+    self._gripper = build_gripper(solution, config.gripper)
     door_cfg = config.door
     # The scan measured the printer: the door tree neither looks for the
     # marker nor moves to a look pose; it plans the pre-grasp from where the
@@ -553,7 +556,7 @@ class ClusterCell:
     names = list(printer.joint_entity_names)
     q = [float(v) for v in printer.joint_positions]
     q[names.index(self._config.door.hinge_joint_name)] = door.theta_to_q(
-      theta_deg
+      theta_deg, q_lower=self._config.door.hinge_open_q
     )
     q[names.index(sync_door.CRANK_JOINT_NAME)] = door.HANDLE_BAR_REST_Q_RAD
     self._world.update_joint_positions(printer, q)
@@ -644,7 +647,7 @@ class ClusterCell:
     names = list(printer.joint_entity_names)
     positions = [float(v) for v in printer.joint_positions]
     positions[names.index(door_cfg.hinge_joint_name)] = door.theta_to_q(
-      reading.door_deg
+      reading.door_deg, q_lower=door_cfg.hinge_open_q
     )
     positions[names.index(sync_door.CRANK_JOINT_NAME)] = reading.crank_q
     self._world.update_joint_positions(printer, positions)
@@ -654,7 +657,7 @@ class ClusterCell:
   def world(self) -> flow.WorldReading | None:
     if self._assume_world:
       return self._assumed_world()
-    state = sync_door.gazebo_state()
+    state = sync_door.gazebo_state(q_lower=self._config.door.hinge_open_q)
     if state is None:
       return None
     return reading_from_state(

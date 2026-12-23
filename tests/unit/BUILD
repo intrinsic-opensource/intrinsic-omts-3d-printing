@@ -991,12 +991,16 @@ py_test(
 py_test(
     name = "test_unload_support",
     srcs = ["test_unload_support.py"],
-    data = ["//configs:all_configs"],
+    data = [
+        "//configs:all_configs",
+        "//models/rebot_b601_rs:rebot_b601_rs_limits.updates.pbtxt",
+    ],
     deps = [
         ":unload_fake_cell",
         "//src/core:config",
         "//src/core:door",
         "//src/core:poses",
+        "//src/hardware:gripper",
         "//src/utils:execution_utils",
         "//tools/printer:sync_door_lib",
         "//tools/printer:unload_printer_lib",

@@ -20,6 +20,7 @@ import dataclasses
 import math
 import os
 import pathlib
+import re
 import signal
 import tempfile
 from unittest import mock
@@ -32,11 +33,13 @@ from intrinsic.solutions import execution
 
 from src.core import door, poses
 from src.core.config import load_app_config
+from src.hardware import gripper as gripper_lib
 from src.utils import execution_utils
 from tests.unit.unload_fake_cell import unload_config
 from tools.printer import sync_door, unload_printer
 
 _CONFIG = "configs/rebot/app_config_unload.yaml"
+_ARM_LIMITS = "models/rebot_b601_rs/rebot_b601_rs_limits.updates.pbtxt"
 _STATE = run_metadata_pb2.RunMetadata
 
 
@@ -107,16 +110,45 @@ class UnloadConfigTest(absltest.TestCase):
       path.write_text(yaml.safe_dump(raw), encoding="utf-8")
       return load_app_config(path)
 
+  def test_every_joint_pose_is_within_the_arms_application_limits(self):
+    # The motion planner refuses a goal outside them, in simulation too.
+    text = pathlib.Path(_ARM_LIMITS).read_text(encoding="utf-8")
+    limits = {
+      int(joint): (float(low), float(high))
+      for joint, low, high in re.findall(
+        r'joint_application_limits: \{\s*key: "joint(\d)"\s*value: \{\s*'
+        r"min_position: (\S+)\s*max_position: (\S+)",
+        text,
+      )
+    }
+    self.assertEqual(sorted(limits), [1, 2, 3, 4, 5, 6])
+    config = load_app_config(_CONFIG)
+    unload = config.unload
+    named = {
+      "door.look_joints": [config.door.look_joints],
+      "unload.start_joints": [unload.start_joints],
+      "unload.scan_joints": unload.scan_joints,
+      "unload.bed_view_fallback_joints": unload.bed_view_fallback_joints,
+      "unload.handle_look_joints": unload.handle_look_joints,
+    }
+    for name, poses_ in named.items():
+      for index, pose in enumerate(poses_):
+        self.assertLen(pose, 6)
+        for joint, q in enumerate(pose, start=1):
+          low, high = limits[joint]
+          with self.subTest(pose=f"{name}[{index}]", joint=joint):
+            self.assertBetween(q, low, high)
+
   def test_committed_config_has_the_geometry_values(self):
     config = load_app_config(_CONFIG)
     unload = config.unload
     self.assertLen(unload.parts, 3)
-    self.assertEqual(unload.start_joints[0], 1.5708)
+    self.assertEqual(unload.start_joints[0], -1.5708)
     self.assertEmpty(unload.placeholders)
     self.assertEmpty(unload_printer.placeholders(config))
     self.assertEqual(unload.nominal_printer_position, (0.75, -0.0064, 0.0))
-    self.assertLen(unload.scan_joints, 5)
-    self.assertLen(unload.handle_look_joints, 2)
+    self.assertLen(unload.scan_joints, 4)
+    self.assertLen(unload.handle_look_joints, 1)
     self.assertLen(unload.bed_view_fallback_joints, 1)
     self.assertEqual(unload.close_release_deg, 6.0)
     self.assertEqual((unload.lift_m, unload.retract_m), (0.02, 0.2))
@@ -469,6 +501,13 @@ class CliTest(absltest.TestCase):
     options = run.call_args.args[2]
     self.assertEqual(options.stop_after, unload_printer.flow.Phase.PICK)
     self.assertTrue(options.skip_status)
+
+  def test_the_cluster_cell_builds_from_the_unload_config(self):
+    # The other runs patch ClusterCell out; this builds it, so a helper it
+    # calls that was renamed or changed its signature fails here.
+    solution = mock.MagicMock()
+    cell = unload_printer.ClusterCell(solution, load_app_config(_CONFIG))
+    self.assertIsInstance(cell._gripper, gripper_lib.PinchGripper)
 
 
 if __name__ == "__main__":

@@ -99,18 +99,23 @@ door:
   grip_frame_name: "handle_grip"
   radial_origin_object_name: "root"
   hinge_joint_name: "door_hinge"
-  hinge_closed_q: 3.14159
+  # The self-closing hinge variant's range (--//models/printer:hinge=
+  # self_closing, simulation only): closed at pi/2, open to 180 deg at
+  # -pi/2, past the real door's 90 deg stop (src/core/door.py Q_LOWER_WIDE;
+  # research/HANDOFF.md 5i, open items).
+  hinge_closed_q: 1.5708
+  hinge_open_q: -1.5708
   # Not used by unload_printer: the scan measured the printer, so the door
   # tree neither looks for the marker nor moves here; it plans the pre-grasp
   # from where the scan left the arm.
-  look_joints: [1.5708, -0.05, -0.05, 0.0, 0.0, 0.0]
+  look_joints: [-1.5708, 0.05, 0.05, 0.0, 0.0, 0.0]
   detect: false
   camera_name: "wrist_camera"
   rgb_sensor: "rgb"
   marker_size_m: 0.074
   markers:
     - id: 1
-      position: [-0.10295, 0.2457, 0.47969]
+      position: [-0.10295, 0.2457, 0.476]
       quaternion: [0.0, 0.7071067811865476, -0.7071067811865476, 0.0]
   # geometry.json door: 115 deg, fallback 100.
   target_deg: 115.0
@@ -127,21 +132,29 @@ door:
 unload:
   # The poses and angles below are geometry.json's (final, 2026-12-17, offline
   # study), since run in Gazebo (research/HANDOFF.md 5i). Nothing is a
-  # stand-in, so the list is empty.
+  # stand-in, so the list is empty. The joint poses are in the real arm's
+  # joint signs (every axis flipped, 2026-12-23: geometry.json's negated) and
+  # within its limits (models/rebot_b601_rs/rebot_b601_rs_limits.updates.pbtxt);
+  # the poses that fell outside are re-solved or dropped (below; not yet run
+  # in Gazebo).
   placeholders: []
   # geometry.json start.park_left (final).
-  start_joints: [1.5708, -0.05, -0.05, 0.0, 0.0, 0.0]
+  start_joints: [-1.5708, 0.05, 0.05, 0.0, 0.0, 0.0]
   printer_asset_id: "ai.intrinsic.printer"
   # geometry.json printer (final): d 0.75, yaw 90 deg.
   nominal_printer_position: [0.75, -0.0064, 0.0]
   nominal_printer_yaw_degrees: 90.0
-  # geometry.json scan.poses (final), in order.
+  # geometry.json scan.poses (final), in order. The third and the last were
+  # outside the real arm's limits (joint 4, and joint 6 for the third):
+  # re-solved for the same camera position and optical axis (the camera
+  # rolled 4.7 and 3.2 deg about it), at least 0.096 rad inside every limit.
+  # The fourth (scan_4_below, joint 6 at 2.877) has no such solution short
+  # of a 57 deg roll and another arm configuration, and is dropped.
   scan_joints:
-    - [-0.84367, -0.7719, -2.10532, 1.21992, -0.49191, 0.05379]
-    - [-0.52487, -0.36086, -2.03434, 1.30704, -0.16434, 0.06271]
-    - [-0.77646, -0.58416, -1.99329, 1.40913, -0.78868, -1.57079]
-    - [1.2182, -0.26593, -1.35021, 1.36706, 1.20486, -2.87664]
-    - [1.61025, -0.45856, -2.67189, 1.46723, 1.15996, -0.70299]
+    - [0.84367, 0.7719, 2.10532, -1.21992, 0.49191, -0.05379]
+    - [0.52487, 0.36086, 2.03434, -1.30704, 0.16434, -0.06271]
+    - [0.75908, 0.50002, 1.86305, -1.30436, 0.76894, 1.45887]
+    - [-1.6022, 0.32782, 2.40674, -1.29971, -1.17592, 0.68358]
   # geometry.json bed_views.bed_view_A.printer_t_tool (final).
   printer_t_view_position: [-0.02579, 0.41124, 0.4267]
   printer_t_view_quaternion: [0.56743, -0.56743, 0.421928, 0.421928]
@@ -165,12 +178,13 @@ unload:
   # geometry.json bed_views.bed_view_B (final), tried when the part is not
   # located from `view` (bed view A).
   bed_view_fallback_joints:
-    - [-0.85558, -0.92857, -1.01739, 0.37883, -1.01111, -0.24769]
-  # geometry.json handle_looks (final), in order: look_door_100_180, then
-  # look_door_90_100.
+    - [0.85558, 0.92857, 1.01739, -0.37883, 1.01111, 0.24769]
+  # geometry.json handle_looks (final): look_door_100_180. Its second,
+  # look_door_90_100, has joint 4 at -1.570, outside the real arm's -1.4, and
+  # no in-limit pose sees the handle from the same place: dropped, so a door
+  # between 90 and 100 deg is not looked for (research/HANDOFF.md 5i).
   handle_look_joints:
-    - [1.01293, -0.63697, -2.30139, 1.37565, 0.02377, -0.00705]
-    - [1.4273, -0.11449, -2.23833, 1.56992, 0.13869, -0.08529]
+    - [-1.01293, 0.63697, 2.30139, -1.37565, -0.02377, 0.00705]
   # geometry.json closing.release_command_deg (final).
   close_release_deg: 6.0
   # The closing arc's waypoints keep 1 deg (as far as steps of at most 2.5 deg
